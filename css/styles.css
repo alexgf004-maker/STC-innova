@@ -2795,3 +2795,19 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: verde lima */
 .mn-firmado { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; font-size: 13px; color: #bbf7d0; background: rgba(34,197,94,.1); border: 1px solid rgba(34,197,94,.3); border-radius: 14px; padding: 11px 12px; }
 .mn-firmado svg { flex-shrink: 0; margin-top: 1px; }
 .mn-pend-firma { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 16px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.09); cursor: pointer; margin-bottom: 8px; }
+
+/* ── Mantenimiento: revisión de vehículo ── */
+.mn-rev-fila { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; color: #f1f5f9; }
+.mn-rev-fila > span:first-child { flex: 1; min-width: 0; }
+.mn-rev-fila.mal > span:first-child { color: #fca5a5; }
+.mn-rev-fila.falta { background: rgba(245,158,11,.1); border-radius: 10px; padding-left: 8px; padding-right: 6px; }
+.mn-sn-par { display: flex; gap: 6px; flex-shrink: 0; }
+.mn-sn { min-width: 44px; height: 32px; padding: 0 10px; border-radius: 9px; border: 1.5px solid var(--border-md); background: transparent; color: var(--text-3); font-family: inherit; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.mn-sn.si.on { background: rgba(34,197,94,.18); border-color: rgba(34,197,94,.6); color: #86efac; }
+.mn-sn.no.on { background: rgba(239,68,68,.18); border-color: rgba(239,68,68,.6); color: #fca5a5; }
+.mn-cant-in { width: 64px; height: 32px; padding: 0 8px; font-size: 13px; flex-shrink: 0; text-align: center; }
+.mn-cant { font-size: 11px; color: var(--text-3); font-weight: 600; }
+.mn-fallas { font-size: 12.5px; line-height: 1.5; color: #fecaca; background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.35); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; }
+.mn-revision-card { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--glass); margin-bottom: 16px; cursor: pointer; }
+.mn-revision-card.pend { border-color: rgba(245,158,11,.4); background: rgba(245,158,11,.09); }
+.mn-revision-card.ok { border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.07); }

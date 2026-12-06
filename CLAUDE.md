@@ -97,8 +97,13 @@ js/
                            cada integrante; se guarda sola; "Cerrar jornada" la deja en solo lectura
     mantenimiento_oficina.js  oficina: jornadas por mes/subestación, detalle, ZIP de fotos, Excel, reabrir y
                            Ajustes (subestaciones con encargado, personal, actividades)
-  mantenimiento_pdf.js     formato PDF de una jornada (jsPDF global): el "Resumen al final de la jornada" de
-                           papel con lo que recogió la app (firmas incluidas), Actividades y registro fotográfico
+    mantenimiento_revision.js  revisión de vehículo antes de salir (hoja "Check list Cuadrilla"): equipo N°, puntos
+                           Sí/No, comentarios, herramientas con cantidad y Sí/No. Una por vehículo al día
+                           (mantenimiento_revisiones/{fecha}_{vehiculo}, la llena cualquiera); sin la del día no se
+                           inicia la jornada. Oficina: pestaña Vehículos (fallas, sin revisar, PDF, borrar para repetir)
+  mantenimiento_pdf.js     PDF (jsPDF global) de la jornada ("Resumen al final de la jornada") y de la revisión de
+                           vehículo: SOLO los datos del formato de papel (la oficina lo pidió así), con encabezado de
+                           marca y "Página X de Y"; la jornada agrega el registro fotográfico si se pide
   mantenimiento_comun.js   colecciones y config del área (mantenimiento_config/general, _jornadas, _firmas)
   mantenimiento_fotos.js   fotos: se reducen a 1600 px (+ miniatura 360 px), cola en IndexedDB que sube sola a
                            Firebase Storage (mantenimiento/{jornada}/{foto}.jpg) al haber señal; el SDK de Storage

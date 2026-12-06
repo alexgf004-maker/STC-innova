@@ -10,9 +10,10 @@
  */
 import { db } from '../firebase.js';
 import { escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_FIRMAS, suscribirConfig, claveDia, fechaTexto, listaActividades, textoDia } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_FIRMAS, COL_REVISIONES, suscribirConfig, claveDia, fechaTexto, listaActividades, textoDia, horaTexto, fallasRevision } from '../mantenimiento_comun.js';
 import { iniciarCola, alCambiar, cuantasPendientes, ultimoError } from '../mantenimiento_fotos.js';
 import { abrirJornada, abrirParaFirmar, vincularTrabajo, cerrarHojaJornada } from './mantenimiento_jornada.js';
+import { abrirRevision, verRevision, cerrarHojaRevision } from './mantenimiento_revision.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
@@ -20,6 +21,7 @@ const ICO = {
   mas:   '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   chev:  '<polyline points="9 18 15 12 9 6"/>',
   nube:  '<polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3"/>',
+  camion: '<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   firma: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>',
   camara:'<path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>',
 };
@@ -32,6 +34,7 @@ export function cleanup() {
   offs_.forEach(f => { try { f(); } catch {} });
   offs_ = [];
   cerrarHojaJornada();
+  cerrarHojaRevision();
   if (oficina_?.cleanup) { try { oficina_.cleanup(); } catch {} }
 }
 
@@ -55,12 +58,13 @@ export function initHomeTecnico(container, session) {
 
 function renderTecnico(container, session, esInicio) {
   const hoy = claveDia();
-  let jornadas = null, cfg = null, ajenas = [], firmadas = new Set();
+  let jornadas = null, cfg = null, ajenas = [], firmadas = new Set(), revisiones = null;
   iniciarCola();
 
   container.innerHTML = `
     <div class="ds-view anim-up">
       <div id="mnt-firmas"></div>
+      <div id="mnt-revision"></div>
       <div class="ds-pcard mn" style="margin-bottom:16px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
           <div>
@@ -101,10 +105,13 @@ function renderTecnico(container, session, esInicio) {
     } else {
       titulo.textContent = deHoy.length ? `${deHoy.length} jornada${deHoy.length !== 1 ? 's' : ''} cerrada${deHoy.length !== 1 ? 's' : ''} hoy` : 'Sin iniciar';
       sub.textContent = deHoy.length ? deHoy.map(j => j.subestacion).join(' · ') : 'Al llegar a la subestación, inicia la jornada.';
-      btn.textContent = deHoy.length ? 'Iniciar otra jornada' : 'Iniciar jornada';
-      btn.onclick = () => abrirJornada({ session, cfg });
+      // Sin la revisión del vehículo de hoy no se inicia la jornada
+      const sinRevision = revisiones !== null && !revisiones.length;
+      btn.textContent = sinRevision ? 'Primero revisa el vehículo' : deHoy.length ? 'Iniciar otra jornada' : 'Iniciar jornada';
+      btn.onclick = () => sinRevision ? revisar() : abrirJornada({ session, cfg });
+      if (sinRevision) sub.textContent = 'Antes de salir, haz la revisión del vehículo. Sin ella no se puede iniciar la jornada.';
     }
-    btn.disabled = false;
+    btn.disabled = !abierta && !(conOtro && !deHoy.length) && revisiones === null;   // esperando saber si ya hay revisión
     const lista = esInicio ? jornadas.slice(0, 5) : jornadas;
     container.querySelector('#mnt-n').textContent = jornadas.length ? String(jornadas.length) : '';
     const cont = container.querySelector('#mnt-lista');
@@ -116,12 +123,50 @@ function renderTecnico(container, session, esInicio) {
       if (j) abrirJornada({ session, cfg, id: j.id, datos: j });
     });
     pintarFirmas();
+    pintarRevision();
     // Jornadas que quedaron sin su trabajo (se abrieron sin señal): se buscan ahora
     jornadas.filter(j => j.subestacion && !j.trabajoId && j.estado !== 'cerrada' && !vinculadas_.has(j.id)).slice(0, 3).forEach(j => {
       vinculadas_.add(j.id);
       vincularTrabajo(session, j.id, j).catch(() => vinculadas_.delete(j.id));
     });
   };
+
+  // Revisión del vehículo de hoy (obligatoria antes de iniciar la jornada)
+  const revisar = () => abrirRevision({ session, cfg, revisionesHoy: revisiones || [], onGuardada: r => {
+    if (!(revisiones || []).some(x => x.id === r.id)) revisiones = [...(revisiones || []), r];
+    pintar();
+  } });
+  const pintarRevision = () => {
+    const el = container.querySelector('#mnt-revision');
+    if (!el || revisiones === null) return;
+    if (!revisiones.length) {
+      el.innerHTML = `<div class="mn-revision-card pend" id="mnt-rev-ir">
+        <span style="color:#fbbf24">${svg(ICO.camion, 22)}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">Revisión del vehículo pendiente</div>
+          <div style="font-size:12px;color:var(--text-3)">Antes de salir. Sin ella no se puede iniciar la jornada.</div></div>
+        <span class="estado-badge warn">Revisar</span></div>`;
+      el.querySelector('#mnt-rev-ir').onclick = revisar;
+      return;
+    }
+    el.innerHTML = revisiones.map(r => {
+      const f = fallasRevision(r).length;
+      return `<div class="mn-revision-card ok" data-rev="${esc(r.id)}" style="margin-bottom:8px">
+        <span style="color:#86efac">${svg(ICO.camion, 22)}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">Vehículo ${esc(r.vehiculo)} revisado</div>
+          <div style="font-size:12px;color:var(--text-3)">${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}${f ? ` · <span style="color:#fca5a5">${f} en "No"</span>` : ''}</div></div>
+      </div>`;
+    }).join('') + `<button class="btn-action outline" id="mnt-rev-otro" style="height:36px;font-size:12px;margin-bottom:16px">Revisar otro vehículo</button>`;
+    el.querySelectorAll('[data-rev]').forEach(c => c.onclick = () => { const r = revisiones.find(x => x.id === c.dataset.rev); if (r) verRevision(r); });
+    el.querySelector('#mnt-rev-otro').onclick = revisar;
+  };
+  offs_.push(db.collection(COL_REVISIONES).where('fecha', '==', hoy).onSnapshot(snap => {
+    revisiones = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.revisadaEn || 0) - (b.revisadaEn || 0));
+    pintar();
+  }, err => {
+    console.warn('[mantenimiento] revisiones:', err.message);
+    revisiones = [];   // sin permiso o sin datos: se pide la revisión (al guardarla se ve el error)
+    pintar();
+  }));
 
   // Firmas pendientes: jornadas de otros encargados donde me marcaron
   const pintarFirmas = () => {

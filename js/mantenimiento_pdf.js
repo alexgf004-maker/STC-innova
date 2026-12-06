@@ -27,7 +27,7 @@ const C = {
   azulTexto: [30, 64, 175],
 };
 
-const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
+const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
 
 function blobADataUrl(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
@@ -38,14 +38,14 @@ function blobADataUrl(blob) {
  * opciones: { firmas (de leerFirmas), conFotos, onAvance(texto) }
  * Devuelve { paginas, fotosFaltantes }.
  */
-export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onAvance } = {}) {
+// Documento con el estilo de Mantenimiento: encabezado de marca, secciones y
+// "Página X de Y". `sub` va debajo del título del encabezado.
+function crearDoc(sub) {
   const { jsPDF } = window.jspdf || {};
   if (!jsPDF) throw new Error('No se cargó el generador de PDF (revisa la señal y recarga la app)');
   const doc = new jsPDF({ unit: 'mm', format: 'letter' });
   const color = (fn, c) => doc[fn](c[0], c[1], c[2]);
   const fuente = (estilo, tam, c = C.tinta) => { doc.setFont('helvetica', estilo); doc.setFontSize(tam); color('setTextColor', c); };
-  const sub = `${j.subestacion || 'Subestación'} · ${fechaTexto(j.fecha)}`;
-
   // Encabezado de cada página: franja verde, marca a la izquierda y el
   // documento a la derecha
   const encabezado = titulo => {
@@ -63,6 +63,21 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
     fuente('bold', 9.5, C.marca); doc.text(txt.toUpperCase(), MI + 4, y);
     return y + 5;
   };
+  const numerarPaginas = () => {
+    const total = doc.getNumberOfPages();
+    for (let p = 1; p <= total; p++) {
+      doc.setPage(p);
+      color('setDrawColor', C.borde); doc.setLineWidth(0.3); doc.line(MI, ALTO - 14, MD, ALTO - 14);
+      fuente('normal', 7, C.grisClaro);
+      doc.text(`Página ${p} de ${total}`, MD, ALTO - 9.5, { align: 'right' });
+    }
+    return total;
+  };
+  return { doc, color, fuente, encabezado, seccion, numerarPaginas };
+}
+
+export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onAvance } = {}) {
+  const { doc, color, fuente, encabezado, seccion, numerarPaginas } = crearDoc(`${j.subestacion || 'Subestación'} · ${fechaTexto(j.fecha)}`);
 
   // ── Página 1: resumen ──
   encabezado('Resumen de la jornada');
@@ -210,16 +225,85 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
     doc.text(`${f.momento ? (MOMENTOS.find(m => m.k === f.momento)?.txt || '') + ' · ' : ''}${horaTexto(f.tomadaEn)}`, cx + CW - 3, cy + CH + 5.3, { align: 'right' });
   }
 
-  // Pie de todas las páginas, con "Página X de Y"
-  const total = doc.getNumberOfPages();
-  for (let p = 1; p <= total; p++) {
-    doc.setPage(p);
-    color('setDrawColor', C.borde); doc.setLineWidth(0.3); doc.line(MI, ALTO - 14, MD, ALTO - 14);
-    fuente('normal', 7, C.grisClaro);
-    doc.text(`Página ${p} de ${total}`, MD, ALTO - 9.5, { align: 'right' });
-  }
+  const total = numerarPaginas();
 
   onAvance?.('Guardando el PDF…');
   doc.save(`Resumen_jornada_${nombreArchivo(j.subestacion)}_${j.fecha}.pdf`);
   return { paginas: total, fotosFaltantes: faltantes };
+}
+
+/**
+ * PDF de la revisión de vehículo: la hoja "Check list Cuadrilla" con lo que
+ * se marcó (revisión de vehículo con Sí/No y comentarios; equipos y
+ * herramientas con cantidad y Sí/No). Solo los datos del formato original.
+ */
+export function descargarRevisionPdf(r) {
+  const { doc, color, fuente, encabezado, seccion, numerarPaginas } = crearDoc(`Equipo N° ${r.vehiculo || ''} · ${fechaTexto(r.fecha)}`);
+  encabezado('Revisión de vehículo');
+  fuente('bold', 17, C.tinta);
+  doc.text('REVISIÓN DE VEHÍCULO', ANCHO / 2, 37, { align: 'center' });
+
+  // Fecha, equipo N° y revisado por
+  const datos = [['Fecha', fechaTexto(r.fecha) || '—', 0.25], ['Equipo N°', r.vehiculo || '—', 0.30], ['Revisado por', r.revisadoPorNombre || '—', 0.45]];
+  let y = 46;
+  color('setFillColor', C.fondo); color('setDrawColor', C.borde); doc.setLineWidth(0.3);
+  doc.roundedRect(MI, y, UTIL, 17, 2.5, 2.5, 'FD');
+  let x0 = MI;
+  datos.forEach(([k, v, ancho], i) => {
+    const w = UTIL * ancho;
+    if (i) { color('setDrawColor', C.borde); doc.line(x0, y + 3, x0, y + 14); }
+    fuente('bold', 6.8, C.grisClaro); doc.text(k.toUpperCase(), x0 + 5, y + 6.5);
+    fuente('bold', 10.5, C.tinta); doc.text(doc.splitTextToSize(String(v), w - 9)[0], x0 + 5, y + 12.3);
+    x0 += w;
+  });
+  y += 26;
+
+  // Tabla con columnas SI / NO (y CANTIDAD en herramientas)
+  const tabla = (filas, conCantidad) => {
+    const cS = MD - 30, cN = MD - 13, cC = MI + 4;
+    const cD = conCantidad ? MI + 26 : MI + 5;
+    color('setFillColor', C.marca); doc.roundedRect(MI, y, UTIL, 8, 1.5, 1.5, 'F');
+    fuente('bold', 7.5, [255, 255, 255]);
+    if (conCantidad) doc.text('CANTIDAD', cC, y + 5.3);
+    doc.text('DESCRIPCIÓN', cD, y + 5.3);
+    doc.text('SÍ', cS + 4, y + 5.3, { align: 'center' }); doc.text('NO', cN + 4, y + 5.3, { align: 'center' });
+    y += 8;
+    filas.forEach((f, i) => {
+      if (y + 7 > ALTO - 20) { doc.addPage(); encabezado('Revisión de vehículo'); y = 32; }
+      if (i % 2 === 0) { color('setFillColor', C.fondo); doc.rect(MI, y, UTIL, 7, 'F'); }
+      color('setDrawColor', C.borde); doc.setLineWidth(0.2); doc.line(MI, y + 7, MD, y + 7);
+      if (conCantidad) { fuente('normal', 9.5, C.tinta); doc.text(f.cantidad != null && f.cantidad !== '' ? String(f.cantidad) : '', cC + 7, y + 4.8, { align: 'center' }); }
+      fuente('normal', 9.5, f.ok === false ? [185, 28, 28] : C.tinta);
+      doc.text(doc.splitTextToSize(f.nombre, cS - cD - 4)[0], cD, y + 4.8);
+      // Casillas de Sí y No, marcada la que corresponde
+      [[cS, f.ok === true, C.verde], [cN, f.ok === false, [185, 28, 28]]].forEach(([cx, marcada, col]) => {
+        color('setDrawColor', marcada ? col : C.linea); doc.setLineWidth(0.4);
+        if (marcada) { color('setFillColor', col); doc.roundedRect(cx + 1.5, y + 1.3, 5, 4.4, 0.8, 0.8, 'FD'); fuente('bold', 8, [255, 255, 255]); doc.text('X', cx + 4, y + 4.8, { align: 'center' }); }
+        else doc.roundedRect(cx + 1.5, y + 1.3, 5, 4.4, 0.8, 0.8, 'S');
+      });
+      y += 7;
+    });
+  };
+
+  y = seccion('Revisión de vehículo', y) + 1;
+  tabla(r.puntos || [], false);
+  y += 8;
+  if (y + 30 > ALTO - 20) { doc.addPage(); encabezado('Revisión de vehículo'); y = 34; }
+  y = seccion('Comentarios', y) + 2;
+  color('setFillColor', C.fondo); color('setDrawColor', C.borde); doc.setLineWidth(0.3);
+  fuente('normal', 10, C.azulTexto);
+  const com = r.comentarios ? doc.splitTextToSize(r.comentarios, UTIL - 10) : [];
+  const alto = Math.max(16, com.length * 5 + 8);
+  doc.roundedRect(MI, y, UTIL, alto, 2, 2, 'FD');
+  if (com.length) { fuente('normal', 10, C.azulTexto); doc.text(com, MI + 5, y + 7); }
+  y += alto + 10;
+
+  if (y + 30 > ALTO - 20) { doc.addPage(); encabezado('Revisión de vehículo'); y = 34; }
+  y = seccion('Revisión de equipos y herramientas', y) + 1;
+  tabla(r.herramientas || [], true);
+
+  const total = numerarPaginas();
+  const nombre = String(r.vehiculo || 'vehiculo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_');
+  doc.save(`Revision_vehiculo_${nombre}_${r.fecha}.pdf`);
+  return { paginas: total };
 }

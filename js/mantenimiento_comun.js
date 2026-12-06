@@ -26,6 +26,14 @@
  *                                    aparte para que la lista de jornadas no cargue las imágenes
  * El personal que firma son los usuarios asignados hoy al área Mantenimiento
  * (Usuarios); quien no tiene usuario se anota en "Otros", sin firma.
+ *
+ * Revisión de vehículo (antes de salir, obligatoria para iniciar la jornada):
+ *   mantenimiento_revisiones/{fecha}_{vehiculoId}  una por vehículo al día (el id
+ *     lo garantiza); la llena cualquiera de la cuadrilla. Es la hoja "Check list
+ *     Cuadrilla" de papel: { fecha, vehiculoId, vehiculo (equipo N°),
+ *     puntos: [{ nombre, ok }], comentarios, herramientas: [{ nombre, cantidad, ok }],
+ *     revisadoPor, revisadoPorNombre, revisadaEn }
+ *   Los vehículos, los puntos y las herramientas los maneja la oficina en Ajustes.
  */
 import { db } from './firebase.js';
 
@@ -33,13 +41,29 @@ export const AREA = 'Mantenimiento';
 export const COL_JORNADAS = 'mantenimiento_jornadas';
 export const COL_FIRMAS = 'mantenimiento_firmas';
 export const COL_TRABAJOS = 'mantenimiento_trabajos';
+export const COL_REVISIONES = 'mantenimiento_revisiones';
 export const idFirma = (jornadaId, uid) => `${jornadaId}_${uid}`;
+export const idRevision = (fecha, vehiculoId) => `${fecha}_${vehiculoId}`;
 const CONFIG = () => db.collection('mantenimiento_config').doc('general');
 
 export const ACTIVIDADES_DEFECTO = [
   'Corte de maleza con motoguadaña', 'Soplado de maleza', 'Recolección de maleza',
   'Barrido', 'Poda', 'Pintura de casetas', 'Sellado de casas de medidores', 'Limpieza general',
 ];
+// Hoja "Check list Cuadrilla": revisión de vehículo y de equipos y herramientas
+export const PUNTOS_VEHICULO_DEFECTO = [
+  'Nivel de aceite', 'Nivel de agua', 'Nivel de líquido de frenos', 'Nivel de líquido de clutch',
+  'Revisión visual de llantas', 'Vale de combustible', 'Frenos', 'Embrague', 'Freno de mano',
+];
+export const HERRAMIENTAS_DEFECTO = [
+  'Moto guadaña', 'Bomba achicadora', 'Escoba plástica', 'Escoba metálica', 'Rastrillo con palo', 'Trapeador',
+  'Trapos para trapear (mopa)', 'Waipe', 'Pintura N.º 1244', 'Pintura N.º 1248', 'Pintura roja', 'Pintura amarilla',
+  'Pintura negra', 'Brochas', 'Thinner', 'Solvente', 'Herbicida K-Tionic', 'Herbicida glifosato', 'Herbicida paraquat',
+  'Herbicida Gramoxone', 'Pico', 'Bomba para aplicar herbicida', 'Termo con agua', 'Galón de gasolina', 'Aceite Stihl',
+  'Cuma', 'Machete', 'Hilo para motoguadaña', 'EPP', 'Llaves de subestaciones',
+  'Mangueras para bomba achicadora', 'Escalera pequeña', 'Escalera grande', 'Bolsas', 'Sopladora', 'Papel higiénico', 'Caja roja completa',
+];
+
 export const MOMENTOS = [
   { k: 'antes',   txt: 'Antes' },
   { k: 'durante', txt: 'Durante' },
@@ -53,7 +77,15 @@ function normalizar(d = {}) {
   const limpio = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x || '').trim()).filter(Boolean))];
   const personal = limpio(d.personal).sort((a, b) => a.localeCompare(b, 'es'));
   const actividades = limpio(d.actividades);
-  return { subestaciones, personal, actividades: actividades.length ? actividades : [...ACTIVIDADES_DEFECTO] };
+  const vehiculos = (Array.isArray(d.vehiculos) ? d.vehiculos : [])
+    .filter(v => v && v.nombre).map(v => ({ id: String(v.id || v.nombre), nombre: String(v.nombre) }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  const puntos = limpio(d.puntosVehiculo), herr = limpio(d.herramientas);
+  return {
+    subestaciones, personal, actividades: actividades.length ? actividades : [...ACTIVIDADES_DEFECTO],
+    vehiculos, puntosVehiculo: puntos.length ? puntos : [...PUNTOS_VEHICULO_DEFECTO],
+    herramientas: herr.length ? herr : [...HERRAMIENTAS_DEFECTO],
+  };
 }
 
 /** cb(config) cada vez que cambia. Devuelve la función para dejar de escuchar. */
@@ -130,3 +162,9 @@ export const firmaDe = (firmas, p) => (p.uid && firmas[p.uid]) || firmas['nombre
 
 /** Texto "Día 2 del trabajo" / "Día 1" de una jornada. */
 export const textoDia = j => j?.diaTrabajo ? `Día ${j.diaTrabajo}` : '';
+
+/** Fallas de una revisión: los puntos y herramientas marcados "No". */
+export function fallasRevision(r) {
+  return [...(r?.puntos || []).filter(p => p.ok === false).map(p => p.nombre),
+    ...(r?.herramientas || []).filter(h => h.ok === false).map(h => h.nombre)];
+}

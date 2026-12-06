@@ -123,6 +123,16 @@ service cloud.firestore {
       allow delete: if isAdminOrAsistente()
         || (esMantenimiento() && resource.data.creadoPor == request.auth.uid);
     }
+    // Revisión de vehículo antes de salir: una por vehículo al día (el id es
+    // fecha_vehiculo y solo se puede crear, no sobrescribir); la oficina la
+    // puede borrar para que la repitan.
+    match /mantenimiento_revisiones/{id} {
+      allow read: if isAdminOrAsistente() || esMantenimiento();
+      allow create: if (isAdminOrAsistente() || esMantenimiento())
+        && request.resource.data.revisadoPor == request.auth.uid
+        && id == request.resource.data.fecha + "_" + request.resource.data.vehiculoId;
+      allow update, delete: if isAdminOrAsistente();
+    }
     match /mantenimiento_firmas/{id} {
       allow read: if isAdminOrAsistente()
         || (esMantenimiento() && (resource.data.uid == request.auth.uid

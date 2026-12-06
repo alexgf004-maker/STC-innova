@@ -13,9 +13,10 @@
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_TRABAJOS, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, horaTexto, listaActividades, leerFirmas, firmaDe, textoDia, claveDia } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_TRABAJOS, COL_REVISIONES, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, fallasRevision, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, horaTexto, listaActividades, leerFirmas, firmaDe, textoDia, claveDia } from '../mantenimiento_comun.js';
 import { urlFoto, fechaBorrado, DIAS_FOTOS } from '../mantenimiento_fotos.js';
-import { descargarFormatoPdf } from '../mantenimiento_pdf.js';
+import { descargarFormatoPdf, descargarRevisionPdf } from '../mantenimiento_pdf.js';
+import { htmlRevision } from './mantenimiento_revision.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
@@ -30,7 +31,7 @@ const ICO = {
 const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
 let container_, session_, tab_ = 'trabajos', cfg_ = null, jornadas_ = null, trabajos_ = null, mes_ = '', subF_ = '', errorJ_ = '';
-let offs_ = [], offMes_ = null;
+let offs_ = [], offMes_ = null, offRev_ = null, revDia_ = '', revisiones_ = null;
 const etiquetaFoto = f => horaTexto(f.tomadaEn) || MOMENTOS.find(m => m.k === f.momento)?.txt || '';
 const porHora = (a, b) => (a.tomadaEn || 0) - (b.tomadaEn || 0);
 
@@ -38,7 +39,8 @@ export function cleanup() {
   offs_.forEach(f => { try { f(); } catch {} });
   offs_ = [];
   if (offMes_) { try { offMes_(); } catch {} offMes_ = null; }
-  ['mno-detalle', 'mno-trabajo', 'mn-visor'].forEach(id => document.getElementById(id)?.remove());
+  if (offRev_) { try { offRev_(); } catch {} offRev_ = null; }
+  ['mno-detalle', 'mno-trabajo', 'mno-revision', 'mn-visor'].forEach(id => document.getElementById(id)?.remove());
 }
 
 export function init(container, session) {
@@ -55,6 +57,7 @@ export function init(container, session) {
       <div class="area-tabs" style="margin-bottom:14px">
         <button class="area-tab mn-tab" data-tab="trabajos">Trabajos</button>
         <button class="area-tab mn-tab" data-tab="jornadas">Jornadas</button>
+        <button class="area-tab mn-tab" data-tab="revisiones">Vehículos</button>
         <button class="area-tab mn-tab" data-tab="ajustes">Ajustes</button>
       </div>
       <div id="mno-cont"></div>
@@ -80,7 +83,8 @@ function setTab(t) {
 }
 function pintar() {
   if (!container_?.isConnected) return;
-  if (tab_ === 'ajustes') pintarAjustes(); else if (tab_ === 'trabajos') pintarTrabajos(); else pintarJornadas();
+  if (tab_ === 'ajustes') pintarAjustes(); else if (tab_ === 'trabajos') pintarTrabajos();
+  else if (tab_ === 'revisiones') pintarRevisiones(); else pintarJornadas();
 }
 
 // Jornadas del mes elegido (rango por `fecha` 'AAAA-MM-DD': un solo campo, sin índice compuesto)
@@ -250,6 +254,92 @@ async function abrirTrabajo(t, repintar) {
   zb.querySelector('span').textContent = items.length ? `Fotos de todo el trabajo (${items.length}, ZIP)` : 'Sin fotos para descargar';
   zb.disabled = !items.length;
   zb.onclick = () => descargarZip(items, `${nombreArchivo(t.subestacion)}_trabajo_${t.inicio}`, zb);
+}
+
+// ── Revisiones de vehículo (una por vehículo al día) ─
+function escucharRevisiones() {
+  if (offRev_) { try { offRev_(); } catch {} }
+  revisiones_ = null;
+  offRev_ = db.collection(COL_REVISIONES).where('fecha', '==', revDia_).onSnapshot(snap => {
+    revisiones_ = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.revisadaEn || 0) - (b.revisadaEn || 0));
+    if (tab_ === 'revisiones') pintarRevisiones();
+  }, err => {
+    revisiones_ = [];
+    if (tab_ === 'revisiones') pintarRevisiones(err.code === 'permission-denied' ? 'Falta el permiso en las reglas de Firestore (mantenimiento_revisiones).' : err.message);
+  });
+}
+
+function pintarRevisiones(error) {
+  const cont = container_.querySelector('#mno-cont');
+  if (!cont) return;
+  if (!revDia_) { revDia_ = claveDia(); escucharRevisiones(); }
+  const lista = revisiones_ || [];
+  // Los vehículos de la lista, revisados o no, y los revisados que no están en la lista
+  const filas = [
+    ...(cfg_?.vehiculos || []).map(v => ({ nombre: v.nombre, r: lista.find(r => r.vehiculoId === v.id) })),
+    ...lista.filter(r => !(cfg_?.vehiculos || []).some(v => v.id === r.vehiculoId)).map(r => ({ nombre: r.vehiculo, r })),
+  ];
+  const conFallas = lista.filter(r => fallasRevision(r).length).length;
+  const sinRevisar = filas.filter(f => !f.r).length;
+  cont.innerHTML = `
+    <input type="date" class="form-input" id="mnv-dia" value="${esc(revDia_)}" style="margin-bottom:10px"/>
+    <div class="ds-mini" style="margin-bottom:14px">
+      <div class="ds-m"><div class="ds-num-md">${revisiones_ ? lista.length : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Revisados</div></div>
+      <div class="ds-m"><div class="ds-num-md" style="color:${conFallas ? '#f87171' : 'inherit'}">${revisiones_ ? conFallas : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Con fallas</div></div>
+      <div class="ds-m"><div class="ds-num-md" style="color:${sinRevisar ? '#fbbf24' : 'inherit'}">${revisiones_ ? sinRevisar : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Sin revisar</div></div>
+    </div>
+    ${error ? `<div class="dev-module"><div class="dev-title">No se pudieron cargar las revisiones</div><p>${esc(error)}</p></div>` : ''}
+    <div class="flex-col gap-8">
+      ${!revisiones_ ? '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'
+        : filas.length ? filas.map(({ nombre, r }) => {
+          const f = r ? fallasRevision(r) : [];
+          return `<div class="orden-card" ${r ? `data-rev="${esc(r.id)}"` : ''} style="align-items:center;${r ? '' : 'cursor:default'}">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:14px;font-weight:700;color:#fff">Equipo ${esc(nombre)}</div>
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? `${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}` : 'Nadie lo ha revisado este día'}</div>
+              ${f.length ? `<div style="font-size:11.5px;color:#fca5a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No: ${f.map(esc).join(', ')}</div>` : ''}
+            </div>
+            ${!r ? '<span class="estado-badge warn">Sin revisar</span>' : f.length ? `<span class="estado-badge crit">${f.length} falla${f.length !== 1 ? 's' : ''}</span>` : '<span class="estado-badge ok">Todo bien</span>'}
+            ${r ? `<span style="color:var(--text-4);margin-left:4px">${svg(ICO.chev, 16)}</span>` : ''}
+          </div>`;
+        }).join('')
+        : '<div class="dev-module"><div class="dev-title">Sin vehículos</div><p>Carga los vehículos (equipo N°) en Ajustes. Las revisiones de este día aparecerán aquí.</p></div>'}
+    </div>`;
+  cont.querySelector('#mnv-dia').onchange = e => { if (e.target.value) { revDia_ = e.target.value; escucharRevisiones(); pintarRevisiones(); } };
+  cont.querySelectorAll('[data-rev]').forEach(c => c.onclick = () => { const r = lista.find(x => x.id === c.dataset.rev); if (r) abrirRevisionOficina(r); });
+}
+
+function abrirRevisionOficina(r) {
+  document.getElementById('mno-revision')?.remove();
+  const el = document.createElement('div');
+  el.id = 'mno-revision';
+  el.className = 'sheet-backdrop open';
+  el.innerHTML = `
+    <div class="sheet" style="max-height:94vh">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title" style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1;min-width:0"><div>Revisión de vehículo</div>
+          <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(fechaLarga(r.fecha))}</div></div>
+        <button class="mn-icono" id="mnr-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
+      </div>
+      <div class="sheet-body">
+        <button class="btn-primary full" id="mnr-pdf" style="margin:0 0 14px">${svg(ICO.doc, 16)}<span style="margin-left:6px">Descargar formato (PDF)</span></button>
+        ${htmlRevision(r)}
+        <button class="btn-action outline" id="mnr-borrar" style="margin-top:18px">${svg(ICO.basura, 16)}Borrar para que la vuelvan a hacer</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+  el.querySelector('#mnr-x').onclick = () => el.remove();
+  el.querySelector('#mnr-pdf').onclick = () => {
+    try { descargarRevisionPdf(r); toast('PDF listo', 'ok'); }
+    catch (err) { toast('No se pudo armar el PDF: ' + err.message, 'error', 7000); }
+  };
+  el.querySelector('#mnr-borrar').onclick = async () => {
+    if (!window.confirm(`¿Borrar la revisión del equipo ${r.vehiculo}? La cuadrilla tendrá que hacerla de nuevo para iniciar la jornada.`)) return;
+    try { await db.collection(COL_REVISIONES).doc(r.id).delete(); el.remove(); toast('Revisión borrada', 'ok'); }
+    catch (err) { toast('No se pudo borrar: ' + err.message, 'error'); }
+  };
 }
 
 // ── Detalle de una jornada ────────────────────────
@@ -465,6 +555,33 @@ function pintarAjustes() {
       <div class="mn-nota" style="margin-top:-6px">Quienes firman las jornadas son los usuarios asignados a <b>Mantenimiento</b> en Usuarios. Cada uno firma desde su teléfono.</div>
       <button class="btn-action outline" style="margin-top:10px;height:38px;font-size:12px" onclick="window.__router.navigateTo('usuarios')">Ir a Usuarios</button>
     </div>
+    <div class="ds-card" style="margin-bottom:14px">
+      <div class="mn-sec" style="margin-top:0">Vehículos (equipo N°)</div>
+      <div class="mn-nota" style="margin-top:-6px">Cada día, antes de salir, se revisa el vehículo; sin esa revisión no se inicia la jornada.</div>
+      <div class="mn-chips" style="margin-top:8px">${(cfg_.vehiculos || []).map(v => `<span class="mn-chip">${esc(v.nombre)}<button data-quitar-veh="${esc(v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('') || '<span class="mn-nota">Todavía no hay vehículos.</span>'}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input class="form-input" id="mna-veh" placeholder="Número o placa" style="flex:1"/>
+        <button class="btn-action mn" id="mna-veh-ok" style="padding:0 14px;width:auto">Agregar</button>
+      </div>
+    </div>
+    <div class="ds-card" style="margin-bottom:14px">
+      <div class="mn-sec" style="margin-top:0">Revisión de vehículo: puntos</div>
+      <div class="mn-chips">${chips(cfg_.puntosVehiculo, 'pto')}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input class="form-input" id="mna-pto" placeholder="Nuevo punto a revisar" style="flex:1"/>
+        <button class="btn-action mn" id="mna-pto-ok" style="padding:0 14px;width:auto">Agregar</button>
+      </div>
+      <button class="btn-action outline" id="mna-pto-base" style="margin-top:10px;height:38px;font-size:12px">Restaurar la lista de la hoja</button>
+    </div>
+    <div class="ds-card" style="margin-bottom:14px">
+      <div class="mn-sec" style="margin-top:0">Equipos y herramientas</div>
+      <div class="mn-chips">${chips(cfg_.herramientas, 'her')}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input class="form-input" id="mna-her" placeholder="Nueva herramienta" style="flex:1"/>
+        <button class="btn-action mn" id="mna-her-ok" style="padding:0 14px;width:auto">Agregar</button>
+      </div>
+      <button class="btn-action outline" id="mna-her-base" style="margin-top:10px;height:38px;font-size:12px">Restaurar la lista de la hoja</button>
+    </div>
     <div class="ds-card">
       <div class="mn-sec" style="margin-top:0">Actividades para marcar</div>
       <div class="mn-chips">${chips(cfg_.actividades, 'act')}</div>
@@ -506,6 +623,24 @@ function pintarAjustes() {
   cont.querySelector('#mna-act-base').onclick = () => {
     if (window.confirm('¿Volver a la lista base de actividades? Se quitan las que agregaste.')) guardar({ actividades: [...ACTIVIDADES_DEFECTO] }, 'Lista restaurada');
   };
+  cont.querySelector('#mna-veh-ok').onclick = () => {
+    const nombre = cont.querySelector('#mna-veh').value.trim();
+    if (!nombre) return;
+    const id = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if ((cfg_.vehiculos || []).some(v => v.id === id)) { toast('Ese vehículo ya está', 'warn'); return; }
+    guardar({ vehiculos: [...(cfg_.vehiculos || []), { id, nombre }] }, 'Vehículo agregado');
+  };
+  cont.querySelectorAll('[data-quitar-veh]').forEach(b => b.onclick = () => {
+    const v = cfg_.vehiculos.find(x => x.id === b.dataset.quitarVeh);
+    if (v && window.confirm(`¿Quitar el equipo ${v.nombre}? Las revisiones ya hechas no se tocan.`)) guardar({ vehiculos: cfg_.vehiculos.filter(x => x.id !== v.id) }, 'Vehículo quitado');
+  });
+  cont.querySelector('#mna-pto-ok').onclick = () => agregarA('puntosVehiculo', '#mna-pto', 'Punto agregado');
+  cont.querySelector('#mna-her-ok').onclick = () => agregarA('herramientas', '#mna-her', 'Herramienta agregada');
+  cont.querySelectorAll('[data-quitar-pto]').forEach(b => b.onclick = () => guardar({ puntosVehiculo: cfg_.puntosVehiculo.filter(x => x !== b.dataset.quitarPto) }));
+  cont.querySelectorAll('[data-quitar-her]').forEach(b => b.onclick = () => guardar({ herramientas: cfg_.herramientas.filter(x => x !== b.dataset.quitarHer) }));
+  cont.querySelector('#mna-pto-base').onclick = () => { if (window.confirm('¿Volver a los puntos de la hoja de papel?')) guardar({ puntosVehiculo: [...PUNTOS_VEHICULO_DEFECTO] }, 'Lista restaurada'); };
+  cont.querySelector('#mna-her-base').onclick = () => { if (window.confirm('¿Volver a las herramientas de la hoja de papel?')) guardar({ herramientas: [...HERRAMIENTAS_DEFECTO] }, 'Lista restaurada'); };
+  ['#mna-veh', '#mna-pto', '#mna-her'].forEach(sel => cont.querySelector(sel).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(sel + '-ok').click(); }));
   ['#mna-sub', '#mna-act'].forEach(sel => cont.querySelector(sel).addEventListener('keydown', e => {
     if (e.key === 'Enter') cont.querySelector(sel === '#mna-sub' ? '#mna-sub-ok' : sel + '-ok').click();
   }));
