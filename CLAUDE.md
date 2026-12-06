@@ -115,7 +115,13 @@ js/
                            (cambios_revisiones/{fecha}_{pareja}); config de la oficina en revision_config/{AREA}.
                            El router no deja entrar a Órdenes ni Mapa sin ella (TABS_CON_REVISION), pero si no se puede
                            comprobar (sin señal, sin permiso, >4 s) NO bloquea. Formulario: views/mantenimiento_revision.js
-                           con `destino`. Oficina: views/revisiones.js (Inicio de oficina, Gestión)
+                           con `destino`.
+                           Oficina: views/revisiones.js (Inicio de oficina, Gestión, "Revisión de vehículos") junta las
+                           revisiones de TODAS las áreas con un selector de área arriba (hoy Cambios y Mantenimiento).
+                           Las áreas salen de REVISIONES_OFICINA en este archivo (colección, 'pareja' o 'vehiculo',
+                           documento de config, lista base de herramientas): para sumar un área a esa página, agregar
+                           su entrada ahí. Mantenimiento conserva su pestaña "Vehículos" (mismos datos y misma config
+                           mantenimiento_config/general; los Ajustes guardan con merge solo el campo que cambia).
   selector.js              selector con diseño de la app en lugar de la lista nativa del teléfono (el recuadro gris de
                            Android no se puede estilizar): mejorarSelects(contenedor) esconde cada <select class="form-input">
                            y abre una hoja con las opciones; el <select> sigue mandando (valor y 'change'). Lo usa Mantenimiento

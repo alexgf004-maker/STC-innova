@@ -2881,3 +2881,13 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 /* Chips de ajustes con el color del área de la pantalla */
 .rv-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--tema-acento, #60a5fa); background: color-mix(in srgb, var(--tema-acento, #60a5fa) 12%, transparent); border: 1px solid color-mix(in srgb, var(--tema-acento, #60a5fa) 35%, transparent); border-radius: 20px; padding: 4px 6px 4px 11px; }
 .rv-chip button { border: none; background: transparent; color: inherit; cursor: pointer; display: flex; padding: 2px; }
+
+/* Revisión de vehículos (oficina): selector de área. Cada botón trae su color en --c. */
+.rv-areas { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; scrollbar-width: none; }
+.rv-areas::-webkit-scrollbar { display: none; }
+.rv-area { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px; border-radius: 999px;
+  border: 1px solid var(--border-md); background: var(--glass); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
+.rv-area-pt { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .55; transition: opacity .2s, box-shadow .2s; }
+.rv-area.on { color: #fff; border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 18%, transparent); }
+.rv-area.on .rv-area-pt { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }

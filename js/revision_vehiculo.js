@@ -17,7 +17,7 @@
  */
 import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
-import { claveDia, PUNTOS_VEHICULO_DEFECTO } from './mantenimiento_comun.js';
+import { claveDia, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, COL_REVISIONES } from './mantenimiento_comun.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const ESPERA_MS = 4000;
@@ -43,6 +43,31 @@ export const AREAS_REVISION = {
   CAMBIOS: { col: 'cambios_revisiones', nombre: 'Cambio de medidores', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['cambios', 'mapa'] },
 };
 
+/**
+ * Áreas cuya revisión de vehículo ve y administra la oficina en un solo lugar:
+ * Inicio de oficina, Gestión, "Revisión de vehículos" (views/revisiones.js), con
+ * un selector de área arriba. Para sumar un área nueva a esa página basta con
+ * agregarla aquí (el formulario y el bloqueo del lado del técnico van aparte):
+ *   area          el valor de asignacionActual.area
+ *   nombre, cls   cómo se llama el área y su tema de colores (corto: el nombre en el selector, si es largo)
+ *   col           la colección de sus revisiones (un documento por revisión, con fecha 'AAAA-MM-DD')
+ *   por           'pareja': una por pareja al día (id fecha_pareja, ver idRevisionPareja)
+ *                 'vehiculo': una por vehículo al día (campo vehiculoId)
+ *   config        el documento { vehiculos, puntosVehiculo, herramientas } que maneja la oficina
+ *   herramientas  la lista de la hoja de papel (para "Restaurar")
+ *   alBorrar      qué pasa si la oficina borra una revisión
+ */
+export const REVISIONES_OFICINA = [
+  { area: 'CAMBIOS', nombre: 'Cambio de medidores', cls: 'cm', color: '#2dd4bf', col: 'cambios_revisiones', por: 'pareja',
+    config: () => refConfig('CAMBIOS'), herramientas: HERRAMIENTAS_PAREJAS,
+    alBorrar: 'La pareja tendrá que hacerla de nuevo para ver sus órdenes y el mapa.' },
+  { area: 'Mantenimiento', nombre: 'Mantenimiento no eléctrico', corto: 'Mantenimiento', cls: 'mn', color: '#fb8c5a', col: COL_REVISIONES, por: 'vehiculo',
+    config: () => db.collection('mantenimiento_config').doc('general'), herramientas: HERRAMIENTAS_DEFECTO,
+    alBorrar: 'La cuadrilla tendrá que hacerla de nuevo para iniciar la jornada.',
+    nota: 'Son las mismas listas de Mantenimiento, Ajustes: lo que cambies aquí se ve también allá.' },
+];
+const herramientasBase = area => (AREAS_REVISION[area] || REVISIONES_OFICINA.find(a => a.area === area))?.herramientas || [];
+
 const parejaId = destino => String(destino || 'sin-pareja').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const idRevisionPareja = (fecha, destino) => `${fecha}_${parejaId(destino)}`;
 
@@ -53,7 +78,7 @@ export function normalizarConfig(area, d = {}) {
     .map(v => ({ id: String(v.id || v.nombre), nombre: String(v.nombre) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   const p = limpio(d.puntosVehiculo), h = limpio(d.herramientas);
-  return { vehiculos, puntosVehiculo: p.length ? p : [...PUNTOS_VEHICULO_DEFECTO], herramientas: h.length ? h : [...(AREAS_REVISION[area]?.herramientas || [])] };
+  return { vehiculos, puntosVehiculo: p.length ? p : [...PUNTOS_VEHICULO_DEFECTO], herramientas: h.length ? h : [...herramientasBase(area)] };
 }
 export const refConfig = area => db.collection('revision_config').doc(area);
 export async function leerConfig(area) {

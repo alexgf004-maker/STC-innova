@@ -833,7 +833,7 @@ function renderHomeOficina(container, session) {
       <div class="hm-grid" style="margin-bottom:24px">
         ${tile('hm-sub-bodega', 'bodega', 'bod', 'Bodega', icHome('bodega', '#fff'), 'Inventario y despachos')}
         ${tile('hm-sub-usuarios', 'usuarios', 'us', 'Usuarios', icHome('usuarios', '#fff'), 'Gestión y asignación')}
-        ${tile('hm-sub-revisiones', 'revisiones', 'cm', 'Revisión de vehículos', icHome('camion', '#fff'), 'Parejas de Cambios, antes de salir')}
+        ${tile('hm-sub-revisiones', 'revisiones', 'cm', 'Revisión de vehículos', icHome('camion', '#fff'), 'Todas las áreas, antes de salir')}
       </div>
 
       <div class="ds-sec" style="display:flex;align-items:center">Personal de hoy
