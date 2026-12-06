@@ -140,9 +140,14 @@ function pintar() {
   // input escondido (display:none) no abría nada en algunos teléfonos.
   const fotoBtn = (captura, icono, txt) => `<button type="button" class="mn-foto-btn ${j.subestacion ? '' : 'off'}" data-foto-btn="${captura ? 'cam' : 'gal'}">${svg(icono, 18)}<span>${txt}</span></button>
     <input type="file" class="mn-file" data-foto-input="${captura ? 'cam' : 'gal'}" accept="image/*" ${captura ? 'capture="environment"' : 'multiple'} tabindex="-1" aria-hidden="true"/>`;
+  // Bloques numerados (mismo diseño que la revisión de vehículo)
+  const bloque = (n, titulo, cuerpo, meta = '', id = '') => `
+    <div class="mn-bloque"${id ? ` id="${id}"` : ''}>
+      <div class="mn-bloque-cab"><span class="mn-num">${n}</span><div class="mn-bloque-tit">${titulo}</div>${meta}</div>
+      ${cuerpo}
+    </div>`;
   document.getElementById('mnj-cuerpo').innerHTML = `
-    <div class="form-field">
-      <div class="form-label">Subestación</div>
+    ${bloque(1, 'Subestación', `
       <select class="form-input" id="mnj-sub" ${dis}>
         <option value="">Elige la subestación…</option>
         ${subs.map(x => `<option value="${esc(x.id)}" ${x.id === j.subestacionId ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}
@@ -151,56 +156,49 @@ function pintar() {
       <input class="form-input" id="mnj-sub-otra" placeholder="Nombre de la subestación" value="${otra ? esc(j.subestacion) : ''}" style="margin-top:8px;${otra ? '' : 'display:none'}" ${dis}/>
       ${!subs.length ? '<div class="mn-nota">La oficina todavía no ha cargado la lista de subestaciones: escríbela con "Otra".</div>' : ''}
       <div id="mnj-trabajo"></div>
-    </div>
-    <div class="form-field">
-      <div class="form-label">Encargado/a de la subestación</div>
+      <div class="form-label" style="margin-top:14px">Encargado/a de la subestación</div>
       <select class="form-input" id="mnj-enc" ${dis}></select>
-      <div class="mn-nota">Uno de los que vinieron hoy (se marcan abajo, en Personal).</div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="form-field">
-        <div class="form-label">Llegada</div>
-        <input class="form-input" type="time" id="mnj-llegada" value="${esc(j.llegada)}" ${dis}/>
+      <div class="mn-nota">Uno de los que vinieron hoy (se marcan en Personal).</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
+        <div><div class="form-label">Llegada</div><input class="form-input" type="time" id="mnj-llegada" value="${esc(j.llegada)}" ${dis}/></div>
+        <div><div class="form-label">Salida</div><input class="form-input" type="time" id="mnj-salida" value="${esc(j.salida)}" ${dis}/></div>
+      </div>`, '', 'mnj-b-sub')}
+
+    ${bloque(2, 'Actividades', `
+      <div class="select-row flex-wrap" id="mnj-acts">
+        ${[...new Set([...s.cfg.actividades, ...(j.actividades || [])])].map(a => `<div class="select-chip ${(j.actividades || []).includes(a) ? 'active' : ''}" data-act="${esc(a)}">${esc(a)}</div>`).join('')}
       </div>
-      <div class="form-field">
-        <div class="form-label">Salida</div>
-        <input class="form-input" type="time" id="mnj-salida" value="${esc(j.salida)}" ${dis}/>
+      <textarea class="form-input" id="mnj-otras" rows="2" placeholder="Otras actividades (una por línea)" style="margin-top:10px;resize:vertical" ${dis}>${esc(j.otrasActividades)}</textarea>`, '', 'mnj-b-act')}
+
+    ${bloque(3, 'Fotos', `
+      ${ed ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
+        ${fotoBtn(true, ICO.camara, 'Tomar foto')}${fotoBtn(false, ICO.galeria, 'Galería')}
       </div>
-    </div>
+      <div class="mn-nota" id="mnj-fotos-nota">${j.subestacion ? 'Toma las fotos durante el día. Cada una queda con su hora; sin señal se guardan en el teléfono y suben solas.' : 'Elige la subestación para poder tomar fotos.'}</div>` : ''}
+      <div id="mnj-fotos" class="mn-fotos"></div>
+      <div id="mnj-fotos-estado" class="mn-nota"></div>`, '<span class="mn-bloque-meta" id="mnj-nfotos"></span>', 'mnj-b-fotos')}
 
-    <div class="mn-sec">Actividades</div>
-    <div class="select-row flex-wrap" id="mnj-acts">
-      ${[...new Set([...s.cfg.actividades, ...(j.actividades || [])])].map(a => `<div class="select-chip ${(j.actividades || []).includes(a) ? 'active' : ''}" data-act="${esc(a)}">${esc(a)}</div>`).join('')}
-    </div>
-    <textarea class="form-input" id="mnj-otras" rows="2" placeholder="Otras actividades (una por línea)" style="margin-top:10px;resize:vertical" ${dis}>${esc(j.otrasActividades)}</textarea>
+    ${bloque(4, 'Observaciones', `
+      <textarea class="form-input" id="mnj-obs" rows="3" placeholder="Ej: Se trabajó con normalidad según indicaciones" style="resize:vertical" ${dis}>${esc(j.observaciones)}</textarea>`)}
 
-    <div class="mn-sec" style="display:flex;align-items:center">Fotos <span id="mnj-nfotos" style="margin-left:8px;font-size:12px;font-weight:500;color:var(--text-3)"></span></div>
-    ${ed ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
-      ${fotoBtn(true, ICO.camara, 'Tomar foto')}${fotoBtn(false, ICO.galeria, 'Galería')}
-    </div>
-    <div class="mn-nota" id="mnj-fotos-nota">${j.subestacion ? 'Toma las fotos durante el día. Cada una queda con su hora; sin señal se guardan en el teléfono y suben solas.' : 'Elige la subestación para poder tomar fotos.'}</div>` : ''}
-    <div id="mnj-fotos" class="mn-fotos"></div>
-    <div id="mnj-fotos-estado" class="mn-nota"></div>
+    ${bloque(5, 'Personal y firmas', `
+      <div class="mn-nota" style="margin:-6px 0 10px">Marca a quienes vinieron hoy. Cada uno firma desde su teléfono (le aparece en su Inicio).</div>
+      <div id="mnj-personal-lista"></div>
+      ${ed ? `<div style="display:flex;gap:8px;margin-top:8px">
+        <input class="form-input" id="mnj-otro" placeholder="Otra persona sin usuario en la app" style="flex:1"/>
+        <button class="btn-action mn" id="mnj-otro-ok" style="width:auto;flex-shrink:0;padding:0 16px">Agregar</button>
+      </div>` : ''}`, '', 'mnj-b-per')}
 
-    <div class="mn-sec">Observaciones</div>
-    <textarea class="form-input" id="mnj-obs" rows="3" placeholder="Ej: Se trabajó con normalidad según indicaciones" style="resize:vertical" ${dis}>${esc(j.observaciones)}</textarea>
+    ${bloque(6, '¿Cómo quedó el trabajo?', `
+      <div class="select-row" id="mnj-trabajo-estado">
+        <div class="select-chip ${j.trabajoEstado === 'sigue' ? 'active' : ''}" data-te="sigue">Sigue el próximo día</div>
+        <div class="select-chip ${j.trabajoEstado === 'terminado' ? 'active' : ''}" data-te="terminado">Trabajo terminado</div>
+      </div>`, '', 'mnj-b-te')}
 
-    <div class="mn-sec">Personal y firmas</div>
-    <div class="mn-nota" style="margin-top:-6px;margin-bottom:8px">Marca a quienes vinieron hoy. Cada uno firma desde su teléfono (le aparece en su Inicio).</div>
-    <div id="mnj-personal-lista"></div>
-    ${ed ? `<div style="display:flex;gap:8px;margin-top:8px">
-      <input class="form-input" id="mnj-otro" placeholder="Otra persona sin usuario en la app" style="flex:1"/>
-      <button class="btn-action mn" id="mnj-otro-ok" style="width:auto;flex-shrink:0;padding:0 16px">Agregar</button>
-    </div>` : ''}
-
-    <div class="mn-sec">¿Cómo quedó el trabajo en la subestación?</div>
-    <div class="select-row" id="mnj-trabajo-estado">
-      <div class="select-chip ${j.trabajoEstado === 'sigue' ? 'active' : ''}" data-te="sigue">Sigue el próximo día</div>
-      <div class="select-chip ${j.trabajoEstado === 'terminado' ? 'active' : ''}" data-te="terminado">Trabajo terminado</div>
-    </div>
-
-    ${ed ? `<button class="btn-primary full" id="mnj-cerrar-jornada" style="margin-top:22px">${svg(ICO.check, 16)}<span style="margin-left:6px">Cerrar jornada</span></button>
-      <div class="mn-nota" style="text-align:center">Se guarda sola mientras la llenas. Ciérrala al terminar el día.</div>`
+    ${ed ? `<div class="mn-pie">
+        <div class="mn-nota" style="margin:0;text-align:center">Se guarda sola mientras la llenas. Ciérrala al terminar el día.</div>
+        <button class="btn-primary full" id="mnj-cerrar-jornada">${svg(ICO.check, 16)}<span style="margin-left:6px">Cerrar jornada</span></button>
+      </div>`
       : `<div class="mn-nota" style="text-align:center;margin-top:16px">${j.estado === 'cerrada' ? 'Jornada cerrada. Si hay que corregir algo, pide a la oficina que la reabra.' : ''}</div>`}
   `;
   pintarTrabajo();
@@ -277,6 +275,7 @@ function pintarPersonal() {
     pintarPersonal(); guardar(true);
   });
   cont.querySelectorAll('[data-firmar]').forEach(b => b.onclick = () => firmarYo());
+  marcarListos();
 }
 
 function ligar() {
@@ -368,6 +367,7 @@ async function refrescarFotos() {
     ...s.pendientes.map(p => ({ id: p.id, tomadaEn: p.tomadaEn, local: p })),
   ].sort((a, b) => a.tomadaEn - b.tomadaEn);
   document.getElementById('mnj-nfotos').textContent = todas.length ? `${todas.length}` : '';
+  marcarListos();
   cont.innerHTML = todas.map(f => {
     let src = '';
     if (f.local) { src = URL.createObjectURL(f.local.mini); s.urls.push(src); }
@@ -593,8 +593,21 @@ function campos(j) {
     trabajoEstado: j.trabajoEstado || '',
   };
 }
+// Cada bloque se marca como listo (número relleno) cuando ya tiene lo suyo
+function marcarListos() {
+  const s = st_;
+  if (!s) return;
+  const j = s.j, t = (id, ok) => document.getElementById(id)?.classList.toggle('listo', !!ok);
+  t('mnj-b-sub', j.subestacion);
+  t('mnj-b-act', (j.actividades || []).length || String(j.otrasActividades || '').trim());
+  t('mnj-b-fotos', (j.fotos || []).length || s.pendientes.length);
+  t('mnj-b-per', (j.personal || []).length && (j.personal || []).filter(p => p.uid).every(p => s.firmas[p.uid]));
+  t('mnj-b-te', j.trabajoEstado);
+}
+
 function guardar(inmediato) {
   const s = st_;
+  marcarListos();
   if (!s || !s.editable) return;
   clearTimeout(s.tm);
   if (inmediato) guardarYa(); else s.tm = setTimeout(guardarYa, 700);

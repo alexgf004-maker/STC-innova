@@ -742,7 +742,7 @@ const AREA_INFO_HOME = {
   AMI:             { label: 'AMI',             color: '#a78bfa', rgb: '167,139,250', ruta: 'ami', cls: 'am' },
   Reclamos:        { label: 'Reclamos SIGET',  color: '#fbbf24', rgb: '251,191,36',  ruta: 'reclamos', cls: 'rc' },
   Factibilidades:  { label: 'Factibilidades',  color: '#f472b6', rgb: '244,114,182', ruta: 'factibilidades', cls: 'fb', individual: true },
-  Mantenimiento:   { label: 'Mantenimiento',   color: '#a3e635', rgb: '163,230,53',  ruta: 'mantenimiento', cls: 'mn', individual: true },
+  Mantenimiento:   { label: 'Mantenimiento',   color: '#fb8c5a', rgb: '251,140,90',  ruta: 'mantenimiento', cls: 'mn', individual: true },
   OTC:             { label: 'OTC',             color: '#60a5fa', rgb: '96,165,250',  ruta: null, cls: 'otc' },
 };
 const ORDEN_AREAS = ['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'Mantenimiento', 'OTC'];

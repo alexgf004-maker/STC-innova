@@ -50,22 +50,28 @@ function hoja(titulo, sub) {
   return el.querySelector('#mnr-cuerpo');
 }
 
+// Bloque numerado (mismo diseño que la hoja de la jornada)
+const bloque = (n, titulo, cuerpo, meta = '', id = '') => `
+  <div class="mn-bloque"${id ? ` id="${id}"` : ''}>
+    <div class="mn-bloque-cab"><span class="mn-num">${n}</span><div class="mn-bloque-tit">${titulo}</div>${meta ? `<span class="mn-bloque-meta">${meta}</span>` : ''}</div>
+    ${cuerpo}
+  </div>`;
+const ICO_SI = '<polyline points="20 6 9 17 4 12"/>', ICO_NO = '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
+
 /** HTML de solo lectura de una revisión (técnico y oficina). */
 export function htmlRevision(r) {
-  const sn = ok => ok === true ? '<span class="mn-sn si on">Sí</span>' : ok === false ? '<span class="mn-sn no on">No</span>' : '<span class="mn-sn">—</span>';
+  const est = ok => ok === true ? '<span class="mn-ck-est si">Sí</span>' : ok === false ? '<span class="mn-ck-est no">No</span>' : '<span class="mn-ck-est">—</span>';
+  const fila = (x, cant) => `<div class="mn-ck ${x.ok === true ? 'si' : x.ok === false ? 'no' : ''}"><div class="mn-ck-txt">${esc(x.nombre)}${cant && x.cantidad ? ` <span class="mn-cant">x${esc(x.cantidad)}</span>` : ''}</div>${est(x.ok)}</div>`;
   const fallas = fallasRevision(r);
   return `
-    <div class="ds-card" style="margin-bottom:12px">
+    <div class="mn-bloque">
       <div class="mn-fila"><span>Equipo N°</span><b>${esc(r.vehiculo)}</b></div>
       <div class="mn-fila"><span>Revisado por</span><b>${esc(r.revisadoPorNombre)}${r.revisadaEn ? ' · ' + esc(horaTexto(r.revisadaEn)) : ''}</b></div>
     </div>
     ${fallas.length ? `<div class="mn-fallas"><b>${fallas.length} punto${fallas.length !== 1 ? 's' : ''} en "No":</b> ${fallas.map(esc).join(', ')}</div>` : '<div class="mn-firmado" style="margin:0 0 12px">Todo en "Sí".</div>'}
-    <div class="mn-sec" style="margin-top:4px">Revisión de vehículo</div>
-    ${(r.puntos || []).map(p => `<div class="mn-rev-fila ${p.ok === false ? 'mal' : ''}"><span>${esc(p.nombre)}</span>${sn(p.ok)}</div>`).join('')}
-    <div class="mn-sec">Comentarios</div>
-    <div class="ds-card" style="white-space:pre-wrap;font-size:13.5px">${esc(r.comentarios) || '<span style="color:var(--text-4)">Sin comentarios</span>'}</div>
-    <div class="mn-sec">Equipos y herramientas</div>
-    ${(r.herramientas || []).map(h => `<div class="mn-rev-fila ${h.ok === false ? 'mal' : ''}"><span>${esc(h.nombre)}${h.cantidad ? ` <b class="mn-cant">x${esc(h.cantidad)}</b>` : ''}</span>${sn(h.ok)}</div>`).join('')}`;
+    ${bloque(1, 'Revisión de vehículo', (r.puntos || []).map(p => fila(p)).join(''))}
+    ${bloque(2, 'Comentarios', `<div style="white-space:pre-wrap;font-size:13.5px;color:#f1f5f9">${esc(r.comentarios) || '<span style="color:var(--text-4)">Sin comentarios</span>'}</div>`)}
+    ${bloque(3, 'Equipos y herramientas', (r.herramientas || []).map(h => fila(h, true)).join(''))}`;
 }
 
 /** Ver una revisión ya hecha (de solo lectura). */
@@ -93,35 +99,48 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
   const c = hoja('Revisión de vehículo', `${esc(fechaLarga(fecha))} · antes de salir`);
   const yaHecha = id => revisionesHoy.find(r => r.vehiculoId === id);
   const enLista = cfg.vehiculos.some(v => v.id === st.vehiculoId);
-  const sn = (k, i, ok) => `<div class="mn-sn-par" data-k="${k}" data-i="${i}">
-      <button type="button" class="mn-sn si ${ok === true ? 'on' : ''}" data-v="1">Sí</button>
-      <button type="button" class="mn-sn no ${ok === false ? 'on' : ''}" data-v="0">No</button></div>`;
+  // Selector Sí / No (nada marcado hasta que se toque)
+  const sn = (k, i, ok) => `<div class="mn-seg mn-sn-par" data-k="${k}" data-i="${i}">
+      <button type="button" class="mn-sn si ${ok === true ? 'on' : ''}" data-v="1">${svg(ICO_SI, 13)}Sí</button>
+      <button type="button" class="mn-sn no ${ok === false ? 'on' : ''}" data-v="0">${svg(ICO_NO, 13)}No</button></div>`;
+  const estado = ok => ok === true ? 'si' : ok === false ? 'no' : '';
   c.innerHTML = `
-    <div class="form-field">
-      <div class="form-label">Equipo N° (vehículo)</div>
+    ${bloque(1, 'Vehículo', `
       <select class="form-input" id="mnr-veh">
-        <option value="">Elige el vehículo…</option>
+        <option value="">Elige el equipo N°…</option>
         ${cfg.vehiculos.map(v => `<option value="${esc(v.id)}" ${v.id === st.vehiculoId ? 'selected' : ''}>${esc(v.nombre)}${yaHecha(v.id) ? ' (ya revisado hoy)' : ''}</option>`).join('')}
         <option value="__otro" ${st.vehiculo && !enLista ? 'selected' : ''}>Otro (escribirlo)</option>
       </select>
       <input class="form-input" id="mnr-veh-otro" placeholder="Número o placa del vehículo" value="${st.vehiculo && !enLista ? esc(st.vehiculo) : ''}" style="margin-top:8px;${st.vehiculo && !enLista ? '' : 'display:none'}"/>
       ${!cfg.vehiculos.length ? '<div class="mn-nota">La oficina todavía no ha cargado los vehículos: escríbelo con "Otro".</div>' : ''}
-      <div id="mnr-ya"></div>
-    </div>
+      <div id="mnr-ya"></div>`, '', 'mnr-b-veh')}
     <div id="mnr-form">
-      <div class="mn-sec">Revisión de vehículo</div>
-      ${st.puntos.map((p, i) => `<div class="mn-rev-fila"><span>${esc(p.nombre)}</span>${sn('p', i, p.ok)}</div>`).join('')}
-      <div class="mn-sec">Comentarios</div>
-      <textarea class="form-input" id="mnr-com" rows="2" placeholder="Algo que la oficina deba saber del vehículo" style="resize:vertical">${esc(st.comentarios)}</textarea>
-      <div class="mn-sec">Equipos y herramientas</div>
-      <div class="mn-nota" style="margin:-6px 0 8px">Cantidad (opcional) y si va en el vehículo. Hay que marcar cada una.</div>
-      ${st.herramientas.map((h, i) => `<div class="mn-rev-fila">
-        <span>${esc(h.nombre)}</span>
-        <input class="form-input mn-cant-in" type="number" inputmode="numeric" min="0" data-cant="${i}" value="${esc(h.cantidad)}" placeholder="Cant."/>
-        ${sn('h', i, h.ok)}</div>`).join('')}
-      <button class="btn-primary full" id="mnr-guardar" style="margin-top:20px">${svg(ICO.check, 16)}<span style="margin-left:6px">Guardar revisión</span></button>
-      <div class="mn-nota" style="text-align:center">Una revisión por vehículo al día. Con ella ya se puede iniciar la jornada.</div>
+      ${bloque(2, 'Revisión de vehículo', st.puntos.map((p, i) => `<div class="mn-ck ${estado(p.ok)}"><div class="mn-ck-txt">${esc(p.nombre)}</div>${sn('p', i, p.ok)}</div>`).join(''), '<span id="mnr-n-p"></span>', 'mnr-b-p')}
+      ${bloque(3, 'Comentarios', `<textarea class="form-input" id="mnr-com" rows="2" placeholder="Algo que la oficina deba saber del vehículo (opcional)" style="resize:vertical">${esc(st.comentarios)}</textarea>`)}
+      ${bloque(4, 'Equipos y herramientas', `<div class="mn-nota" style="margin:-6px 0 10px">Marca cada una. La cantidad es opcional.</div>`
+        + st.herramientas.map((h, i) => `<div class="mn-ck ${estado(h.ok)}">
+          <div class="mn-ck-txt">${esc(h.nombre)}</div>
+          <input class="form-input mn-cant-in" type="number" inputmode="numeric" min="0" data-cant="${i}" value="${esc(h.cantidad)}" placeholder="Cant."/>
+          ${sn('h', i, h.ok)}</div>`).join(''), '<span id="mnr-n-h"></span>', 'mnr-b-h')}
+      <div class="mn-pie">
+        <div class="mn-progreso" id="mnr-prog"><span id="mnr-prog-txt"></span><div class="mn-progreso-bar"><i id="mnr-prog-bar"></i></div></div>
+        <button class="btn-primary full" id="mnr-guardar">${svg(ICO.check, 16)}<span style="margin-left:6px">Guardar revisión</span></button>
+      </div>
     </div>`;
+
+  // Cuántos van marcados (por bloque y en total)
+  const contar = () => {
+    const np = st.puntos.filter(p => p.ok !== null).length, nh = st.herramientas.filter(h => h.ok !== null).length;
+    const tot = st.puntos.length + st.herramientas.length, hechos = np + nh;
+    c.querySelector('#mnr-n-p').textContent = `${np} de ${st.puntos.length}`;
+    c.querySelector('#mnr-n-h').textContent = `${nh} de ${st.herramientas.length}`;
+    c.querySelector('#mnr-b-p').classList.toggle('listo', np === st.puntos.length);
+    c.querySelector('#mnr-b-h').classList.toggle('listo', nh === st.herramientas.length);
+    c.querySelector('#mnr-b-veh').classList.toggle('listo', !!st.vehiculoId);
+    c.querySelector('#mnr-prog-txt').textContent = `Marcados ${hechos} de ${tot}`;
+    c.querySelector('#mnr-prog-bar').style.width = `${tot ? Math.round(hechos * 100 / tot) : 0}%`;
+    c.querySelector('#mnr-prog').classList.toggle('completo', hechos === tot);
+  };
 
   const veh = c.querySelector('#mnr-veh'), otro = c.querySelector('#mnr-veh-otro');
   const revisarYa = () => {
@@ -131,6 +150,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
           <button type="button" class="btn-action outline" id="mnr-ver" style="margin-top:8px;height:34px;font-size:12px">Ver la revisión</button></div></div>` : '';
     c.querySelector('#mnr-form').style.display = r ? 'none' : '';
     c.querySelector('#mnr-ver')?.addEventListener('click', () => verRevision(r));
+    contar();
   };
   veh.onchange = () => {
     otro.style.display = veh.value === '__otro' ? '' : 'none';
@@ -143,10 +163,13 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
   otro.oninput = () => { st.vehiculo = otro.value.trim(); st.vehiculoId = st.vehiculo ? idVehiculo(st.vehiculo) : ''; guardarBorrador(); revisarYa(); };
   c.querySelectorAll('.mn-sn-par').forEach(par => par.querySelectorAll('.mn-sn').forEach(btn => btn.onclick = () => {
     const lista = par.dataset.k === 'p' ? st.puntos : st.herramientas;
-    lista[+par.dataset.i].ok = btn.dataset.v === '1';
+    const ok = btn.dataset.v === '1';
+    lista[+par.dataset.i].ok = ok;
     par.querySelectorAll('.mn-sn').forEach(x => x.classList.toggle('on', x === btn));
-    par.closest('.mn-rev-fila').classList.remove('falta');
-    guardarBorrador();
+    const fila = par.closest('.mn-ck');
+    fila.classList.remove('falta', 'si', 'no');
+    fila.classList.add(ok ? 'si' : 'no');
+    guardarBorrador(); contar();
   }));
   c.querySelectorAll('[data-cant]').forEach(inp => inp.oninput = () => { st.herramientas[+inp.dataset.cant].cantidad = inp.value.replace(/[^\d]/g, ''); guardarBorrador(); });
   c.querySelector('#mnr-com').oninput = e => { st.comentarios = e.target.value; guardarBorrador(); };
@@ -158,7 +181,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
     const faltan = [];
     c.querySelectorAll('.mn-sn-par').forEach(par => {
       const x = (par.dataset.k === 'p' ? st.puntos : st.herramientas)[+par.dataset.i];
-      if (x.ok === null) { faltan.push(par.closest('.mn-rev-fila')); par.closest('.mn-rev-fila').classList.add('falta'); }
+      if (x.ok === null) { faltan.push(par.closest('.mn-ck')); par.closest('.mn-ck').classList.add('falta'); }
     });
     if (faltan.length) {
       toast(`Faltan ${faltan.length} por marcar (Sí o No)`, 'warn');
