@@ -1,6 +1,7 @@
 # Configura el almacenamiento de fotos (Firebase Storage) para Mantenimiento
-# no eléctrico. Se corre a mano desde la pestaña Actions ("Run workflow"), una
-# vez activado Storage, y de nuevo solo si cambian los días o el dominio.
+# no eléctrico. Corre cuando cambia este archivo en main, o a mano desde la
+# pestaña Actions ("Run workflow"). Es seguro repetirlo: deja siempre la misma
+# configuración.
 #
 #  - Borrado automático: las fotos de mantenimiento/ se borran solas a los
 #    45 días (la oficina las pega a diario en sus reportes). Debe coincidir con
@@ -12,6 +13,10 @@
 name: Almacenamiento de fotos (Mantenimiento)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/storage-mantenimiento.yml'
   workflow_dispatch:
 
 jobs:
