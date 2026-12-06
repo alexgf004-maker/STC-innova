@@ -7,7 +7,7 @@
  *   Jornadas  por mes y subestación; detalle con actividades, firmas y fotos;
  *             formato PDF, fotos en ZIP (para los reportes), Excel del mes y
  *             reabrir una jornada cerrada.
- *   Ajustes   subestaciones (con su encargado) y la lista de actividades que se
+ *   Ajustes   subestaciones y la lista de actividades que se
  *             marcan en campo. El personal sale de Usuarios (área Mantenimiento).
  * Exporta: init(container, session), cleanup()
  */
@@ -446,18 +446,17 @@ function pintarAjustes() {
   cont.innerHTML = `
     <div class="ds-card" style="margin-bottom:14px">
       <div class="mn-sec" style="margin-top:0">Subestaciones</div>
-      <div class="mn-nota" style="margin-top:-6px">En campo se eligen de esta lista; el encargado se llena solo.</div>
+      <div class="mn-nota" style="margin-top:-6px">En campo se eligen de esta lista. El encargado/a de la subestación lo elige la cuadrilla cada día entre los presentes.</div>
       <div class="flex-col gap-8" style="margin-bottom:10px">
         ${cfg_.subestaciones.map(s => `<div class="mn-persona on">
           <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#fff">${esc(s.nombre)}</div>
-            <div style="font-size:11.5px;color:var(--text-3)">${s.encargado ? 'Encargado/a: ' + esc(s.encargado) : 'Sin encargado'}</div></div>
+</div>
           <button class="mn-icono" data-editar-sub="${esc(s.id)}" aria-label="Editar">${svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>', 16)}</button>
           <button class="mn-icono" data-quitar-sub="${esc(s.id)}" aria-label="Quitar">${svg(ICO.basura, 16)}</button>
         </div>`).join('') || '<div class="mn-nota">Todavía no hay subestaciones.</div>'}
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px">
-        <input class="form-input" id="mna-sub" placeholder="Subestación"/>
-        <input class="form-input" id="mna-enc" placeholder="Encargado/a"/>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px">
+        <input class="form-input" id="mna-sub" placeholder="Nombre de la subestación"/>
         <button class="btn-action mn" id="mna-sub-ok" style="padding:0 14px;width:auto">Agregar</button>
       </div>
     </div>
@@ -478,20 +477,18 @@ function pintarAjustes() {
 
   const guardar = (cambios, msg) => guardarConfig(cambios).then(() => msg && toast(msg, 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
   cont.querySelector('#mna-sub-ok').onclick = () => {
-    const nombre = cont.querySelector('#mna-sub').value.trim(), encargado = cont.querySelector('#mna-enc').value.trim();
+    const nombre = cont.querySelector('#mna-sub').value.trim();
     if (!nombre) return;
     if (cfg_.subestaciones.some(s => s.nombre.toLowerCase() === nombre.toLowerCase())) { toast('Esa subestación ya está', 'warn'); return; }
     const id = Date.now().toString(36);
-    guardar({ subestaciones: [...cfg_.subestaciones, { id, nombre, encargado }] }, 'Subestación agregada');
+    guardar({ subestaciones: [...cfg_.subestaciones, { id, nombre }] }, 'Subestación agregada');
   };
   cont.querySelectorAll('[data-editar-sub]').forEach(b => b.onclick = () => {
     const s = cfg_.subestaciones.find(x => x.id === b.dataset.editarSub);
     if (!s) return;
     const nombre = window.prompt('Nombre de la subestación', s.nombre);
     if (nombre == null) return;
-    const encargado = window.prompt('Encargado/a de la subestación', s.encargado);
-    if (encargado == null) return;
-    guardar({ subestaciones: cfg_.subestaciones.map(x => x.id === s.id ? { ...x, nombre: nombre.trim() || x.nombre, encargado: encargado.trim() } : x) }, 'Guardado');
+    guardar({ subestaciones: cfg_.subestaciones.map(x => x.id === s.id ? { id: x.id, nombre: nombre.trim() || x.nombre } : x) }, 'Guardado');
   });
   cont.querySelectorAll('[data-quitar-sub]').forEach(b => b.onclick = () => {
     const s = cfg_.subestaciones.find(x => x.id === b.dataset.quitarSub);

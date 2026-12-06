@@ -10,10 +10,11 @@
  * cada integrante presente.
  *
  * Colecciones:
- *   mantenimiento_config/general   { subestaciones: [{ id, nombre, encargado }],
+ *   mantenimiento_config/general   { subestaciones: [{ id, nombre }],
  *                                    personal: ['Nombre', …], actividades: ['…'] }
  *                                    (lo maneja la oficina; lo leen todos)
- *   mantenimiento_jornadas/{id}     una por día y subestación: subestación, encargado/a, llegada,
+ *   mantenimiento_jornadas/{id}     una por día y subestación: subestación, encargado/a de la
+ *                                    subestación (uno del personal presente), llegada,
  *                                    salida, actividades, observaciones, fotos, estado 'abierta'|'cerrada',
  *                                    personal [{ uid, nombre } | { nombre, sinUsuario }], personalUids,
  *                                    trabajoId, diaTrabajo, trabajoEstado 'sigue'|'terminado'
@@ -47,7 +48,7 @@ export const MOMENTOS = [
 
 function normalizar(d = {}) {
   const subestaciones = (Array.isArray(d.subestaciones) ? d.subestaciones : [])
-    .filter(s => s && s.nombre).map(s => ({ id: String(s.id || s.nombre), nombre: String(s.nombre), encargado: String(s.encargado || '') }))
+    .filter(s => s && s.nombre).map(s => ({ id: String(s.id || s.nombre), nombre: String(s.nombre) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const limpio = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x || '').trim()).filter(Boolean))];
   const personal = limpio(d.personal).sort((a, b) => a.localeCompare(b, 'es'));

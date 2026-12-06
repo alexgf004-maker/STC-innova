@@ -2759,7 +2759,9 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: verde lima */
 .mn-btn-blanco { width: 100%; height: 46px; border: none; border-radius: 13px; background: #fff; color: #1f3a08; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .mn-btn-blanco:disabled { opacity: .6; }
 .mn-foto-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 64px; border-radius: 14px; border: 1.5px dashed var(--mn-border); background: var(--mn-glass); color: var(--mn-light); font-size: 12px; font-weight: 700; cursor: pointer; }
-.mn-foto-btn.off { opacity: .4; pointer-events: none; }
+.mn-foto-btn { width: 100%; font-family: inherit; }
+.mn-foto-btn.off { opacity: .4; }   /* se ve apagado, pero al tocarlo avisa que falta la subestación */
+.mn-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 .mn-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin-top: 10px; }
 .mn-foto { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--glass-in); border: 1px solid var(--border); cursor: pointer; }
 .mn-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }

@@ -2,7 +2,8 @@
  * js/views/mantenimiento_jornada.js
  * Hoja de la jornada de Mantenimiento no eléctrico (la llena el encargado de
  * la cuadrilla). Es el "Resumen al final de la jornada" de papel:
- *   subestación y su encargado, fecha, llegada y salida, actividades (lista
+ *   subestación y su encargado/a (uno del personal presente ese día; por
+ *   defecto quien la registra), fecha, llegada y salida, actividades (lista
  *   para marcar + otras escritas), fotos (con su hora), observaciones, el
  *   personal presente y cómo quedó el trabajo (sigue otro día / terminado).
  *
@@ -86,7 +87,7 @@ export function abrirJornada({ session, cfg, id = null, datos = null }) {
   cerrarHojaJornada();
   const yo = { uid: session.uid, nombre: session.displayName || 'Encargado' };
   const j = datos ? JSON.parse(JSON.stringify({ ...datos, creadaEn: null, cerradaEn: null, reabiertaEn: null })) : {
-    fecha: claveDia(), subestacionId: '', subestacion: '', encargadoSubestacion: '',
+    fecha: claveDia(), subestacionId: '', subestacion: '', encargadoSubestacion: yo.nombre, encargadoSubestacionUid: yo.uid,
     llegada: ahoraHHMM(), salida: '', actividades: [], otrasActividades: '', observaciones: '',
     personal: [yo], personalUids: [yo.uid], fotos: [], estado: 'abierta', trabajoEstado: '',
   };
@@ -135,8 +136,10 @@ function pintar() {
   const subs = s.cfg.subestaciones;
   const enLista = subs.some(x => x.id === j.subestacionId);
   const otra = !!j.subestacion && !enLista;
-  const fotoBtn = (captura, icono, txt) => `<label class="mn-foto-btn ${j.subestacion ? '' : 'off'}">${svg(icono, 18)}<span>${txt}</span>
-    <input type="file" accept="image/*" ${captura ? 'capture="environment"' : 'multiple'} style="display:none" ${j.subestacion ? '' : 'disabled'}/></label>`;
+  // Botón que abre la cámara o la galería con input.click(): un <label> con el
+  // input escondido (display:none) no abría nada en algunos teléfonos.
+  const fotoBtn = (captura, icono, txt) => `<button type="button" class="mn-foto-btn ${j.subestacion ? '' : 'off'}" data-foto-btn="${captura ? 'cam' : 'gal'}">${svg(icono, 18)}<span>${txt}</span></button>
+    <input type="file" class="mn-file" data-foto-input="${captura ? 'cam' : 'gal'}" accept="image/*" ${captura ? 'capture="environment"' : 'multiple'} tabindex="-1" aria-hidden="true"/>`;
   document.getElementById('mnj-cuerpo').innerHTML = `
     <div class="form-field">
       <div class="form-label">Subestación</div>
@@ -151,7 +154,8 @@ function pintar() {
     </div>
     <div class="form-field">
       <div class="form-label">Encargado/a de la subestación</div>
-      <input class="form-input" id="mnj-enc" value="${esc(j.encargadoSubestacion)}" placeholder="Nombre" ${dis}/>
+      <select class="form-input" id="mnj-enc" ${dis}></select>
+      <div class="mn-nota">Uno de los que vinieron hoy (se marcan abajo, en Personal).</div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="form-field">
@@ -212,9 +216,28 @@ function pintarTrabajo() {
     ? `<div class="mn-dia">${esc(textoDia(j))} del trabajo en esta subestación${j.diaTrabajo > 1 ? ' (viene de días anteriores)' : ''}</div>` : '';
 }
 
+// Encargado/a de la subestación: se elige entre el personal presente
+function pintarEncargado() {
+  const s = st_, sel = document.getElementById('mnj-enc');
+  if (!s || !sel) return;
+  const j = s.j, pres = j.personal || [];
+  const actual = pres.find(p => (j.encargadoSubestacionUid && p.uid === j.encargadoSubestacionUid) || (!j.encargadoSubestacionUid && p.nombre === j.encargadoSubestacion));
+  // Si quien estaba de encargado ya no está marcado, pasa al primero presente
+  if (!actual && s.editable && pres.length && j.encargadoSubestacion !== pres[0].nombre) {
+    j.encargadoSubestacion = pres[0].nombre; j.encargadoSubestacionUid = pres[0].uid || '';
+    guardar();
+  }
+  const sel_ = actual || pres[0];
+  const viejo = !pres.length && j.encargadoSubestacion;   // jornadas de antes o sin personal
+  sel.innerHTML = pres.map(p => `<option value="${esc(p.uid || 'n:' + p.nombre)}" ${p === sel_ ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')
+    + (viejo ? `<option selected>${esc(j.encargadoSubestacion)}</option>` : '')
+    + (!pres.length && !viejo ? '<option value="">Marca primero al personal presente</option>' : '');
+}
+
 function pintarPersonal() {
   const s = st_;
   if (!s) return;
+  pintarEncargado();
   const cont = document.getElementById('mnj-personal-lista');
   if (!cont) return;
   const presentes = s.j.personal || [];
@@ -272,7 +295,6 @@ function ligar() {
     const x = s.cfg.subestaciones.find(y => y.id === sub.value);
     s.j.subestacionId = x ? x.id : '';
     s.j.subestacion = x ? x.nombre : otra.value.trim();
-    if (x && x.encargado && !s.j.encargadoSubestacion) { s.j.encargadoSubestacion = x.encargado; c.querySelector('#mnj-enc').value = x.encargado; }
     if (sub.value === '__otra') otra.focus();
     guardar(true);
     if (s.j.subestacion) habilitarFotos();
@@ -280,7 +302,12 @@ function ligar() {
   otra.oninput = () => { s.j.subestacionId = ''; s.j.subestacion = otra.value.trim(); guardar(); if (s.j.subestacion) habilitarFotos(); };
   otra.onchange = () => guardar(true);
   const campo = (sel, k) => { const e = c.querySelector(sel); e.oninput = () => { s.j[k] = e.value; guardar(); }; };
-  campo('#mnj-enc', 'encargadoSubestacion');
+  c.querySelector('#mnj-enc').onchange = e => {
+    const p = (s.j.personal || []).find(x => (x.uid || 'n:' + x.nombre) === e.target.value);
+    s.j.encargadoSubestacion = p ? p.nombre : '';
+    s.j.encargadoSubestacionUid = p?.uid || '';
+    guardar();
+  };
   campo('#mnj-llegada', 'llegada');
   campo('#mnj-salida', 'salida');
   campo('#mnj-otras', 'otrasActividades');
@@ -291,8 +318,16 @@ function ligar() {
     ch.classList.toggle('active');
     guardar();
   });
-  c.querySelectorAll('.mn-foto-btn input[type=file]').forEach(inp => inp.onchange = async () => {
-    const files = [...inp.files]; inp.value = '';
+  c.querySelectorAll('[data-foto-btn]').forEach(b => b.onclick = () => {
+    if (!s.j.subestacion) {
+      toast('Primero elige la subestación', 'warn');
+      c.querySelector('#mnj-sub')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    c.querySelector(`[data-foto-input="${b.dataset.fotoBtn}"]`).click();
+  });
+  c.querySelectorAll('[data-foto-input]').forEach(inp => inp.onchange = async () => {
+    const files = [...(inp.files || [])]; inp.value = '';
     if (!files.length || !s.j.subestacion) return;
     guardar(true);   // la jornada tiene que existir antes que sus fotos
     const nota = c.querySelector('#mnj-fotos-nota');
@@ -313,7 +348,7 @@ function ligar() {
 }
 
 function habilitarFotos() {
-  document.querySelectorAll('#mnj-cuerpo .mn-foto-btn').forEach(l => { l.classList.remove('off'); l.querySelector('input').disabled = false; });
+  document.querySelectorAll('#mnj-cuerpo .mn-foto-btn').forEach(l => l.classList.remove('off'));
   const n = document.getElementById('mnj-fotos-nota');
   if (n && /Elige/.test(n.textContent)) n.textContent = 'Toma las fotos durante el día. Cada una queda con su hora; sin señal se guardan en el teléfono y suben solas.';
 }
@@ -550,7 +585,7 @@ function vincular() {
 // ── Guardar ───────────────────────────────────────
 function campos(j) {
   return {
-    subestacionId: j.subestacionId || '', subestacion: j.subestacion || '', encargadoSubestacion: j.encargadoSubestacion || '',
+    subestacionId: j.subestacionId || '', subestacion: j.subestacion || '', encargadoSubestacion: j.encargadoSubestacion || '', encargadoSubestacionUid: j.encargadoSubestacionUid || '',
     llegada: j.llegada || '', salida: j.salida || '',
     actividades: j.actividades || [], otrasActividades: j.otrasActividades || '', observaciones: j.observaciones || '',
     personal: (j.personal || []).map(p => p.uid ? { uid: p.uid, nombre: p.nombre } : { nombre: p.nombre, sinUsuario: true }),
