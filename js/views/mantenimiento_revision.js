@@ -7,6 +7,8 @@
  * Una por vehículo al día (id fecha_vehiculo); la llena cualquiera de la
  * cuadrilla. Sin la revisión del día no se puede iniciar la jornada
  * (mantenimiento.js). Mientras se llena se guarda un borrador en el teléfono.
+ * Nada viene marcado y no hay "marcar todo": es un checklist, cada punto se
+ * marca uno por uno y no se guarda mientras falte alguno (lo pidió la oficina).
  *
  * Exporta: abrirRevision({ session, cfg, revisionesHoy, onGuardada }),
  *          verRevision(r), htmlRevision(r), cerrarHojaRevision()
@@ -111,9 +113,8 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
       ${st.puntos.map((p, i) => `<div class="mn-rev-fila"><span>${esc(p.nombre)}</span>${sn('p', i, p.ok)}</div>`).join('')}
       <div class="mn-sec">Comentarios</div>
       <textarea class="form-input" id="mnr-com" rows="2" placeholder="Algo que la oficina deba saber del vehículo" style="resize:vertical">${esc(st.comentarios)}</textarea>
-      <div class="mn-sec" style="display:flex;align-items:center;gap:8px">Equipos y herramientas
-        <button type="button" class="btn-action mn" id="mnr-todo-si" style="width:auto;height:30px;margin-left:auto;padding:0 12px;font-size:11.5px">Marcar todo Sí</button></div>
-      <div class="mn-nota" style="margin:-6px 0 8px">Cantidad (opcional) y si va en el vehículo.</div>
+      <div class="mn-sec">Equipos y herramientas</div>
+      <div class="mn-nota" style="margin:-6px 0 8px">Cantidad (opcional) y si va en el vehículo. Hay que marcar cada una.</div>
       ${st.herramientas.map((h, i) => `<div class="mn-rev-fila">
         <span>${esc(h.nombre)}</span>
         <input class="form-input mn-cant-in" type="number" inputmode="numeric" min="0" data-cant="${i}" value="${esc(h.cantidad)}" placeholder="Cant."/>
@@ -149,15 +150,6 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
   }));
   c.querySelectorAll('[data-cant]').forEach(inp => inp.oninput = () => { st.herramientas[+inp.dataset.cant].cantidad = inp.value.replace(/[^\d]/g, ''); guardarBorrador(); });
   c.querySelector('#mnr-com').oninput = e => { st.comentarios = e.target.value; guardarBorrador(); };
-  c.querySelector('#mnr-todo-si').onclick = () => {
-    st.herramientas.forEach(h => { if (h.ok === null) h.ok = true; });
-    c.querySelectorAll('.mn-sn-par[data-k="h"]').forEach(par => {
-      const ok = st.herramientas[+par.dataset.i].ok;
-      par.querySelectorAll('.mn-sn').forEach(x => x.classList.toggle('on', (x.dataset.v === '1') === ok));
-      par.closest('.mn-rev-fila').classList.remove('falta');
-    });
-    guardarBorrador();
-  };
   revisarYa();
 
   c.querySelector('#mnr-guardar').onclick = async () => {
