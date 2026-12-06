@@ -44,7 +44,7 @@ import { cargarIndiceUbicaciones, ubicarPorCodigos, motivoSinUbicar } from '../u
 import { diasHabiles, esHabil, aFecha } from '../dias_habiles.js';
 
 const ID = 'fb-sheet-importar';
-const norm = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+const norm = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
 // Centro de planificación DELSUR -> departamento (zona de búsqueda en Google).
 const CENTROS = { '1110': 'San Salvador', '2110': 'La Libertad', '3110': 'La Libertad', '3510': 'La Paz' };

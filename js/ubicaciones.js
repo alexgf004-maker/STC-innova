@@ -15,7 +15,7 @@
  */
 import { leerPadron } from './padrones.js';
 
-const normCab = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+const normCab = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 
 // Clave para comparar códigos: sin espacios ni guiones, y si es solo número,
 // sin ceros a la izquierda (en un archivo "0012345" y en otro "12345").

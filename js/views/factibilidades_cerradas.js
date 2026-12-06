@@ -531,7 +531,7 @@ function excelHistorial(lista, session, ctx, sufijo) {
   ws['!cols'] = Object.keys(filas[0]).map(k => ({ wch: anchos[k] || Math.max(10, k.length + 2) }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Mis factibilidades');
-  const nombre = String(session.displayName || 'tecnico').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_');
+  const nombre = String(session.displayName || 'tecnico').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_');
   XLSX.writeFile(wb, `Factibilidades_${nombre}_${sufijo}.xlsx`);
   toast(`Excel descargado · ${filas.length} órdenes`, 'ok');
 }

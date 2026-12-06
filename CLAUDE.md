@@ -106,7 +106,8 @@ js/
                            sobrio" elegido por la oficina: sin recuadros ni fondos, título grande con una línea corta del
                            color del área (ACENTO: terracota Mantenimiento, turquesa Cambios), etiquetas en mayúsculas
                            espaciadas, tablas con líneas finas, contenido seguido (solo cambia de página si no cabe) y
-                           "Página X de Y"; la jornada agrega el registro fotográfico si se pide
+                           "Página X de Y"; la jornada agrega el registro fotográfico si se pide. La revisión de vehículo
+                           va en dos columnas (tablaDoble) para caber en UNA hoja (la oficina no quiere varias páginas)
   mantenimiento_comun.js   colecciones y config del área (mantenimiento_config/general, _jornadas, _firmas)
   mantenimiento_fotos.js   fotos: se reducen a 1600 px (+ miniatura 360 px), cola en IndexedDB que sube sola a
                            Firebase Storage (mantenimiento/{jornada}/{foto}.jpg) al haber señal; el SDK de Storage

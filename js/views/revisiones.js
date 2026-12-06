@@ -267,7 +267,7 @@ function pintarAjustes() {
   const valor = k => cont.querySelector(`#rva-${k}`).value.trim();
   cont.querySelector('#rva-veh-ok').onclick = () => {
     const nombre = valor('veh'); if (!nombre) return;
-    const id = nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const id = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
     if (cfg.vehiculos.some(v => v.id === id)) { toast('Ese vehículo ya está', 'warn'); return; }
     guardar({ vehiculos: [...cfg.vehiculos, { id, nombre }] }, 'Vehículo agregado');
   };

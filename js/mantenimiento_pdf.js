@@ -26,7 +26,7 @@ import { MOMENTOS, fechaTexto, listaActividades, horaTexto, firmaDe } from './ma
 import { urlFoto } from './mantenimiento_fotos.js';
 
 const ANCHO = 215.9, ALTO = 279.4, MI = 20, MD = ANCHO - 20, UTIL = MD - MI;   // carta, en mm
-const LIMITE = ALTO - 22;   // hasta dónde llega el contenido (abajo va "Página X de Y")
+const LIMITE = ALTO - 16;   // hasta dónde llega el contenido (abajo va "Página X de Y")
 // Colores (RGB)
 const C = {
   tinta: [29, 29, 31], texto: [51, 51, 51], gris: [136, 136, 136], grisClaro: [170, 170, 170],
@@ -35,7 +35,7 @@ const C = {
 // La línea de color de cada área
 const ACENTO = { 'Mantenimiento no eléctrico': [194, 80, 42], 'Cambio de medidores': [13, 148, 136] };
 
-const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
+const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
 
 function blobADataUrl(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
@@ -86,7 +86,7 @@ function crearDoc(area) {
       x += w;
     });
     linea(y + 10.5);
-    return y + 19;
+    return y + 17;
   };
   const seccion = (txt, y) => { espaciado(txt, MI, y, { tam: 6.8, c: C.gris, cs: 0.4 }); return y + 5; };
   /**
@@ -118,6 +118,49 @@ function crearDoc(area) {
     });
     return y;
   };
+  /**
+   * Tabla en dos columnas, para que una lista larga (las herramientas) quepa
+   * en una hoja: se lee hacia abajo la columna izquierda y luego la derecha.
+   * cols: [{ t, x, w, align }] con x relativa al inicio de cada columna. La
+   * celda `ajustar` (la descripción) se achica un poco si no cabe en una línea.
+   */
+  const tablaDoble = (cols, filas, y, { alto = 4.3, tam = 7.8, ajustar = -1 } = {}) => {
+    const GAP = 8, AN = (UTIL - GAP) / 2, X = [MI, MI + AN + GAP];
+    const cabecera = yy => {
+      X.forEach(x0 => {
+        cols.forEach(c => espaciado(c.t, x0 + (c.align === 'center' ? c.x + c.w / 2 : c.x), yy + 3.2, { tam: 6, c: C.grisClaro, cs: 0.25, align: c.align || 'left' }));
+        linea(yy + 5.2, C.linea, x0, x0 + AN);
+      });
+      return yy + 5.2;
+    };
+    const celda = (valor, c, x0, yy, i) => {
+      const v = valor && typeof valor === 'object' ? valor : { t: valor };
+      if (v.t == null || v.t === '') return;
+      let t = tam;
+      fuente(v.b ? 'bold' : 'normal', t, v.c || C.tinta);
+      if (i === ajustar) while (t > 6 && doc.getTextWidth(String(v.t)) > c.w) { t -= 0.3; doc.setFontSize(t); }
+      doc.text(doc.splitTextToSize(String(v.t), c.w)[0], x0 + (c.align === 'center' ? c.x + c.w / 2 : c.x), yy + alto - 1.25, { align: c.align || 'left' });
+    };
+    let resto = filas.slice();
+    y = asegurar(y, 5.2 + alto);
+    while (resto.length) {
+      y = cabecera(y);
+      const caben = Math.max(1, Math.floor((LIMITE - y) / alto));
+      const n = Math.min(caben, Math.ceil(resto.length / 2));
+      const lados = [resto.slice(0, n), resto.slice(n, 2 * n)];
+      resto = resto.slice(2 * n);
+      for (let k = 0; k < n; k++) {
+        lados.forEach((lado, li) => {
+          if (!lado[k]) return;
+          lado[k].forEach((valor, i) => celda(valor, cols[i], X[li], y, i));
+          linea(y + alto, C.lineaSuave, X[li], X[li] + AN);
+        });
+        y += alto;
+      }
+      if (resto.length) y = nuevaPagina();
+    }
+    return y;
+  };
   const numerarPaginas = () => {
     const total = doc.getNumberOfPages();
     for (let p = 1; p <= total; p++) {
@@ -127,7 +170,7 @@ function crearDoc(area) {
     }
     return total;
   };
-  return { doc, color, fuente, linea, espaciado, portada, nuevaPagina, asegurar, datos, seccion, tabla, numerarPaginas };
+  return { doc, color, fuente, linea, espaciado, portada, nuevaPagina, asegurar, datos, seccion, tabla, tablaDoble, numerarPaginas };
 }
 
 /**
@@ -270,26 +313,27 @@ export function descargarRevisionPdf(r) {
   // Sí en negro, No en rojo; sin marcar, vacío
   const si = f => (f.ok === true ? { t: 'Sí', b: true } : '');
   const no = f => (f.ok === false ? { t: 'No', b: true, c: C.rojo } : '');
-  const cS = MD - 26, cN = MD - 12;
+  // Todo en dos columnas para que la revisión quepa en una hoja
+  const AN = (UTIL - 8) / 2, cS = AN - 17, cN = AN - 8;
+  const SI_NO = [{ t: 'Sí', x: cS, w: 8, align: 'center' }, { t: 'No', x: cN, w: 8, align: 'center' }];
 
   y = P.seccion('Revisión de vehículo', y);
-  y = P.tabla([{ t: 'Descripción', x: MI, w: cS - MI - 4 }, { t: 'Sí', x: cS, w: 12, align: 'center' }, { t: 'No', x: cN, w: 12, align: 'center' }],
-    (r.puntos || []).map(f => [f.nombre, si(f), no(f)]), y);
-  y += 10;
+  y = P.tablaDoble([{ t: 'Descripción', x: 0, w: cS - 2 }, ...SI_NO],
+    (r.puntos || []).map(f => [f.nombre, si(f), no(f)]), y, { ajustar: 0 });
+  y += 6;
 
   y = P.seccion('Comentarios', P.asegurar(y, 14));
   const com = r.comentarios ? doc.splitTextToSize(String(r.comentarios), UTIL) : [];
   if (com.length) { fuente('normal', 9.5, C.texto); doc.text(com, MI, y + 2); y += com.length * 5 - 1; }
   else { fuente('italic', 9, C.grisClaro); doc.text('Sin comentarios', MI, y + 2); y += 4; }
-  y += 11;
+  y += 6;
 
   y = P.seccion('Revisión de equipos y herramientas', P.asegurar(y, 20));
-  P.tabla([{ t: 'Cant.', x: MI, w: 12, align: 'center' }, { t: 'Descripción', x: MI + 18, w: cS - MI - 22 },
-    { t: 'Sí', x: cS, w: 12, align: 'center' }, { t: 'No', x: cN, w: 12, align: 'center' }],
-  (r.herramientas || []).map(f => [f.cantidad != null && f.cantidad !== '' ? String(f.cantidad) : '', f.nombre, si(f), no(f)]), y);
+  P.tablaDoble([{ t: 'Cant.', x: 0, w: 7, align: 'center' }, { t: 'Descripción', x: 10, w: cS - 12 }, ...SI_NO],
+    (r.herramientas || []).map(f => [f.cantidad != null && f.cantidad !== '' ? String(f.cantidad) : '', f.nombre, si(f), no(f)]), y, { ajustar: 1 });
 
   const total = P.numerarPaginas();
-  const nombre = String(r.vehiculo || 'vehiculo').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\-]+/g, '_');
+  const nombre = String(r.vehiculo || 'vehiculo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_');
   doc.save(`Revision_vehiculo_${nombre}_${r.fecha}.pdf`);
   return { paginas: total };
 }
