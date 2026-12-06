@@ -103,7 +103,9 @@ js/
                            inicia la jornada. Oficina: pestaña Vehículos (fallas, sin revisar, PDF, borrar para repetir)
   mantenimiento_pdf.js     PDF (jsPDF global) de la jornada ("Resumen al final de la jornada") y de la revisión de
                            vehículo: SOLO los datos del formato de papel (la oficina lo pidió así). Estilo "limpio y
-                           sobrio" elegido por la oficina: sin recuadros ni fondos, título grande con una línea corta del
+                           sobrio" elegido por la oficina, con toques suaves ("un pelín menos minimalista"): franja del
+                           color del área arriba, datos sobre fondo muy claro del área, marquita de color en las secciones,
+                           cabecera de tablas gris claro y línea en el pie; sin recuadros, título grande con una línea corta del
                            color del área (ACENTO: terracota Mantenimiento, turquesa Cambios), etiquetas en mayúsculas
                            espaciadas, tablas con líneas finas, contenido seguido (solo cambia de página si no cabe) y
                            "Página X de Y"; la jornada agrega el registro fotográfico si se pide. La revisión de vehículo

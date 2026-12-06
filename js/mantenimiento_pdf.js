@@ -5,11 +5,14 @@
  * Solo los datos del formato de papel original (lo pidió la oficina): no
  * agregar datos que no estén en el papel.
  *
- * Estilo "limpio y sobrio" (elegido por la oficina): sin recuadros ni fondos,
- * título grande, una línea corta con el color del área (terracota en
- * Mantenimiento, turquesa en Cambios), etiquetas pequeñas en mayúsculas
- * espaciadas y tablas con líneas finas. El contenido va seguido, sin hojas
- * casi vacías: solo se pasa de página cuando no cabe.
+ * Estilo "limpio y sobrio" (elegido por la oficina), con toques suaves de
+ * color ("un pelín menos minimalista"): franja delgada del color del área
+ * arriba de cada hoja, título grande con una línea corta de color, los datos
+ * principales sobre un fondo muy claro del color del área, una marquita de
+ * color en cada título de sección, la cabecera de las tablas en gris muy claro
+ * y una línea fina en el pie. Colores: terracota Mantenimiento, turquesa
+ * Cambios, rosa Factibilidades. El contenido va seguido, sin hojas casi
+ * vacías: solo se pasa de página cuando no cabe.
  *
  *   Resumen de la jornada   subestación, encargado/a de subestación, fecha;
  *                           actividades; observaciones; personal con su firma
@@ -52,6 +55,8 @@ function crearDoc(area) {
   if (!jsPDF) throw new Error('No se cargó el generador de PDF (revisa la señal y recarga la app)');
   const doc = new jsPDF({ unit: 'mm', format: 'letter' });
   const acento = ACENTO[area] || C.tinta;
+  const tinte = acento.map(v => Math.round(255 - (255 - v) * 0.075));   // fondo muy claro del color del área
+  const GRIS_CAB = [245, 245, 245];                                      // cabecera de las tablas
   const color = (fn, c) => doc[fn](c[0], c[1], c[2]);
   const fuente = (estilo, tam, c = C.tinta) => { doc.setFont('helvetica', estilo); doc.setFontSize(tam); color('setTextColor', c); };
   const linea = (y, c = C.linea, x1 = MI, x2 = MD) => { color('setDrawColor', c); doc.setLineWidth(0.25); doc.line(x1, y, x2, y); };
@@ -65,6 +70,7 @@ function crearDoc(area) {
   };
   // Marca arriba: INNOVA STC a la izquierda y el área a la derecha
   const marca = y => {
+    color('setFillColor', acento); doc.rect(0, 0, ANCHO, 2.2, 'F');   // franja del área arriba de la hoja
     espaciado('Innova STC', MI, y, { tam: 8.5, c: C.tinta, cs: 0.15 });
     espaciado(area, MD, y, { tam: 6.5, c: C.gris, cs: 0.35, estilo: 'normal', align: 'right' });
   };
@@ -80,11 +86,13 @@ function crearDoc(area) {
   };
   const nuevaPagina = () => { doc.addPage(); marca(20); return 32; };
   const asegurar = (y, alto) => (y + alto > LIMITE ? nuevaPagina() : y);
-  // Fila de datos: etiqueta pequeña y valor debajo, con línea fina al final
-  const datos = (items, y, { conLinea = true, despues = 17 } = {}) => {
-    let x = MI;
+  // Fondo muy claro del color del área (para los datos principales); va antes del texto
+  const panel = (y, alto) => { color('setFillColor', tinte); doc.roundedRect(MI, y, UTIL, alto, 2, 2, 'F'); };
+  // Fila de datos: etiqueta pequeña y valor debajo. Sobre un panel: conLinea false e inset (margen interno)
+  const datos = (items, y, { conLinea = true, despues = 17, inset = 0 } = {}) => {
+    let x = MI + inset;
     items.forEach(([k, v, frac]) => {
-      const w = UTIL * frac;
+      const w = (UTIL - 2 * inset) * frac;
       espaciado(k, x, y, { tam: 6.2, c: C.gris, cs: 0.25, estilo: 'normal' });
       fuente('bold', 10.5, C.tinta);
       doc.text(doc.splitTextToSize(String(v || '—'), w - 6)[0], x, y + 5.6);
@@ -93,7 +101,12 @@ function crearDoc(area) {
     if (conLinea) linea(y + 10.5);
     return y + despues;
   };
-  const seccion = (txt, y) => { espaciado(txt, MI, y, { tam: 6.8, c: C.gris, cs: 0.4 }); return y + 5; };
+  // Título de sección: marquita de color y la etiqueta espaciada
+  const etiqueta = (txt, x, y) => {
+    color('setFillColor', acento); doc.rect(x, y - 2.5, 1.2, 3.1, 'F');
+    espaciado(txt, x + 3.2, y, { tam: 6.8, c: C.gris, cs: 0.4 });
+  };
+  const seccion = (txt, y) => { etiqueta(txt, MI, y); return y + 5; };
   /**
    * Tabla con líneas finas. cols: [{ t, x, w, align }]; filas: arrays de celdas
    * (texto o { t, c, b } para color y negrita). Si una fila no cabe, sigue en la
@@ -102,7 +115,8 @@ function crearDoc(area) {
   // base: dónde va el texto dentro de la fila; paso y extra: alto de las filas de varias líneas
   const tabla = (cols, filas, y, { alto = 6.6, tam = 9, envolver = -1, base = 4.4, paso = 4.4, extra = 2.6 } = {}) => {
     const cabecera = yy => {
-      cols.forEach(c => espaciado(c.t, c.align === 'center' ? c.x + c.w / 2 : c.x, yy + 3.2, { tam: 6, c: C.grisClaro, cs: 0.25, align: c.align || 'left' }));
+      color('setFillColor', GRIS_CAB); doc.rect(MI, yy, UTIL, 5.4, 'F');
+      cols.forEach(c => espaciado(c.t, c.align === 'center' ? c.x + c.w / 2 : (c.x === MI ? c.x + 1.5 : c.x), yy + 3.6, { tam: 6, c: C.gris, cs: 0.25, align: c.align || 'left' }));
       linea(yy + 5.4);
       return yy + 5.4;
     };
@@ -117,7 +131,7 @@ function crearDoc(area) {
         if (v.t == null || v.t === '') return;
         fuente(v.b ? 'bold' : 'normal', tam, v.c || C.tinta);
         const txt = i === envolver ? lineas : doc.splitTextToSize(String(v.t), c.w)[0];
-        doc.text(txt, c.align === 'center' ? c.x + c.w / 2 : c.x, y + base, { align: c.align || 'left', lineHeightFactor: 1.2 });
+        doc.text(txt, c.align === 'center' ? c.x + c.w / 2 : (c.x === MI ? c.x + 1.5 : c.x), y + base, { align: c.align || 'left', lineHeightFactor: 1.2 });   // la 1.ª columna, alineada con su título
       });
       y += h;
       linea(y, C.lineaSuave);
@@ -134,7 +148,8 @@ function crearDoc(area) {
     const GAP = 8, AN = (UTIL - GAP) / 2, X = [MI, MI + AN + GAP];
     const cabecera = yy => {
       X.forEach(x0 => {
-        cols.forEach(c => espaciado(c.t, x0 + (c.align === 'center' ? c.x + c.w / 2 : c.x), yy + 3.2, { tam: 6, c: C.grisClaro, cs: 0.25, align: c.align || 'left' }));
+        color('setFillColor', GRIS_CAB); doc.rect(x0, yy, AN, 5.2, 'F');
+        cols.forEach(c => espaciado(c.t, x0 + (c.align === 'center' ? c.x + c.w / 2 : c.x === 0 ? 1.5 : c.x), yy + 3.5, { tam: 6, c: C.gris, cs: 0.25, align: c.align || 'left' }));
         linea(yy + 5.2, C.linea, x0, x0 + AN);
       });
       return yy + 5.2;
@@ -145,7 +160,7 @@ function crearDoc(area) {
       let t = tam;
       fuente(v.b ? 'bold' : 'normal', t, v.c || C.tinta);
       if (i === ajustar) while (t > 6 && doc.getTextWidth(String(v.t)) > c.w) { t -= 0.3; doc.setFontSize(t); }
-      doc.text(doc.splitTextToSize(String(v.t), c.w)[0], x0 + (c.align === 'center' ? c.x + c.w / 2 : c.x), yy + alto - 1.25, { align: c.align || 'left' });
+      doc.text(doc.splitTextToSize(String(v.t), c.w)[0], x0 + (c.align === 'center' ? c.x + c.w / 2 : c.x === 0 ? 1.5 : c.x), yy + alto - 1.25, { align: c.align || 'left' });
     };
     let resto = filas.slice();
     y = asegurar(y, 5.2 + alto);
@@ -171,12 +186,13 @@ function crearDoc(area) {
     const total = doc.getNumberOfPages();
     for (let p = 1; p <= total; p++) {
       doc.setPage(p);
+      linea(ALTO - 15.5);
       fuente('normal', 6.8, C.grisClaro);
-      doc.text(`Página ${p} de ${total}`, MD, ALTO - 12, { align: 'right' });
+      doc.text(`Página ${p} de ${total}`, MD, ALTO - 11.5, { align: 'right' });
     }
     return total;
   };
-  return { doc, color, fuente, linea, espaciado, portada, nuevaPagina, asegurar, datos, seccion, tabla, tablaDoble, numerarPaginas };
+  return { doc, color, fuente, linea, espaciado, etiqueta, portada, nuevaPagina, asegurar, panel, datos, seccion, tabla, tablaDoble, numerarPaginas };
 }
 
 /**
@@ -189,11 +205,12 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
   const { doc, color, fuente, espaciado } = P;
 
   let y = P.portada(['Resumen al final', 'de la jornada']);
+  P.panel(y - 5.5, 14.5);
   y = P.datos([
     ['Subestación', j.subestacion, 0.38],
     ['Encargado/a de subestación', j.encargadoSubestacion, 0.40],
     ['Fecha', fechaTexto(j.fecha), 0.22],
-  ], y);
+  ], y, { conLinea: false, inset: 5 });
 
   // Actividades
   y = P.seccion('Actividades', y);
@@ -311,11 +328,12 @@ export function descargarRevisionPdf(r) {
   const { doc, fuente } = P;
 
   let y = P.portada(['Revisión de vehículo']);
+  P.panel(y - 5.5, 14.5);
   y = P.datos([
     ['Fecha', fechaTexto(r.fecha), 0.25],
     ['Equipo N°', r.vehiculo, 0.30],
     ['Revisado por', r.revisadoPorNombre, 0.45],
-  ], y);
+  ], y, { conLinea: false, inset: 5 });
 
   // Sí en negro, No en rojo; sin marcar, vacío
   const si = f => (f.ok === true ? { t: 'Sí', b: true } : '');
@@ -356,8 +374,9 @@ export function descargarChecklistMotoPdf(r) {
   const km = r.kilometraje != null && r.kilometraje !== '' ? `${Number(r.kilometraje).toLocaleString('es-SV')} km` : '';
 
   let y = P.portada(['Checklist de motocicleta']);
-  y = P.datos([['Fecha', fechaTexto(r.fecha), 0.34], ['Placa', r.placa, 0.33], ['Kilometraje', km, 0.33]], y, { conLinea: false, despues: 11.5 });
-  y = P.datos([['Conductor', r.revisadoPorNombre, 0.34], ['Modelo', r.modelo, 0.33], ['Hora', horaTexto(r.revisadaEn), 0.33]], y, { despues: 16 });
+  P.panel(y - 5.5, 26);
+  y = P.datos([['Fecha', fechaTexto(r.fecha), 0.34], ['Placa', r.placa, 0.33], ['Kilometraje', km, 0.33]], y, { conLinea: false, despues: 11.5, inset: 5 });
+  y = P.datos([['Conductor', r.revisadoPorNombre, 0.34], ['Modelo', r.modelo, 0.33], ['Hora', horaTexto(r.revisadaEn), 0.33]], y, { conLinea: false, despues: 16, inset: 5 });
 
   // Marca en la columna que toca: OK / Sí en negro, No OK / No en rojo
   const si = (f, t) => (f.ok === true ? { t, b: true } : '');
@@ -380,7 +399,7 @@ export function descargarChecklistMotoPdf(r) {
 
   // Abajo: observaciones | resultado | firma. Si las observaciones son largas,
   // van antes a todo lo ancho y abajo quedan solo resultado y firma.
-  const etiqueta = (t, x, yy) => espaciado(t, x, yy, { tam: 6.8, c: C.gris, cs: 0.4 });
+  const etiqueta = P.etiqueta;
   const GAP = 7, W1 = UTIL * 0.40;
   fuente('normal', 8.5);
   const obs = r.observaciones ? doc.splitTextToSize(String(r.observaciones), W1) : [];
