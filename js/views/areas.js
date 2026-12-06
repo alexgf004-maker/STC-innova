@@ -62,6 +62,15 @@ const AREAS_DISPONIBLES = [
     grad: 'fb',
     detalle: 'Semáforo de días hábiles y mapa',
     icon: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/>',
+  },  {
+    id: 'mantenimiento',
+    tab: 'mantenimiento',
+    label: 'Mantenimiento',
+    sub: 'No eléctrico',
+    color: '#a3e635',
+    grad: 'mn',
+    detalle: 'Jornadas en subestaciones, fotos y firmas',
+    icon: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>',
   },
 ];
 

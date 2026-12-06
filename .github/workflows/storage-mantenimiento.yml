@@ -1,0 +1,44 @@
+# Configura el almacenamiento de fotos (Firebase Storage) para Mantenimiento
+# no eléctrico. Se corre a mano desde la pestaña Actions ("Run workflow"), una
+# vez activado Storage, y de nuevo solo si cambian los días o el dominio.
+#
+#  - Borrado automático: las fotos de mantenimiento/ se borran solas a los
+#    45 días (la oficina las pega a diario en sus reportes). Debe coincidir con
+#    DIAS_FOTOS en js/mantenimiento_fotos.js.
+#  - CORS: deja que la app (GitHub Pages) baje las fotos para armar el ZIP.
+#
+# Antes hay que activar Storage una vez en la consola de Firebase (Storage →
+# Comenzar, ubicación us-central1), que es la que crea el bucket.
+name: Almacenamiento de fotos (Mantenimiento)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  configurar:
+    runs-on: ubuntu-latest
+    env:
+      BUCKET: gs://innova-950ff.firebasestorage.app
+      DIAS: 45
+      ORIGEN: https://alexgf004-maker.github.io
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Revisar que Storage esté activado
+        run: |
+          if ! gcloud storage buckets describe "$BUCKET" --format='value(name)' >/dev/null 2>&1; then
+            echo "::error::No existe $BUCKET. Activa Storage en la consola de Firebase (Storage -> Comenzar) y vuelve a correr este workflow."
+            exit 1
+          fi
+
+      - name: Borrado a los 45 días y descarga desde la app
+        run: |
+          printf '{"rule":[{"action":{"type":"Delete"},"condition":{"age":%s,"matchesPrefix":["mantenimiento/"]}}]}' "$DIAS" > /tmp/ciclo.json
+          printf '[{"origin":["%s"],"method":["GET"],"responseHeader":["Content-Type"],"maxAgeSeconds":3600}]' "$ORIGEN" > /tmp/cors.json
+          gcloud storage buckets update "$BUCKET" --lifecycle-file=/tmp/ciclo.json --cors-file=/tmp/cors.json
+          echo "Configuración actual:"
+          gcloud storage buckets describe "$BUCKET" --format='yaml(lifecycle_config,cors_config,location)'

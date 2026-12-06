@@ -93,6 +93,38 @@ service cloud.firestore {
       allow write: if isAdminOrAsistente();
     }
 
+    // Mantenimiento no eléctrico: el encargado de la cuadrilla (área
+    // Mantenimiento) crea y llena sus jornadas; cerrada ya no la cambia (salvo
+    // las fotos que la cola sube después). La oficina ve y corrige todo.
+    function esMantenimiento() { return isActive() && miAsignacion().get("area", "") == "Mantenimiento"; }
+    match /mantenimiento_config/{id} {
+      allow read: if isActive();
+      allow write: if isAdminOrAsistente();
+    }
+    match /mantenimiento_jornadas/{id} {
+      allow read: if isAdminOrAsistente()
+        || (esMantenimiento() && resource.data.creadaPor == request.auth.uid);
+      allow create: if isAdminOrAsistente()
+        || (esMantenimiento() && request.resource.data.creadaPor == request.auth.uid);
+      allow update: if isAdminOrAsistente()
+        || (esMantenimiento()
+            && resource.data.creadaPor == request.auth.uid
+            && request.resource.data.creadaPor == request.auth.uid
+            && (resource.data.estado == "abierta"
+                || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["fotos"])));
+      allow delete: if isAdminOrAsistente();
+    }
+    match /mantenimiento_firmas/{id} {
+      allow read: if isAdminOrAsistente()
+        || (esMantenimiento() && resource.data.creadaPor == request.auth.uid);
+      allow create: if isAdminOrAsistente()
+        || (esMantenimiento() && request.resource.data.creadaPor == request.auth.uid);
+      allow update: if isAdminOrAsistente()
+        || (esMantenimiento() && resource.data.creadaPor == request.auth.uid
+            && request.resource.data.creadaPor == request.auth.uid);
+      allow delete: if isAdminOrAsistente();
+    }
+
     match /reclamos_siget/{docId} {
       allow read: if isActive();
       allow create: if isAdminOrAsistente()

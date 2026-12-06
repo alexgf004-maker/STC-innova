@@ -1,0 +1,149 @@
+/**
+ * js/views/mantenimiento.js
+ * Área Mantenimiento no eléctrico (ver mantenimiento_comun.js).
+ * Exporta: init(container, session), cleanup(), initHomeTecnico(container, session)
+ *
+ *   técnico (encargado de cuadrilla) -> su jornada de hoy y su historial
+ *   admin / asistente                -> jornadas, fotos, Excel y ajustes (mantenimiento_oficina.js)
+ */
+import { db } from '../firebase.js';
+import { escapeHtml } from '../ui.js';
+import { COL_JORNADAS, suscribirConfig, claveDia, fechaTexto, listaActividades } from '../mantenimiento_comun.js';
+import { iniciarCola, alCambiar, cuantasPendientes, ultimoError } from '../mantenimiento_fotos.js';
+import { abrirJornada, cerrarHojaJornada } from './mantenimiento_jornada.js';
+
+const esc = v => escapeHtml(v == null ? '' : String(v));
+const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
+const ICO = {
+  mas:   '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  chev:  '<polyline points="9 18 15 12 9 6"/>',
+  nube:  '<polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3"/>',
+  camara:'<path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>',
+};
+
+let offs_ = [], oficina_ = null;
+
+export function cleanup() {
+  offs_.forEach(f => { try { f(); } catch {} });
+  offs_ = [];
+  cerrarHojaJornada();
+  if (oficina_?.cleanup) { try { oficina_.cleanup(); } catch {} }
+}
+
+export async function init(container, session) {
+  cleanup();
+  if (session.role === 'admin' || session.role === 'asistente') {
+    oficina_ = await import('./mantenimiento_oficina.js');
+    if (!container.isConnected) return;
+    oficina_.init(container, session);
+    return;
+  }
+  renderTecnico(container, session, false);
+}
+
+/** Inicio del técnico de Mantenimiento (lo llama home.js). Devuelve su limpieza. */
+export function initHomeTecnico(container, session) {
+  cleanup();
+  renderTecnico(container, session, true);
+  return cleanup;
+}
+
+function renderTecnico(container, session, esInicio) {
+  const hoy = claveDia();
+  let jornadas = null, cfg = null;
+  iniciarCola();
+
+  container.innerHTML = `
+    <div class="ds-view anim-up">
+      <div class="ds-pcard mn" style="margin-bottom:16px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
+          <div>
+            <div style="font-size:18px;font-weight:700;color:#fff;line-height:1.1">${esc(session.displayName)}</div>
+            <div style="font-size:13px;color:rgba(255,255,255,.78);margin-top:3px">Mantenimiento no eléctrico</div>
+          </div>
+          <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
+        </div>
+        <div class="ds-pcard-lbl" style="margin-bottom:4px">Jornada de hoy</div>
+        <div id="mnt-hoy" style="font-size:24px;font-weight:500;letter-spacing:-.01em;line-height:1.15;color:#fff">Cargando…</div>
+        <div id="mnt-hoy-sub" style="font-size:12px;color:rgba(255,255,255,.78);margin-top:6px"></div>
+        <div style="height:1px;background:rgba(255,255,255,.16);margin:16px 0 14px"></div>
+        <button class="mn-btn-blanco" id="mnt-accion" disabled>Cargando…</button>
+      </div>
+      <div id="mnt-cola"></div>
+      <div class="ds-sec" style="display:flex;align-items:center">${esInicio ? 'Tus últimas jornadas' : 'Tus jornadas'}
+        <span id="mnt-n" style="margin-left:auto;font-size:12px;font-weight:500;color:var(--text-3)"></span></div>
+      <div id="mnt-lista" class="flex-col gap-8"><div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div></div>
+    </div>`;
+
+  const pintar = () => {
+    if (!jornadas || !cfg || !container.isConnected) return;
+    const abierta = jornadas.find(j => j.estado !== 'cerrada' && j.fecha === hoy) || jornadas.find(j => j.estado !== 'cerrada');
+    const deHoy = jornadas.filter(j => j.fecha === hoy);
+    const titulo = container.querySelector('#mnt-hoy'), sub = container.querySelector('#mnt-hoy-sub'), btn = container.querySelector('#mnt-accion');
+    if (abierta) {
+      titulo.textContent = abierta.subestacion || 'Sin subestación';
+      sub.textContent = [abierta.fecha !== hoy ? `Abierta desde el ${fechaTexto(abierta.fecha)}` : '', abierta.llegada ? `Llegada ${abierta.llegada}` : '',
+        `${(abierta.fotos || []).length} foto${(abierta.fotos || []).length !== 1 ? 's' : ''}`, `${listaActividades(abierta).length} actividad${listaActividades(abierta).length !== 1 ? 'es' : ''}`].filter(Boolean).join(' · ');
+      btn.textContent = 'Continuar la jornada';
+      btn.onclick = () => abrirJornada({ session, cfg, id: abierta.id, datos: abierta });
+    } else {
+      titulo.textContent = deHoy.length ? `${deHoy.length} jornada${deHoy.length !== 1 ? 's' : ''} cerrada${deHoy.length !== 1 ? 's' : ''} hoy` : 'Sin iniciar';
+      sub.textContent = deHoy.length ? deHoy.map(j => j.subestacion).join(' · ') : 'Al llegar a la subestación, inicia la jornada.';
+      btn.textContent = deHoy.length ? 'Iniciar otra jornada' : 'Iniciar jornada';
+      btn.onclick = () => abrirJornada({ session, cfg });
+    }
+    btn.disabled = false;
+    const lista = esInicio ? jornadas.slice(0, 5) : jornadas;
+    container.querySelector('#mnt-n').textContent = jornadas.length ? String(jornadas.length) : '';
+    const cont = container.querySelector('#mnt-lista');
+    cont.innerHTML = lista.length ? lista.map(tarjeta).join('')
+      + (esInicio && jornadas.length > 5 ? `<button class="btn-action mn" style="justify-content:center" onclick="window.__router.navigateTo('mantenimiento')">Ver todas</button>` : '')
+      : '<div class="dev-module"><div class="dev-title">Todavía no hay jornadas</div><p>Cuando inicies una, aparecerá aquí.</p></div>';
+    cont.querySelectorAll('[data-j]').forEach(el => el.onclick = () => {
+      const j = jornadas.find(x => x.id === el.dataset.j);
+      if (j) abrirJornada({ session, cfg, id: j.id, datos: j });
+    });
+  };
+
+  offs_.push(suscribirConfig(c => { cfg = c; pintar(); }));
+  // Solo las suyas (las reglas no le dejan leer las de otros). Se ordenan aquí
+  // para no necesitar un índice compuesto.
+  offs_.push(db.collection(COL_JORNADAS).where('creadaPor', '==', session.uid).onSnapshot(snap => {
+    jornadas = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || (b.creadaEn?.seconds || 0) - (a.creadaEn?.seconds || 0));
+    pintar();
+  }, err => {
+    console.warn('[mantenimiento]', err.message);
+    const cont = container.querySelector('#mnt-lista');
+    if (cont) cont.innerHTML = `<div class="dev-module"><div class="dev-title">No se pudieron cargar tus jornadas</div><p>${esc(err.code === 'permission-denied' ? 'Falta el permiso en las reglas de Firestore (avísale a la oficina).' : err.message)}</p></div>`;
+  }));
+
+  const pintarCola = async () => {
+    const n = await cuantasPendientes();
+    const el = container.querySelector('#mnt-cola');
+    if (!el) return;
+    const err = ultimoError();
+    el.innerHTML = n ? `<div class="mn-aviso-cola">${svg(ICO.nube, 18)}<div><b>${n} foto${n !== 1 ? 's' : ''} por subir.</b>
+      ${navigator.onLine === false ? 'Sin señal: suben solas al volver.' : 'Subiendo…'}${err ? `<div style="color:#fca5a5;margin-top:2px">${esc(err)}</div>` : ''}</div></div>` : '';
+  };
+  offs_.push(alCambiar(pintarCola));
+  const onl = () => pintarCola();
+  window.addEventListener('online', onl); window.addEventListener('offline', onl);
+  offs_.push(() => { window.removeEventListener('online', onl); window.removeEventListener('offline', onl); });
+  pintarCola();
+}
+
+function tarjeta(j) {
+  const n = (j.fotos || []).length, acts = listaActividades(j).length;
+  const firmas = (j.personal || []).filter(p => p.firmado).length;
+  return `<div class="orden-card" data-j="${esc(j.id)}" style="align-items:center">
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:700;color:#fff">${esc(j.subestacion || 'Sin subestación')}</div>
+      <div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(fechaTexto(j.fecha))}${j.llegada ? ` · ${esc(j.llegada)}${j.salida ? '–' + esc(j.salida) : ''}` : ''}</div>
+      <div style="font-size:11.5px;color:var(--text-4);margin-top:3px">${acts} actividad${acts !== 1 ? 'es' : ''} · ${n} foto${n !== 1 ? 's' : ''} · ${firmas} firma${firmas !== 1 ? 's' : ''}</div>
+    </div>
+    ${j.estado === 'cerrada' ? '<span class="estado-badge ok">Cerrada</span>' : '<span class="estado-badge info">Abierta</span>'}
+    <span style="color:var(--text-4);margin-left:4px">${svg(ICO.chev, 16)}</span>
+  </div>`;
+}
+

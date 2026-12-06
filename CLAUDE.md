@@ -91,6 +91,17 @@ js/
   geocodificar.js          coordenadas aproximadas por dirección (Google Maps JS Geocoder);
                            clave en config_privada/google (solo admin/asistente); marca ubicacionAprox.
                            En Factibilidades es opcional (casilla al importar) y solo para lo que no está en el padrón
+    mantenimiento.js        área Mantenimiento no eléctrico: inicio y jornadas del encargado de cuadrilla
+    mantenimiento_jornada.js  hoja de la jornada ("Resumen al final de la jornada" de papel): subestación,
+                           encargado, llegada/salida, actividades, observaciones, fotos y firma en pantalla de
+                           cada integrante; se guarda sola; "Cerrar jornada" la deja en solo lectura
+    mantenimiento_oficina.js  oficina: jornadas por mes/subestación, detalle, ZIP de fotos, Excel, reabrir y
+                           Ajustes (subestaciones con encargado, personal, actividades)
+  mantenimiento_comun.js   colecciones y config del área (mantenimiento_config/general, _jornadas, _firmas)
+  mantenimiento_fotos.js   fotos: se reducen a 1600 px (+ miniatura 360 px), cola en IndexedDB que sube sola a
+                           Firebase Storage (mantenimiento/{jornada}/{foto}.jpg) al haber señal; el SDK de Storage
+                           se carga solo aquí. Se borran solas a los 45 días (DIAS_FOTOS = regla del bucket,
+                           workflow storage-mantenimiento.yml, que también pone el CORS para el ZIP)
     bodega.js, usuarios.js, areas.js
 ```
 
@@ -108,6 +119,7 @@ XLSX (SheetJS) y Firebase compat son **globales** (`XLSX.utils.*`,
 | AMI | **NC (no WO)** | `ami_ordenes` | ruta diaria (no lista completa como Cambios); tiene sistema de residuos (`fechaRuta`), padrón de "ya cambiados" (`ami_cambiados`), historial (`ami_historial`), metas configurables (`ami_config`) |
 | Reclamos | WO+NC | `reclamos_siget` | solo obligatorios: WO, NC, Concepto; el resto opcional |
 | Factibilidades | `numeroOrden` | `factibilidades_ordenes` + `factibilidades_config` | ver SPEC_Factibilidades.md. **Sin parejas**: el técnico se asigna con `destino:'Individual'` (fijo, para no romper vistas que esperan destino) y las órdenes van por `asignadoUid`. El semáforo de días hábiles se calcula en el cliente, nunca se guarda |
+| Mantenimiento | jornada (id) | `mantenimiento_jornadas` + `mantenimiento_firmas` + `mantenimiento_config` | no eléctrico (maleza, pintura, poda en subestaciones). **Sin órdenes ni mapa**: el encargado de la cuadrilla (área `Mantenimiento`, `destino:'Individual'`) llena una jornada por subestación y día. `estado` `'abierta'` → `'cerrada'` (la oficina puede reabrir). Las firmas van en `mantenimiento_firmas/{mismo id}` para no cargar imágenes en las listas. Reglas en `firestore.rules` y `storage.rules` (copias de referencia) |
 
 **Estados reales que escriben los mapas** (usar exactamente estos, no inventar):
 - Cambios/AMI: `estadoCampo` = `null` (pendiente) → `'hecha'` → `'aprobada'`

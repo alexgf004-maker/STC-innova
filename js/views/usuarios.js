@@ -7,10 +7,10 @@
 import { db, llamar, mensajeServidor } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
 
-const AREAS    = ['CAMBIOS', 'Caracterizacion', 'Reclamos', 'AMI', 'Factibilidades'];
+const AREAS    = ['CAMBIOS', 'Caracterizacion', 'Reclamos', 'AMI', 'Factibilidades', 'Mantenimiento'];
 // Áreas donde el técnico trabaja solo (sin pareja): se guarda un destino fijo
 // para que las vistas que esperan asignacionActual.destino no se rompan.
-const SIN_PAREJA = { Factibilidades: 'Individual' };
+const SIN_PAREJA = { Factibilidades: 'Individual', Mantenimiento: 'Individual' };
 const DESTINOS = {
   CAMBIOS: ['Pareja 1', 'Pareja 2', 'Pareja 3', 'Pareja 4'],
   Caracterizacion: ['Pareja 1', 'Pareja 2', 'Pareja 3', 'Pareja 4'],
@@ -24,8 +24,8 @@ let container_, session_;
 let usuarios = [];
 let filtro_ = 'todos', busq_ = '', verInactivos_ = false;
 
-const AREA_TXT  = { CAMBIOS: 'Cambios', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET', AMI: 'AMI', OTC: 'OTC', Factibilidades: 'Factibilidades' };
-const AREA_CLS  = { CAMBIOS: 'cm', Caracterizacion: 'cr', Reclamos: 'rc', AMI: 'am', OTC: 'otc', Factibilidades: 'fb' };
+const AREA_TXT  = { CAMBIOS: 'Cambios', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET', AMI: 'AMI', OTC: 'OTC', Factibilidades: 'Factibilidades', Mantenimiento: 'Mantenimiento' };
+const AREA_CLS  = { CAMBIOS: 'cm', Caracterizacion: 'cr', Reclamos: 'rc', AMI: 'am', OTC: 'otc', Factibilidades: 'fb', Mantenimiento: 'mn' };
 // "Cambios · Pareja 2" / "Factibilidades" (sin el destino fijo de las áreas individuales)
 const textoAsig = (area, dest) => SIN_PAREJA[area] ? (AREA_TXT[area] || area) : `${AREA_TXT[area] || area} · ${dest || '—'}`;
 const ICO = {
@@ -129,6 +129,7 @@ function renderShell() {
               <div class="select-chip" data-val="Reclamos">Reclamos SIGET</div>
               <div class="select-chip" data-val="AMI">AMI</div>
               <div class="select-chip" data-val="Factibilidades">Factibilidades</div>
+              <div class="select-chip" data-val="Mantenimiento">Mantenimiento</div>
               <div class="select-chip" data-val="null">Sin asignación</div>
             </div>
           </div>
@@ -265,7 +266,7 @@ function renderLista(filtroArg) {
   const inact = lista.filter(u => u.active === false);
   const grupos = [];
   const tecAct = act.filter(u => u.role === 'tecnico');
-  ['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'OTC'].forEach(a => {
+  ['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'Mantenimiento', 'OTC'].forEach(a => {
     const arr = tecAct.filter(u => u.asignacionActual?.area === a);
     if (arr.length) grupos.push({ titulo: AREA_TXT[a], cls: AREA_CLS[a], arr });
   });

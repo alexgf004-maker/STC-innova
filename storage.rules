@@ -1,0 +1,25 @@
+// Reglas de Firebase Storage de STC-innova: COPIA DE REFERENCIA.
+// Las que mandan son las de la consola (Storage → Rules); si se cambian allá,
+// actualizar esta copia.
+//
+// Solo hay fotos de Mantenimiento no eléctrico (ver js/mantenimiento_fotos.js):
+// mantenimiento/{jornadaId}/{foto}.jpg. Se borran solas a los 45 días
+// (workflow storage-mantenimiento.yml). Solo entra quien inició sesión en la
+// app (el token lo da el servidor); cada foto guarda quién la subió y solo esa
+// persona puede borrarla.
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /mantenimiento/{jornada}/{archivo} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.size < 3 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.metadata.uid == request.auth.uid;
+      allow delete: if request.auth != null && resource.metadata.uid == request.auth.uid;
+    }
+    match /{todo=**} {
+      allow read, write: if false;
+    }
+  }
+}

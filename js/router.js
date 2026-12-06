@@ -47,6 +47,10 @@ const NAV_CONFIGS = {
     { id: 'factibilidades',     label: 'Órdenes', icon: 'list', color: 'fb' },
     { id: 'factibilidades_mapa',label: 'Mapa',    icon: 'map',  color: 'fb' },
   ],
+  tecnico_mantenimiento: [
+    { id: 'home',          label: 'Inicio',   icon: 'home' },
+    { id: 'mantenimiento', label: 'Jornadas', icon: 'list', color: 'mn' },
+  ],
   tecnico_none: [
     { id: 'home', label: 'Inicio', icon: 'home' },
   ],
@@ -113,7 +117,7 @@ export async function navigateTo(tabId, _esRegreso) {
 
   // 'cambios' y 'caracterizacion' viven bajo la pestaña 'areas'
   // (admin/asistente no tienen pestaña propia de cada área).
-  const bajoAreas = ['cambios','caracterizacion','caracterizacion_mapa','reclamos','ami','ami_mapa','factibilidades','factibilidades_mapa'];
+  const bajoAreas = ['cambios','caracterizacion','caracterizacion_mapa','reclamos','ami','ami_mapa','factibilidades','factibilidades_mapa','mantenimiento'];
   // Si la vista tiene su propia pestaña (el técnico sí tiene "Órdenes" y
   // "Mapa"), se resalta esa; si no, la de Áreas. Antes al técnico no se le
   // marcaba ninguna pestaña en Órdenes ni en Mapa.
@@ -229,8 +233,9 @@ const AREA_POR_TAB = {
   ami: 'am', ami_mapa: 'am',
   reclamos: 'rc',
   factibilidades: 'fb', factibilidades_mapa: 'fb',
+  mantenimiento: 'mn',
 };
-const AREA_TECNICO = { CAMBIOS: 'cm', Caracterizacion: 'cr', AMI: 'am', Reclamos: 'rc', Factibilidades: 'fb' };
+const AREA_TECNICO = { CAMBIOS: 'cm', Caracterizacion: 'cr', AMI: 'am', Reclamos: 'rc', Factibilidades: 'fb', Mantenimiento: 'mn' };
 
 function aplicarTemaArea(tabId) {
   const s = currentSession || {};
@@ -258,6 +263,7 @@ function buildNavbar(session) {
               : area === 'Reclamos' ? 'tecnico_reclamos'
               : area === 'AMI' ? 'tecnico_ami'
               : area === 'Factibilidades' ? 'tecnico_factibilidades'
+              : area === 'Mantenimiento' ? 'tecnico_mantenimiento'
               : 'tecnico_none';
   }
 

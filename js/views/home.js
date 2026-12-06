@@ -21,6 +21,7 @@ export async function init(container, session) {
     __containerTec = container;
     if (!area) { renderNoAsignacion(container, session); }
     else if (area === 'Factibilidades') { abrirHomeFactibilidades(container, session); }
+    else if (area === 'Mantenimiento') { abrirHomeMantenimiento(container, session); return; }
     else { renderHomeTecnico(container, session, area, destino); if (area !== 'Reclamos') cargarDatosTecnico(session, area, destino); }
     cargarDespachosPendientesTecnico(session);
     return;
@@ -93,6 +94,19 @@ async function abrirHomeFactibilidades(container, session) {
   }
 }
 
+// Mantenimiento no eléctrico: el encargado de la cuadrilla llena el resumen de
+// la jornada; su inicio vive en su módulo (sin metas, pareja ni bodega).
+async function abrirHomeMantenimiento(container, session) {
+  try {
+    const m = await import('./mantenimiento.js');
+    if (__containerTec !== container || !container.isConnected) return;
+    __cleanupFb = m.initHomeTecnico(container, session) || null;
+  } catch (err) {
+    console.warn('[home] Mantenimiento:', err.message);
+    renderNoAsignacion(container, session);
+  }
+}
+
 function intentarPintarPendientes(intento){
   if (!__pendientesTec.length) return;
   // Buscar el contenedor donde pintar: el primer .flex-col dentro del container del técnico
@@ -107,7 +121,7 @@ function intentarPintarPendientes(intento){
   renderDespachosPendientesTecnico(cont);
 }
 
-const CAMP_LABEL_HOME = { CAMBIOS:'Cambio de Medidores', AMI:'AMI', Caracterizacion:'Caracterización', Reclamos:'Reclamos SIGET', ReclamosSIGET:'Reclamos SIGET', OTC:'OTC', Factibilidades:'Factibilidades' };
+const CAMP_LABEL_HOME = { CAMBIOS:'Cambio de Medidores', AMI:'AMI', Caracterizacion:'Caracterización', Reclamos:'Reclamos SIGET', ReclamosSIGET:'Reclamos SIGET', OTC:'OTC', Factibilidades:'Factibilidades', Mantenimiento:'Mantenimiento' };
 const CAMP_COLOR_HOME = { CAMBIOS:'#2dd4bf', AMI:'#a78bfa', Caracterizacion:'#ef4444', Reclamos:'#fbbf24', ReclamosSIGET:'#fbbf24', OTC:'#60a5fa', Factibilidades:'#f472b6' };
 
 function renderDespachosPendientesTecnico(cont) {
@@ -728,9 +742,10 @@ const AREA_INFO_HOME = {
   AMI:             { label: 'AMI',             color: '#a78bfa', rgb: '167,139,250', ruta: 'ami', cls: 'am' },
   Reclamos:        { label: 'Reclamos SIGET',  color: '#fbbf24', rgb: '251,191,36',  ruta: 'reclamos', cls: 'rc' },
   Factibilidades:  { label: 'Factibilidades',  color: '#f472b6', rgb: '244,114,182', ruta: 'factibilidades', cls: 'fb', individual: true },
+  Mantenimiento:   { label: 'Mantenimiento',   color: '#a3e635', rgb: '163,230,53',  ruta: 'mantenimiento', cls: 'mn', individual: true },
   OTC:             { label: 'OTC',             color: '#60a5fa', rgb: '96,165,250',  ruta: null, cls: 'otc' },
 };
-const ORDEN_AREAS = ['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'OTC'];
+const ORDEN_AREAS = ['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'Mantenimiento', 'OTC'];
 
 const IC_HOME = {
   CAMBIOS:  '<circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -738,6 +753,7 @@ const IC_HOME = {
   AMI:      '<path d="M4.9 16.1a10 10 0 010-8.2M7.8 13.8a6 6 0 010-3.6M19.1 7.9a10 10 0 010 8.2M16.2 10.2a6 6 0 010 3.6"/><circle cx="12" cy="12" r="2"/>',
   Reclamos: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
   Factibilidades: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/>',
+  Mantenimiento: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>',
   bodega:   '<path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
   usuarios: '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>',
   devolver: '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 01-4 4H4"/>',
@@ -799,10 +815,11 @@ function renderHomeOficina(container, session) {
 
       <div class="ds-sec">Áreas</div>
       <div class="hm-grid" style="margin-bottom:22px">
-        ${['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades'].map(a => {
+        ${['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'Mantenimiento'].map(a => {
           const i = AREA_INFO_HOME[a];
           return tile('hm-sub-' + a, i.ruta, i.cls, i.label, icHome(a, '#fff'),
-            a === 'Reclamos' ? 'Bitácora de órdenes' : a === 'Factibilidades' ? 'Semáforo de días hábiles' : '<span class="hm-cargando">…</span>');
+            a === 'Reclamos' ? 'Bitácora de órdenes' : a === 'Factibilidades' ? 'Semáforo de días hábiles'
+              : a === 'Mantenimiento' ? 'Jornadas en subestaciones' : '<span class="hm-cargando">…</span>');
         }).join('')}
       </div>
 

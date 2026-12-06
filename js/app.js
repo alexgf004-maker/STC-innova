@@ -445,7 +445,7 @@ function getSubtitle(role, area) {
   if (role === 'asistente') return 'Asistente · Operación diaria';
   if (role === 'tecnico') {
     if (!area) return 'Técnico · Sin asignación hoy';
-    const AREA_TXT = { CAMBIOS: 'Cambios', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET', AMI: 'AMI', Factibilidades: 'Factibilidades' };
+    const AREA_TXT = { CAMBIOS: 'Cambios', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET', AMI: 'AMI', Factibilidades: 'Factibilidades', Mantenimiento: 'Mantenimiento' };
     return `Técnico · ${AREA_TXT[area] || area}`;
   }
   return 'INNOVA STC';
