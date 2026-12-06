@@ -389,12 +389,14 @@ export function descargarChecklistMotoPdf(r) {
   const op = { alto: 4.2, tam: 8, envolver: 4, base: 3.0, paso: 3.4, extra: 0.9 };
 
   y = P.seccion('Inspección de la motocicleta', y);
+  // "No aplica" va en la columna de comentarios (el papel no tiene esa columna)
+  const nota = (f, txt) => (f.ok === 'na' ? { t: 'No aplica', c: C.gris } : { t: txt || '', c: C.texto });
   y = P.tabla(cols('Elemento a revisar', 'OK', 'No OK', 'Comentarios'),
-    (r.puntos || []).map((f, i) => [String(i + 1), f.nombre, si(f, 'OK'), no(f, 'No OK'), { t: f.comentario || '', c: C.texto }]), y, op);
+    (r.puntos || []).map((f, i) => [String(i + 1), f.nombre, si(f, 'OK'), no(f, 'No OK'), nota(f, f.comentario)]), y, op);
   y += 6;
   y = P.seccion('EPP · Equipo de protección personal', P.asegurar(y, 20));
   y = P.tabla(cols('Elemento', 'Sí', 'No', 'Observación'),
-    (r.epp || []).map((f, i) => [String(i + 1), f.nombre, si(f, 'Sí'), no(f, 'No'), { t: f.observacion || '', c: C.texto }]), y, op);
+    (r.epp || []).map((f, i) => [String(i + 1), f.nombre, si(f, 'Sí'), no(f, 'No'), nota(f, f.observacion)]), y, op);
   y += 6;
 
   // Abajo: observaciones | resultado | firma. Si las observaciones son largas,

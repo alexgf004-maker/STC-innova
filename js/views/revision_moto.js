@@ -6,6 +6,7 @@
  *                   el conductor es quien la llena y la hora se pone al guardar
  *   2 Inspección    20 elementos con OK / No OK (con comentario si es No OK)
  *   3 EPP           7 elementos con Sí / No (con observación si es No)
+ *                   Los que dicen "(si aplica)" y "Otros" tienen además "No aplica" (ok: 'na').
  *   4 Observaciones generales (opcional)
  *   5 Resultado     apta / requiere mantenimiento / no apta
  *   6 Firma del conductor (en la pantalla)
@@ -21,7 +22,7 @@ import { toast, escapeHtml } from '../ui.js';
 import { mejorarSelects } from '../selector.js';
 import { abrirPad } from '../firma_pad.js';
 import { claveDia, fechaLarga, fechaTexto, horaTexto, fallasRevision } from '../mantenimiento_comun.js';
-import { AREAS_REVISION, RESULTADOS_MOTO, resultadoMoto, idRevisionTecnico } from '../revision_vehiculo.js';
+import { AREAS_REVISION, RESULTADOS_MOTO, resultadoMoto, idRevisionTecnico, admiteNoAplica } from '../revision_vehiculo.js';
 
 const ID = 'fb-hoja-moto';
 const BORRADOR = 'fb_moto_borrador';
@@ -69,7 +70,7 @@ const bloque = (n, titulo, cuerpo, meta = '', id = '') => `
 /** HTML de solo lectura de un checklist de moto (oficina). */
 export function htmlRevisionMoto(r) {
   const res = resultadoMoto(r.resultado);
-  const est = (ok, si, no) => ok === true ? `<span class="mn-ck-est si">${si}</span>` : ok === false ? `<span class="mn-ck-est no">${no}</span>` : '<span class="mn-ck-est">—</span>';
+  const est = (ok, si, no) => ok === true ? `<span class="mn-ck-est si">${si}</span>` : ok === false ? `<span class="mn-ck-est no">${no}</span>` : ok === 'na' ? '<span class="mn-ck-est na">No aplica</span>' : '<span class="mn-ck-est">—</span>';
   const fila = (x, si, no, nota) => `<div class="mn-ck ${x.ok === true ? 'si' : x.ok === false ? 'no' : ''}" style="flex-wrap:wrap">
       <div class="mn-ck-txt">${esc(x.nombre)}</div>${est(x.ok, si, no)}
       ${x[nota] ? `<div class="mt-nota">${esc(x[nota])}</div>` : ''}</div>`;
@@ -106,11 +107,13 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
   const c = hoja('Checklist de motocicleta', `${esc(fechaLarga(fecha))} · antes de salir`);
 
   // Fila con OK / No OK (o Sí / No) y, si es "No", el campo para explicar
-  const fila = (k, i, x, si, no, nota, ph) => `<div class="mn-ck ${x.ok === true ? 'si' : x.ok === false ? 'no' : ''}" style="flex-wrap:wrap">
+  const clase = ok => ok === true ? 'si' : ok === false ? 'no' : ok === 'na' ? 'na' : '';
+  const fila = (k, i, x, si, no, nota, ph) => `<div class="mn-ck ${clase(x.ok)}${admiteNoAplica(x.nombre) ? ' con-na' : ''}" style="flex-wrap:wrap">
       <div class="mn-ck-txt">${esc(x.nombre)}</div>
       <div class="mn-seg mn-sn-par" data-k="${k}" data-i="${i}">
         <button type="button" class="mn-sn si ${x.ok === true ? 'on' : ''}" data-v="1">${svg(ICO_SI, 13)}${si}</button>
-        <button type="button" class="mn-sn no ${x.ok === false ? 'on' : ''}" data-v="0">${svg(ICO_NO, 13)}${no}</button></div>
+        <button type="button" class="mn-sn no ${x.ok === false ? 'on' : ''}" data-v="0">${svg(ICO_NO, 13)}${no}</button>
+        ${admiteNoAplica(x.nombre) ? `<button type="button" class="mn-sn na ${x.ok === 'na' ? 'on' : ''}" data-v="na">No aplica</button>` : ''}</div>
       <input class="form-input mt-com" data-nota="${k}" data-i="${i}" placeholder="${ph}" value="${esc(x[nota])}" style="${x.ok === false ? '' : 'display:none'}"/>
     </div>`;
   c.innerHTML = `
@@ -180,14 +183,14 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
   c.querySelector('#mt-km').oninput = e => { st.kilometraje = e.target.value.replace(/[^\d]/g, ''); guardarBorrador(); contar(); };
   c.querySelectorAll('.mn-sn-par').forEach(par => par.querySelectorAll('.mn-sn').forEach(btn => btn.onclick = () => {
     const lista = par.dataset.k === 'p' ? st.puntos : st.epp;
-    const ok = btn.dataset.v === '1';
+    const ok = btn.dataset.v === 'na' ? 'na' : btn.dataset.v === '1';
     lista[+par.dataset.i].ok = ok;
     par.querySelectorAll('.mn-sn').forEach(x => x.classList.toggle('on', x === btn));
     const f = par.closest('.mn-ck');
-    f.classList.remove('falta', 'si', 'no');
-    f.classList.add(ok ? 'si' : 'no');
+    f.classList.remove('falta', 'si', 'no', 'na');
+    f.classList.add(clase(ok));
     const com = f.querySelector('.mt-com');
-    com.style.display = ok ? 'none' : '';
+    com.style.display = ok === false ? '' : 'none';
     guardarBorrador(); contar();
   }));
   c.querySelectorAll('.mt-com').forEach(inp => inp.oninput = () => {

@@ -68,6 +68,10 @@ export const RESULTADOS_MOTO = [
   { k: 'no_apta', txt: 'No apta (no circular)', corto: 'No apta', cls: 'crit' },
 ];
 export const resultadoMoto = k => RESULTADOS_MOTO.find(x => x.k === k) || null;
+// "No aplica" solo donde tiene sentido: los elementos que dicen "(si aplica)" y
+// "Otros" (también los que la oficina agregue así en Ajustes). En la revisión
+// se guarda ok: 'na'; no cuenta como falla.
+export const admiteNoAplica = nombre => /si aplica/i.test(nombre) || /^otros?$/i.test(String(nombre).trim());
 
 // Áreas con revisión obligatoria antes de ver Órdenes y Mapa.
 //   por 'pareja': una por pareja al día (la llena cualquiera de los dos)

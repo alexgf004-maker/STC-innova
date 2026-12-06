@@ -129,6 +129,7 @@ js/
                            no_apta) y firma del conductor (js/firma_pad.js). Uno por técnico al día
                            (factibilidades_revisiones/{fecha}_{uid}); bloquea Órdenes y Mapa de Factibilidades.
                            "No apta" NO bloquea más: se registra y la oficina lo ve en rojo (lo pidió la oficina).
+                           "No aplica" (ok: 'na', no es falla) solo en los elementos "(si aplica)" y "Otros" (admiteNoAplica).
                            Config: revision_config/Factibilidades { motos: [{ id, placa, modelo }], puntosMoto, epp }.
                            Oficina: views/revisiones.js (Inicio de oficina, Gestión, "Revisión de vehículos") junta las
                            revisiones de TODAS las áreas con un selector de área arriba (Cambios, Factibilidades y
