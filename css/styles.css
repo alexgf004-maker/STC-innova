@@ -1005,6 +1005,13 @@ body {
   transition: border-color .2s;
   -webkit-appearance: none;
 }
+/* Cuadros de varias líneas: sin altura fija y con aire arriba y abajo
+   (antes heredaban la altura de un renglón y el texto quedaba pegado arriba) */
+textarea.form-input {
+  height: auto; min-height: 76px;
+  padding: 12px 14px; line-height: 1.45;
+  resize: vertical;
+}
 .form-input:focus { border-color: var(--cm-light); }
 .form-error {
   font-size: 12px; color: var(--crit-light);
@@ -2866,3 +2873,7 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: terracota */
 .sel-vacio { font-size: 13px; color: var(--text-3); padding: 14px 6px; }
 /* Campos con el color del área de Mantenimiento (no el turquesa de Cambios) */
 body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { border-color: var(--mn-light); outline: none; }
+/* Cantidad: sin las flechitas del campo de número, para que quede centrado */
+.mn-cant-in { -moz-appearance: textfield; appearance: textfield; text-align: center; }
+.mn-cant-in::-webkit-inner-spin-button, .mn-cant-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.mn-cant-in::placeholder { text-align: center; }
