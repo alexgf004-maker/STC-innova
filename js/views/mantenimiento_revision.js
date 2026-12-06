@@ -15,6 +15,7 @@
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
+import { mejorarSelects } from '../selector.js';
 import { COL_REVISIONES, idRevision, claveDia, fechaLarga, horaTexto, fallasRevision } from '../mantenimiento_comun.js';
 
 const ID = 'mn-hoja-revision';
@@ -106,7 +107,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
   const estado = ok => ok === true ? 'si' : ok === false ? 'no' : '';
   c.innerHTML = `
     ${bloque(1, 'Vehículo', `
-      <select class="form-input" id="mnr-veh">
+      <select class="form-input" id="mnr-veh" data-titulo="Vehículo (equipo N°)">
         <option value="">Elige el equipo N°…</option>
         ${cfg.vehiculos.map(v => `<option value="${esc(v.id)}" ${v.id === st.vehiculoId ? 'selected' : ''}>${esc(v.nombre)}${yaHecha(v.id) ? ' (ya revisado hoy)' : ''}</option>`).join('')}
         <option value="__otro" ${st.vehiculo && !enLista ? 'selected' : ''}>Otro (escribirlo)</option>
@@ -127,6 +128,8 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
         <button class="btn-primary full" id="mnr-guardar">${svg(ICO.check, 16)}<span style="margin-left:6px">Guardar revisión</span></button>
       </div>
     </div>`;
+
+  mejorarSelects(c);
 
   // Cuántos van marcados (por bloque y en total)
   const contar = () => {

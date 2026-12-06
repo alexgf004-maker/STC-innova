@@ -17,6 +17,7 @@ import { COL_JORNADAS, COL_TRABAJOS, COL_REVISIONES, PUNTOS_VEHICULO_DEFECTO, HE
 import { urlFoto, fechaBorrado, DIAS_FOTOS } from '../mantenimiento_fotos.js';
 import { descargarFormatoPdf, descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { htmlRevision } from './mantenimiento_revision.js';
+import { mejorarSelects } from '../selector.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
@@ -116,7 +117,7 @@ function pintarJornadas() {
   cont.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
       <input type="month" class="form-input" id="mno-mes" value="${esc(mes_)}"/>
-      <select class="form-input" id="mno-sub">
+      <select class="form-input" id="mno-sub" data-titulo="Subestación">
         <option value="">Todas las subestaciones</option>
         ${subs.map(s => `<option value="${esc(s)}" ${s === subF_ ? 'selected' : ''}>${esc(s)}</option>`).join('')}
       </select>
@@ -135,6 +136,7 @@ function pintarJornadas() {
     </div>`;
   cont.querySelector('#mno-mes').onchange = e => { if (e.target.value) { mes_ = e.target.value; escucharMes(); pintarJornadas(); } };
   cont.querySelector('#mno-sub').onchange = e => { subF_ = e.target.value; pintarJornadas(); };
+  mejorarSelects(cont);
   cont.querySelector('#mno-excel').onclick = excelMes;
   cont.querySelectorAll('[data-j]').forEach(el => el.onclick = () => {
     const j = (jornadas_ || []).find(x => x.id === el.dataset.j);
@@ -170,7 +172,7 @@ function pintarTrabajos() {
   const prom = term.length ? (term.reduce((n, t) => n + nDias(t), 0) / term.length) : 0;
   const subs = [...new Set((trabajos_ || []).map(t => t.subestacion).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   cont.innerHTML = `
-    <select class="form-input" id="mnt-sub" style="margin-bottom:10px">
+    <select class="form-input" id="mnt-sub" data-titulo="Subestación" style="margin-bottom:10px">
       <option value="">Todas las subestaciones</option>
       ${subs.map(x => `<option value="${esc(x)}" ${x === subF_ ? 'selected' : ''}>${esc(x)}</option>`).join('')}
     </select>
@@ -194,6 +196,7 @@ function pintarTrabajos() {
         : '<div class="dev-module"><div class="dev-title">Sin trabajos</div><p>Cuando una cuadrilla inicie una jornada, el trabajo en esa subestación aparece aquí.</p></div>'}
     </div>`;
   cont.querySelector('#mnt-sub').onchange = e => { subF_ = e.target.value; pintarTrabajos(); };
+  mejorarSelects(cont);
   cont.querySelectorAll('[data-t]').forEach(el => el.onclick = () => {
     const t = (trabajos_ || []).find(x => x.id === el.dataset.t);
     if (t) abrirTrabajo(t);

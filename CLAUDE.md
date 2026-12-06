@@ -110,6 +110,9 @@ js/
                            se carga solo aquí. Se borran solas a los 45 días (DIAS_FOTOS = regla del bucket,
                            workflow storage-mantenimiento.yml, que también pone el CORS para el ZIP)
     bodega.js, usuarios.js, areas.js
+  selector.js              selector con diseño de la app en lugar de la lista nativa del teléfono (el recuadro gris de
+                           Android no se puede estilizar): mejorarSelects(contenedor) esconde cada <select class="form-input">
+                           y abre una hoja con las opciones; el <select> sigue mandando (valor y 'change'). Lo usa Mantenimiento
 ```
 
 XLSX (SheetJS) y Firebase compat son **globales** (`XLSX.utils.*`,

@@ -25,6 +25,7 @@
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
+import { mejorarSelects } from '../selector.js';
 import { COL_JORNADAS, COL_FIRMAS, COL_TRABAJOS, idFirma, claveDia, fechaLarga, horaTexto, listaActividades, personalAsignado, textoDia } from '../mantenimiento_comun.js';
 import { agregarFotos, pendientesDe, urlFoto, borrarFoto, alCambiar, ultimoError, fechaBorrado, procesar } from '../mantenimiento_fotos.js';
 
@@ -148,7 +149,7 @@ function pintar() {
     </div>`;
   document.getElementById('mnj-cuerpo').innerHTML = `
     ${bloque(1, 'Subestación', `
-      <select class="form-input" id="mnj-sub" ${dis}>
+      <select class="form-input" id="mnj-sub" data-titulo="Subestación" ${dis}>
         <option value="">Elige la subestación…</option>
         ${subs.map(x => `<option value="${esc(x.id)}" ${x.id === j.subestacionId ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}
         <option value="__otra" ${otra ? 'selected' : ''}>Otra (escribirla)</option>
@@ -157,7 +158,7 @@ function pintar() {
       ${!subs.length ? '<div class="mn-nota">La oficina todavía no ha cargado la lista de subestaciones: escríbela con "Otra".</div>' : ''}
       <div id="mnj-trabajo"></div>
       <div class="form-label" style="margin-top:14px">Encargado/a de la subestación</div>
-      <select class="form-input" id="mnj-enc" ${dis}></select>
+      <select class="form-input" id="mnj-enc" data-titulo="Encargado/a de la subestación" ${dis}></select>
       <div class="mn-nota">Uno de los que vinieron hoy (se marcan en Personal).</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
         <div><div class="form-label">Llegada</div><input class="form-input" type="time" id="mnj-llegada" value="${esc(j.llegada)}" ${dis}/></div>
@@ -203,6 +204,7 @@ function pintar() {
   `;
   pintarTrabajo();
   pintarPersonal();
+  mejorarSelects(document.getElementById('mnj-cuerpo'));
   ligar();
 }
 
