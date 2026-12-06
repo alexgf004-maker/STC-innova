@@ -2891,3 +2891,20 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .rv-area-pt { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .55; transition: opacity .2s, box-shadow .2s; }
 .rv-area.on { color: #fff; border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 18%, transparent); }
 .rv-area.on .rv-area-pt { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+
+/* Checklist de motocicleta (Factibilidades) */
+.mn-ck .mt-com { flex: 1 0 100%; height: 38px; margin-top: 2px; }
+.mt-nota { flex: 1 0 100%; font-size: 12px; color: #fca5a5; margin-top: 2px; }
+.mt-res { display: flex; flex-direction: column; gap: 8px; }
+.mt-res button { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--border-md);
+  background: rgba(255,255,255,.025); color: var(--text-2); font-family: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.mt-res-pt { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; flex-shrink: 0; opacity: .55; }
+.mt-res button.on .mt-res-pt { opacity: 1; background: currentColor; box-shadow: inset 0 0 0 3px rgba(0,0,0,.45); }
+.mt-res button.on.ok   { border-color: rgba(34,197,94,.6);  background: rgba(34,197,94,.14);  color: #86efac; }
+.mt-res button.on.warn { border-color: rgba(245,158,11,.6); background: rgba(245,158,11,.14); color: #fcd34d; }
+.mt-res button.on.crit { border-color: rgba(239,68,68,.6);  background: rgba(239,68,68,.14);  color: #fca5a5; }
+.mt-resultado { margin: 0 0 12px; padding: 11px 14px; border-radius: 14px; font-size: 14px; font-weight: 700; border: 1px solid; }
+.mt-resultado.ok   { color: #86efac; border-color: rgba(34,197,94,.35);  background: rgba(34,197,94,.1); }
+.mt-resultado.warn { color: #fcd34d; border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.1); }
+.mt-resultado.crit { color: #fca5a5; border-color: rgba(239,68,68,.4);   background: rgba(239,68,68,.12); }
+.mt-firma-img { display: block; width: 100%; height: 110px; object-fit: contain; background: #fff; border-radius: 12px; }

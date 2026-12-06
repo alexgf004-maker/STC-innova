@@ -16,6 +16,10 @@
  *                           ("Otros" sin usuario en la app); y al final el
  *                           registro fotográfico (6 por página, con su hora)
  *                           si se piden las fotos.
+ *   Checklist de motocicleta  (Factibilidades) fecha, placa, kilometraje,
+ *                           conductor, modelo, hora; inspección con OK / No OK y
+ *                           comentario; EPP con Sí / No y observación; observaciones,
+ *                           resultado general y la firma del conductor. Una hoja.
  *   Revisión de vehículo    fecha, equipo N°, revisado por; puntos del
  *                           vehículo con Sí/No; comentarios; equipos y
  *                           herramientas con cantidad y Sí/No.
@@ -24,6 +28,7 @@
  */
 import { MOMENTOS, fechaTexto, listaActividades, horaTexto, firmaDe } from './mantenimiento_comun.js';
 import { urlFoto } from './mantenimiento_fotos.js';
+import { RESULTADOS_MOTO } from './revision_vehiculo.js';
 
 const ANCHO = 215.9, ALTO = 279.4, MI = 20, MD = ANCHO - 20, UTIL = MD - MI;   // carta, en mm
 const LIMITE = ALTO - 16;   // hasta dónde llega el contenido (abajo va "Página X de Y")
@@ -33,7 +38,7 @@ const C = {
   linea: [229, 229, 229], lineaSuave: [239, 239, 239], fondoFoto: [246, 246, 246], rojo: [217, 68, 58],
 };
 // La línea de color de cada área
-const ACENTO = { 'Mantenimiento no eléctrico': [194, 80, 42], 'Cambio de medidores': [13, 148, 136] };
+const ACENTO = { 'Mantenimiento no eléctrico': [194, 80, 42], 'Cambio de medidores': [13, 148, 136], Factibilidades: [219, 39, 119] };
 
 const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
 
@@ -76,7 +81,7 @@ function crearDoc(area) {
   const nuevaPagina = () => { doc.addPage(); marca(20); return 32; };
   const asegurar = (y, alto) => (y + alto > LIMITE ? nuevaPagina() : y);
   // Fila de datos: etiqueta pequeña y valor debajo, con línea fina al final
-  const datos = (items, y) => {
+  const datos = (items, y, { conLinea = true, despues = 17 } = {}) => {
     let x = MI;
     items.forEach(([k, v, frac]) => {
       const w = UTIL * frac;
@@ -85,8 +90,8 @@ function crearDoc(area) {
       doc.text(doc.splitTextToSize(String(v || '—'), w - 6)[0], x, y + 5.6);
       x += w;
     });
-    linea(y + 10.5);
-    return y + 17;
+    if (conLinea) linea(y + 10.5);
+    return y + despues;
   };
   const seccion = (txt, y) => { espaciado(txt, MI, y, { tam: 6.8, c: C.gris, cs: 0.4 }); return y + 5; };
   /**
@@ -94,7 +99,8 @@ function crearDoc(area) {
    * (texto o { t, c, b } para color y negrita). Si una fila no cabe, sigue en la
    * otra página y repite la cabecera. La columna `envolver` puede ocupar varias líneas.
    */
-  const tabla = (cols, filas, y, { alto = 6.6, tam = 9, envolver = -1 } = {}) => {
+  // base: dónde va el texto dentro de la fila; paso y extra: alto de las filas de varias líneas
+  const tabla = (cols, filas, y, { alto = 6.6, tam = 9, envolver = -1, base = 4.4, paso = 4.4, extra = 2.6 } = {}) => {
     const cabecera = yy => {
       cols.forEach(c => espaciado(c.t, c.align === 'center' ? c.x + c.w / 2 : c.x, yy + 3.2, { tam: 6, c: C.grisClaro, cs: 0.25, align: c.align || 'left' }));
       linea(yy + 5.4);
@@ -104,14 +110,14 @@ function crearDoc(area) {
     filas.forEach(fila => {
       fuente('normal', tam);
       const lineas = envolver >= 0 ? doc.splitTextToSize(String(fila[envolver]?.t ?? fila[envolver] ?? ''), cols[envolver].w) : [''];
-      const h = Math.max(alto, lineas.length * 4.4 + 2.6);
+      const h = Math.max(alto, lineas.length * paso + extra);
       if (y + h > LIMITE) y = cabecera(nuevaPagina());
       fila.forEach((celda, i) => {
         const c = cols[i], v = celda && typeof celda === 'object' ? celda : { t: celda };
         if (v.t == null || v.t === '') return;
         fuente(v.b ? 'bold' : 'normal', tam, v.c || C.tinta);
         const txt = i === envolver ? lineas : doc.splitTextToSize(String(v.t), c.w)[0];
-        doc.text(txt, c.align === 'center' ? c.x + c.w / 2 : c.x, y + 4.4, { align: c.align || 'left' });
+        doc.text(txt, c.align === 'center' ? c.x + c.w / 2 : c.x, y + base, { align: c.align || 'left', lineHeightFactor: 1.2 });
       });
       y += h;
       linea(y, C.lineaSuave);
@@ -300,6 +306,7 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
  * vehículo con Sí/No, comentarios, y equipos y herramientas con cantidad y Sí/No.
  */
 export function descargarRevisionPdf(r) {
+  if (r.area === 'Factibilidades') return descargarChecklistMotoPdf(r);
   const P = crearDoc(r.area === 'CAMBIOS' ? 'Cambio de medidores' : 'Mantenimiento no eléctrico');
   const { doc, fuente } = P;
 
@@ -335,5 +342,88 @@ export function descargarRevisionPdf(r) {
   const total = P.numerarPaginas();
   const nombre = String(r.vehiculo || 'vehiculo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_');
   doc.save(`Revision_vehiculo_${nombre}_${r.fecha}.pdf`);
+  return { paginas: total };
+}
+
+/**
+ * PDF del checklist de motocicleta (Factibilidades), en una hoja: datos,
+ * inspección (OK / No OK y comentario), EPP (Sí / No y observación) y abajo,
+ * en tres columnas, observaciones generales, resultado general y la firma.
+ */
+export function descargarChecklistMotoPdf(r) {
+  const P = crearDoc('Factibilidades');
+  const { doc, color, fuente, espaciado } = P;
+  const km = r.kilometraje != null && r.kilometraje !== '' ? `${Number(r.kilometraje).toLocaleString('es-SV')} km` : '';
+
+  let y = P.portada(['Checklist de motocicleta']);
+  y = P.datos([['Fecha', fechaTexto(r.fecha), 0.34], ['Placa', r.placa, 0.33], ['Kilometraje', km, 0.33]], y, { conLinea: false, despues: 11.5 });
+  y = P.datos([['Conductor', r.revisadoPorNombre, 0.34], ['Modelo', r.modelo, 0.33], ['Hora', horaTexto(r.revisadaEn), 0.33]], y, { despues: 16 });
+
+  // Marca en la columna que toca: OK / Sí en negro, No OK / No en rojo
+  const si = (f, t) => (f.ok === true ? { t, b: true } : '');
+  const no = (f, t) => (f.ok === false ? { t, b: true, c: C.rojo } : '');
+  const cOK = MI + 96, cNO = cOK + 12, cCom = cNO + 17;
+  const cols = (elem, tSi, tNo, tNota) => [
+    { t: 'N.º', x: MI, w: 7 }, { t: elem, x: MI + 8, w: cOK - MI - 10 },
+    { t: tSi, x: cOK, w: 11, align: 'center' }, { t: tNo, x: cNO, w: 13, align: 'center' }, { t: tNota, x: cCom, w: MD - cCom },
+  ];
+  const op = { alto: 4.2, tam: 8, envolver: 4, base: 3.0, paso: 3.4, extra: 0.9 };
+
+  y = P.seccion('Inspección de la motocicleta', y);
+  y = P.tabla(cols('Elemento a revisar', 'OK', 'No OK', 'Comentarios'),
+    (r.puntos || []).map((f, i) => [String(i + 1), f.nombre, si(f, 'OK'), no(f, 'No OK'), { t: f.comentario || '', c: C.texto }]), y, op);
+  y += 6;
+  y = P.seccion('EPP · Equipo de protección personal', P.asegurar(y, 20));
+  y = P.tabla(cols('Elemento', 'Sí', 'No', 'Observación'),
+    (r.epp || []).map((f, i) => [String(i + 1), f.nombre, si(f, 'Sí'), no(f, 'No'), { t: f.observacion || '', c: C.texto }]), y, op);
+  y += 6;
+
+  // Abajo: observaciones | resultado | firma. Si las observaciones son largas,
+  // van antes a todo lo ancho y abajo quedan solo resultado y firma.
+  const etiqueta = (t, x, yy) => espaciado(t, x, yy, { tam: 6.8, c: C.gris, cs: 0.4 });
+  const GAP = 7, W1 = UTIL * 0.40;
+  fuente('normal', 8.5);
+  const obs = r.observaciones ? doc.splitTextToSize(String(r.observaciones), W1) : [];
+  const obsAparte = obs.length > 5;
+  if (obsAparte) {
+    y = P.seccion('Observaciones generales', P.asegurar(y, 12));
+    fuente('normal', 9, C.texto);
+    doc.splitTextToSize(String(r.observaciones), UTIL).forEach(l => { y = P.asegurar(y, 5); fuente('normal', 9, C.texto); doc.text(l, MI, y + 2); y += 4.6; });
+    y += 6;
+  }
+  y = P.asegurar(y, 27);
+  const xRes = obsAparte ? MI : MI + W1 + GAP;
+  const wRes = obsAparte ? (UTIL - GAP) / 2 : UTIL * 0.27;
+  const xFir = xRes + wRes + GAP, wFir = MD - xFir;
+  if (!obsAparte) {
+    etiqueta('Observaciones generales', MI, y);
+    if (obs.length) { fuente('normal', 8.5, C.texto); doc.text(obs, MI, y + 5.5, { lineHeightFactor: 1.3 }); }
+    else { fuente('italic', 8.5, C.grisClaro); doc.text('Sin observaciones', MI, y + 5.5); }
+  }
+  etiqueta('Resultado general', xRes, y);
+  RESULTADOS_MOTO.forEach((x, i) => {
+    const yy = y + 5.5 + i * 5.2, elegido = r.resultado === x.k;
+    const col = elegido && x.k === 'no_apta' ? C.rojo : C.tinta;
+    doc.setLineWidth(0.3);
+    if (elegido) { color('setFillColor', col); color('setDrawColor', col); doc.circle(xRes + 1.4, yy - 1, 1.3, 'FD'); }
+    else { color('setDrawColor', C.grisClaro); doc.circle(xRes + 1.4, yy - 1, 1.3, 'S'); }
+    fuente(elegido ? 'bold' : 'normal', 8.5, elegido ? col : C.gris);
+    doc.text(x.txt, xRes + 4.5, yy);
+  });
+  etiqueta('Firma del conductor', xFir, y);
+  if (r.firma) {
+    try {
+      const pr = doc.getImageProperties(r.firma), k = pr.width / pr.height;
+      let h = 15, w = h * k;
+      if (w > wFir) { w = wFir; h = w / k; }
+      doc.addImage(r.firma, 'PNG', xFir, y + 20 - h, w, h);
+    } catch {}
+  }
+  P.linea(y + 21, C.tinta, xFir, MD);
+  fuente('bold', 8, C.tinta); doc.text(String(r.revisadoPorNombre || ''), xFir, y + 25);
+
+  const total = P.numerarPaginas();
+  const nombre = String(r.placa || r.vehiculo || 'moto').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_');
+  doc.save(`Checklist_moto_${nombre}_${r.fecha}.pdf`);
   return { paginas: total };
 }

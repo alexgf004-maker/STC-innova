@@ -163,8 +163,9 @@ export const firmaDe = (firmas, p) => (p.uid && firmas[p.uid]) || firmas['nombre
 /** Texto "Día 2 del trabajo" / "Día 1" de una jornada. */
 export const textoDia = j => j?.diaTrabajo ? `Día ${j.diaTrabajo}` : '';
 
-/** Fallas de una revisión: los puntos y herramientas marcados "No". */
+/** Fallas de una revisión: los puntos, herramientas y EPP (moto) marcados "No". */
 export function fallasRevision(r) {
   return [...(r?.puntos || []).filter(p => p.ok === false).map(p => p.nombre),
-    ...(r?.herramientas || []).filter(h => h.ok === false).map(h => h.nombre)];
+    ...(r?.herramientas || []).filter(h => h.ok === false).map(h => h.nombre),
+    ...(r?.epp || []).filter(h => h.ok === false).map(h => h.nombre)];
 }

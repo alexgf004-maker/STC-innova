@@ -93,6 +93,8 @@ async function abrirHomeFactibilidades(container, session) {
     const m = await import('./factibilidades.js');
     if (__containerTec !== container || !container.isConnected) return;
     __cleanupFb = m.initHomeTecnico(container, session) || null;
+    // Checklist de la moto pendiente: aviso arriba del Inicio
+    import('../revision_vehiculo.js').then(rv => rv.avisoInicio(container, session)).catch(() => {});
   } catch (err) {
     console.warn('[home] Factibilidades:', err.message);
     renderNoAsignacion(container, session);

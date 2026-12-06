@@ -120,12 +120,23 @@ js/
                            El router no deja entrar a Órdenes ni Mapa sin ella (TABS_CON_REVISION), pero si no se puede
                            comprobar (sin señal, sin permiso, >4 s) NO bloquea. Formulario: views/mantenimiento_revision.js
                            con `destino`.
+                           Factibilidades (moto, AREAS_REVISION.Factibilidades, por: 'tecnico', tipo: 'moto'):
+                           "Checklist de motocicleta" (views/revision_moto.js): moto de la lista de la oficina (placa y
+                           modelo, o "Otra"), kilometraje, 20 elementos OK/No OK con comentario, 7 de EPP Sí/No con
+                           observación, observaciones, resultado general (RESULTADOS_MOTO: apta / mantenimiento /
+                           no_apta) y firma del conductor (js/firma_pad.js). Uno por técnico al día
+                           (factibilidades_revisiones/{fecha}_{uid}); bloquea Órdenes y Mapa de Factibilidades.
+                           "No apta" NO bloquea más: se registra y la oficina lo ve en rojo (lo pidió la oficina).
+                           Config: revision_config/Factibilidades { motos: [{ id, placa, modelo }], puntosMoto, epp }.
                            Oficina: views/revisiones.js (Inicio de oficina, Gestión, "Revisión de vehículos") junta las
-                           revisiones de TODAS las áreas con un selector de área arriba (hoy Cambios y Mantenimiento).
-                           Las áreas salen de REVISIONES_OFICINA en este archivo (colección, 'pareja' o 'vehiculo',
+                           revisiones de TODAS las áreas con un selector de área arriba (Cambios, Factibilidades y
+                           Mantenimiento).
+                           Las áreas salen de REVISIONES_OFICINA en este archivo (colección, 'pareja', 'tecnico' o 'vehiculo',
                            documento de config, lista base de herramientas): para sumar un área a esa página, agregar
                            su entrada ahí. Mantenimiento conserva su pestaña "Vehículos" (mismos datos y misma config
                            mantenimiento_config/general; los Ajustes guardan con merge solo el campo que cambia).
+  firma_pad.js             recuadro para firmar con el dedo (abrirPad): firmas de la jornada de Mantenimiento y del
+                           checklist de moto de Factibilidades
   selector.js              selector con diseño de la app en lugar de la lista nativa del teléfono (el recuadro gris de
                            Android no se puede estilizar): mejorarSelects(contenedor) esconde cada <select class="form-input">
                            y abre una hoja con las opciones; el <select> sigue mandando (valor y 'change'). Lo usa Mantenimiento

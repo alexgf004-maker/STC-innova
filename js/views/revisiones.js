@@ -8,13 +8,17 @@
  *               detalle, PDF y borrar para que la repitan.
  *   Ajustes     vehículos (equipo N°), puntos del vehículo y herramientas del área.
  * Mantenimiento conserva además su pestaña "Vehículos": son los mismos datos.
+ * Factibilidades (tipo 'moto', por técnico): el checklist de motocicleta, con
+ * su resultado (apta / requiere mantenimiento / no apta) y sus propios Ajustes
+ * (motos con placa y modelo, elementos a revisar y EPP).
  * Exporta: init(container, session), cleanup()
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
 import { claveDia, fechaLarga, horaTexto, fallasRevision, PUNTOS_VEHICULO_DEFECTO } from '../mantenimiento_comun.js';
-import { REVISIONES_OFICINA, normalizarConfig, idRevisionPareja } from '../revision_vehiculo.js';
+import { REVISIONES_OFICINA, normalizarConfig, idRevisionPareja, idRevisionTecnico, resultadoMoto, PUNTOS_MOTO, EPP_MOTO } from '../revision_vehiculo.js';
 import { htmlRevision } from './mantenimiento_revision.js';
+import { htmlRevisionMoto } from './revision_moto.js';
 import { descargarRevisionPdf } from '../mantenimiento_pdf.js';
 
 const CLAVE_AREA = 'rv_area';   // el área elegida, para volver a ella (solo comodidad)
@@ -28,7 +32,7 @@ const ICO = {
 };
 
 let container_, session_, a_ = REVISIONES_OFICINA[0], tab_ = 'dia', dia_ = '';
-let revs_ = null, parejas_ = null, cfg_ = null, error_ = '';
+let revs_ = null, parejas_ = null, tecnicos_ = null, cfg_ = null, error_ = '';
 let offArea_ = [], offDia_ = null;
 
 const leerArea = () => { try { return localStorage.getItem(CLAVE_AREA); } catch { return null; } };
@@ -80,10 +84,10 @@ export function init(container, session) {
 function elegirArea(x) {
   soltarArea();
   a_ = x; recordarArea(x.area);
-  revs_ = null; parejas_ = null; cfg_ = null; error_ = '';
+  revs_ = null; parejas_ = null; tecnicos_ = null; cfg_ = null; error_ = '';
   container_.querySelectorAll('.rv-area').forEach(b => b.classList.toggle('on', b.dataset.area === x.area));
   container_.querySelector('.rv-area.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // con muchas áreas, que se vea la elegida
-  container_.querySelector('#rv-sub').textContent = `${x.nombre} · una por ${x.por === 'pareja' ? 'pareja' : 'vehículo'} al día, antes de salir`;
+  container_.querySelector('#rv-sub').textContent = `${x.nombre} · una por ${x.por === 'pareja' ? 'pareja' : x.por === 'tecnico' ? 'técnico' : 'vehículo'} al día, antes de salir`;
   temaArea(x.cls);
 
   offArea_.push(x.config().onSnapshot(s => { if (a_ !== x) return; cfg_ = normalizarConfig(x.area, s.exists ? s.data() : {}); pintar(); },
@@ -101,6 +105,15 @@ function elegirArea(x) {
       parejas_ = [...m.entries()].map(([pareja, nombres]) => ({ pareja, nombres })).sort((a, b) => a.pareja.localeCompare(b.pareja, 'es', { numeric: true }));
       pintar();
     }).catch(() => { if (a_ !== x) return; parejas_ = []; pintar(); });
+  } else if (x.por === 'tecnico') {
+    // Técnicos asignados hoy al área (filtrando por área: ver CLAUDE.md)
+    db.collection('users').where('asignacionActual.area', '==', x.area).get().then(snap => {
+      if (a_ !== x) return;
+      tecnicos_ = snap.docs.filter(d => d.data().active !== false && d.data().role === 'tecnico')
+        .map(d => ({ uid: d.id, nombre: d.data().displayName || d.data().username || 'Sin nombre' }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+      pintar();
+    }).catch(() => { if (a_ !== x) return; tecnicos_ = []; pintar(); });
   }
   escucharDia();
   setTab(tab_);
@@ -148,6 +161,13 @@ function escucharDia() {
 
 /** Filas del día: cada pareja (o vehículo) con su revisión, y las revisiones que no calzan con ninguna. */
 function filasDia(lista) {
+  if (a_.por === 'tecnico') {
+    const ts = tecnicos_ || [];
+    return [
+      ...ts.map(t => ({ titulo: t.nombre, nombres: [], r: lista.find(r => r.id === idRevisionTecnico(dia_, t.uid)) })),
+      ...lista.filter(r => !ts.some(t => r.id === idRevisionTecnico(dia_, t.uid))).map(r => ({ titulo: r.revisadoPorNombre || 'Técnico', nombres: [], r })),
+    ];
+  }
   if (a_.por === 'pareja') {
     const ps = parejas_ || [];
     return [
@@ -166,12 +186,14 @@ function pintarDia() {
   const cont = container_.querySelector('#rv-cont');
   if (!cont) return;
   const lista = revs_ || [];
-  const listo = !!revs_ && (a_.por === 'pareja' ? !!parejas_ : !!cfg_);
+  const listo = !!revs_ && (a_.por === 'pareja' ? !!parejas_ : a_.por === 'tecnico' ? !!tecnicos_ : !!cfg_);
+  const moto = a_.tipo === 'moto';
   const filas = listo ? filasDia(lista) : [];
-  const conFallas = lista.filter(r => fallasRevision(r).length).length;
+  // Con problema: algo en "No" o, en la moto, un resultado que no es "Apta"
+  const conFallas = lista.filter(r => fallasRevision(r).length || (moto && r.resultado && r.resultado !== 'apta')).length;
   const sin = filas.filter(f => !f.r).length;
-  const vacio = a_.por === 'pareja'
-    ? `<div class="dev-module"><div class="dev-title">Sin parejas</div><p>No hay técnicos asignados hoy a ${esc(a_.nombre)}.</p></div>`
+  const vacio = a_.por !== 'vehiculo'
+    ? `<div class="dev-module"><div class="dev-title">Sin ${a_.por === 'pareja' ? 'parejas' : 'técnicos'}</div><p>No hay técnicos asignados hoy a ${esc(a_.nombre)}.</p></div>`
     : '<div class="dev-module"><div class="dev-title">Sin vehículos</div><p>Carga los vehículos (equipo N°) en Ajustes. Las revisiones de este día aparecerán aquí.</p></div>';
   cont.innerHTML = `
     <input type="date" class="form-input" id="rv-dia" value="${esc(dia_)}" style="margin-bottom:10px"/>
@@ -181,19 +203,21 @@ function pintarDia() {
       <div class="ds-m"><div class="ds-num-md" style="color:${sin ? '#fbbf24' : 'inherit'}">${listo ? sin : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Sin revisar</div></div>
     </div>
     ${error_ ? `<div class="dev-module"><div class="dev-title">No se pudieron cargar las revisiones</div><p>${esc(error_)}</p></div>` : ''}
-    ${a_.por === 'pareja' && dia_ !== claveDia() ? `<div class="mn-nota" style="margin:-4px 0 10px">Las parejas que se muestran son las asignadas hoy; las revisiones son del ${esc(dia_.split('-').reverse().join('/'))}.</div>` : ''}
+    ${a_.por !== 'vehiculo' && dia_ !== claveDia() ? `<div class="mn-nota" style="margin:-4px 0 10px">${a_.por === 'pareja' ? 'Las parejas que se muestran son las asignadas' : 'Los técnicos que se muestran son los asignados'} hoy; las revisiones son del ${esc(dia_.split('-').reverse().join('/'))}.</div>` : ''}
     <div class="flex-col gap-8">
       ${!listo ? '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'
         : filas.length ? filas.map(({ titulo, nombres, r }) => {
           const f = r ? fallasRevision(r) : [];
-          const equipo = a_.por === 'pareja' && r?.vehiculo ? ` · Equipo ${esc(r.vehiculo)}` : '';
+          const equipo = a_.por === 'pareja' && r?.vehiculo ? ` · Equipo ${esc(r.vehiculo)}` : moto && r?.placa ? ` · ${esc(r.placa)}` : '';
+          const res = moto && r ? resultadoMoto(r.resultado) : null;
           return `<div class="orden-card" ${r ? `data-rev="${esc(r.id)}"` : ''} style="align-items:center;${r ? '' : 'cursor:default'}">
             <div style="flex:1;min-width:0">
               <div style="font-size:14px;font-weight:700;color:#fff">${esc(titulo)}${equipo}</div>
-              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? `${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}` : esc(nombres.join(', ') || 'Sin revisión')}</div>
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? (moto ? [r.modelo, r.kilometraje != null ? `${Number(r.kilometraje).toLocaleString('es-SV')} km` : '', horaTexto(r.revisadaEn)].filter(Boolean).map(esc).join(' · ')
+                : `${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}`) : esc(nombres.join(', ') || 'Sin revisión')}</div>
               ${f.length ? `<div style="font-size:11.5px;color:#fca5a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No: ${f.map(esc).join(', ')}</div>` : ''}
             </div>
-            ${!r ? '<span class="estado-badge warn">Sin revisar</span>' : f.length ? `<span class="estado-badge crit">${f.length} falla${f.length !== 1 ? 's' : ''}</span>` : '<span class="estado-badge ok">Todo bien</span>'}
+            ${!r ? '<span class="estado-badge warn">Sin revisar</span>' : res ? `<span class="estado-badge ${res.cls}">${esc(res.corto)}</span>` : f.length ? `<span class="estado-badge crit">${f.length} falla${f.length !== 1 ? 's' : ''}</span>` : '<span class="estado-badge ok">Todo bien</span>'}
             ${r ? `<span style="color:var(--text-4);margin-left:4px">${svg(ICO.chev, 16)}</span>` : ''}
           </div>`;
         }).join('')
@@ -205,7 +229,7 @@ function pintarDia() {
 
 function detalle(r) {
   const x = a_;
-  const quien = x.por === 'pareja' ? (r.pareja || '') : `Equipo ${r.vehiculo || ''}`;
+  const quien = x.por === 'pareja' ? (r.pareja || '') : x.por === 'tecnico' ? (r.revisadoPorNombre || '') : `Equipo ${r.vehiculo || ''}`;
   document.getElementById('rv-detalle')?.remove();
   const el = document.createElement('div');
   el.id = 'rv-detalle';
@@ -214,13 +238,13 @@ function detalle(r) {
     <div class="sheet" style="max-height:94vh">
       <div class="sheet-handle"></div>
       <div class="sheet-title" style="display:flex;align-items:center;gap:10px">
-        <div style="flex:1;min-width:0"><div>Revisión de vehículo</div>
+        <div style="flex:1;min-width:0"><div>${x.tipo === 'moto' ? 'Checklist de motocicleta' : 'Revisión de vehículo'}</div>
           <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(x.nombre)} · ${esc(quien)} · ${esc(fechaLarga(r.fecha))}</div></div>
         <button class="mn-icono" id="rvd-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
       </div>
       <div class="sheet-body">
         <button class="btn-primary full" id="rvd-pdf" style="margin:0 0 14px">${svg(ICO.doc, 16)}<span style="margin-left:6px">Descargar formato (PDF)</span></button>
-        ${htmlRevision(r)}
+        ${x.tipo === 'moto' ? htmlRevisionMoto(r) : htmlRevision(r)}
         <button class="btn-action outline" id="rvd-borrar" style="margin-top:18px">${svg(ICO.basura, 16)}Borrar para que la vuelvan a hacer</button>
       </div>
     </div>`;
@@ -242,6 +266,7 @@ function pintarAjustes() {
   const cont = container_.querySelector('#rv-cont');
   if (!cont) return;
   if (!cfg_) { cont.innerHTML = '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'; return; }
+  if (a_.tipo === 'moto') { pintarAjustesMoto(cont); return; }
   const x = a_, cfg = cfg_;
   const chips = (lista, k) => lista.map(v => `<span class="rv-chip">${esc(typeof v === 'string' ? v : v.nombre)}<button data-quitar-${k}="${esc(typeof v === 'string' ? v : v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('');
   const tarjeta = (titulo, nota, k, lista, placeholder, base) => `
@@ -287,4 +312,62 @@ function pintarAjustes() {
   cont.querySelector('#rva-pto-base').onclick = () => { if (window.confirm('¿Volver a los puntos de la hoja de papel?')) guardar({ puntosVehiculo: [...PUNTOS_VEHICULO_DEFECTO] }, 'Lista restaurada'); };
   cont.querySelector('#rva-her-base').onclick = () => { if (window.confirm('¿Volver a las herramientas de la hoja de papel?')) guardar({ herramientas: [...x.herramientas] }, 'Lista restaurada'); };
   ['veh', 'pto', 'her'].forEach(k => cont.querySelector(`#rva-${k}`).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(`#rva-${k}-ok`).click(); }));
+}
+
+/** Ajustes del checklist de moto: motos (placa y modelo), elementos a revisar y EPP. */
+function pintarAjustesMoto(cont) {
+  const x = a_, cfg = cfg_;
+  const chips = (lista, k) => lista.map(v => `<span class="rv-chip">${esc(typeof v === 'string' ? v : v.nombre)}<button data-quitar-${k}="${esc(typeof v === 'string' ? v : v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('');
+  const lista = (titulo, k, items, placeholder) => `
+    <div class="ds-card" style="margin-bottom:14px">
+      <div class="mn-sec" style="margin-top:0">${titulo}</div>
+      <div class="mn-chips">${chips(items, k) || '<span class="mn-nota">Todavía no hay.</span>'}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input class="form-input" id="rva-${k}" placeholder="${placeholder}" style="flex:1"/>
+        <button class="btn-action ${x.cls}" id="rva-${k}-ok" style="padding:0 14px;width:auto">Agregar</button>
+      </div>
+      <button class="btn-action outline" id="rva-${k}-base" style="margin-top:10px;height:38px;font-size:12px">Restaurar la lista de la hoja</button>
+    </div>`;
+  cont.innerHTML = `
+    <div class="ds-card" style="margin-bottom:14px">
+      <div class="mn-sec" style="margin-top:0">Motocicletas</div>
+      <div class="mn-nota" style="margin-top:-6px;margin-bottom:8px">Cada técnico elige su moto. Si no está en la lista, la escribe con "Otra".</div>
+      <div class="mn-chips">${chips(cfg.motos, 'moto') || '<span class="mn-nota">Todavía no hay.</span>'}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input class="form-input" id="rva-placa" placeholder="Placa" style="flex:1;min-width:0"/>
+        <input class="form-input" id="rva-modelo" placeholder="Modelo" style="flex:1;min-width:0"/>
+      </div>
+      <button class="btn-action ${x.cls}" id="rva-moto-ok" style="margin-top:8px">Agregar moto</button>
+    </div>
+    ${lista('Inspección de la motocicleta: elementos', 'pto', cfg.puntosMoto, 'Nuevo elemento a revisar')}
+    ${lista('EPP · Equipo de protección personal', 'epp', cfg.epp, 'Nuevo elemento de EPP')}`;
+  // Solo se guarda el campo que cambia (merge)
+  const guardar = (cambios, msg) => x.config().set(cambios, { merge: true }).then(() => msg && toast(msg, 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+  const valor = id => cont.querySelector(id).value.trim();
+  // Se guardan sin el "nombre" (se arma al leer: placa · modelo)
+  const motosGuardar = ms => ms.map(m => ({ id: m.id, placa: m.placa, modelo: m.modelo }));
+  cont.querySelector('#rva-moto-ok').onclick = () => {
+    const placa = valor('#rva-placa'), modelo = valor('#rva-modelo');
+    if (!placa) { toast('Escribe la placa', 'warn'); return; }
+    const id = placa.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (cfg.motos.some(m => m.id === id)) { toast('Esa moto ya está', 'warn'); return; }
+    guardar({ motos: motosGuardar([...cfg.motos, { id, placa, modelo }]) }, 'Moto agregada');
+  };
+  cont.querySelectorAll('[data-quitar-moto]').forEach(b => b.onclick = () => {
+    const m = cfg.motos.find(y => y.id === b.dataset.quitarMoto);
+    if (m && window.confirm(`¿Quitar la moto ${m.nombre}? Los checklists ya hechos no se tocan.`)) guardar({ motos: motosGuardar(cfg.motos.filter(y => y.id !== m.id)) }, 'Moto quitada');
+  });
+  const agregar = (k, campo, msg) => () => {
+    const v = valor(`#rva-${k}`); if (!v) return;
+    if (cfg[campo].some(y => y.toLowerCase() === v.toLowerCase())) { toast('Ya está en la lista', 'warn'); return; }
+    guardar({ [campo]: [...cfg[campo], v] }, msg);
+  };
+  cont.querySelector('#rva-pto-ok').onclick = agregar('pto', 'puntosMoto', 'Elemento agregado');
+  cont.querySelector('#rva-epp-ok').onclick = agregar('epp', 'epp', 'Elemento agregado');
+  cont.querySelectorAll('[data-quitar-pto]').forEach(b => b.onclick = () => guardar({ puntosMoto: cfg.puntosMoto.filter(y => y !== b.dataset.quitarPto) }));
+  cont.querySelectorAll('[data-quitar-epp]').forEach(b => b.onclick = () => guardar({ epp: cfg.epp.filter(y => y !== b.dataset.quitarEpp) }));
+  cont.querySelector('#rva-pto-base').onclick = () => { if (window.confirm('¿Volver a los elementos de la hoja de papel?')) guardar({ puntosMoto: [...PUNTOS_MOTO] }, 'Lista restaurada'); };
+  cont.querySelector('#rva-epp-base').onclick = () => { if (window.confirm('¿Volver al EPP de la hoja de papel?')) guardar({ epp: [...EPP_MOTO] }, 'Lista restaurada'); };
+  [['#rva-pto', '#rva-pto-ok'], ['#rva-epp', '#rva-epp-ok'], ['#rva-modelo', '#rva-moto-ok']].forEach(([i, bt]) =>
+    cont.querySelector(i).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(bt).click(); }));
 }

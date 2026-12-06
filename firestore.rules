@@ -155,6 +155,17 @@ service cloud.firestore {
         && request.resource.data.pareja == miAsignacion().get("destino", "");
       allow update, delete: if isAdminOrAsistente();
     }
+    // Checklist de motocicleta de Factibilidades (antes de salir): uno por
+    // técnico al día (id fecha_uid); lo crea el propio técnico y no se
+    // sobrescribe. La oficina lo ve y lo borra.
+    match /factibilidades_revisiones/{id} {
+      allow read: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "Factibilidades");
+      allow create: if isActive() && miAsignacion().get("area", "") == "Factibilidades"
+        && request.resource.data.revisadoPor == request.auth.uid
+        && id == request.resource.data.fecha + "_" + request.auth.uid;
+      allow update, delete: if isAdminOrAsistente();
+    }
     match /revision_config/{area} {
       allow read: if isActive();
       allow write: if isAdminOrAsistente();
