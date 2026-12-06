@@ -13,15 +13,26 @@
  *   mantenimiento_config/general   { subestaciones: [{ id, nombre, encargado }],
  *                                    personal: ['Nombre', …], actividades: ['…'] }
  *                                    (lo maneja la oficina; lo leen todos)
- *   mantenimiento_jornadas/{id}     una por jornada (ver campos en NUEVA)
- *   mantenimiento_firmas/{id}       mismo id que la jornada: { creadaPor, firmas: { nombre: 'data:image/png…' } }
+ *   mantenimiento_jornadas/{id}     una por día y subestación: subestación, encargado/a, llegada,
+ *                                    salida, actividades, observaciones, fotos, estado 'abierta'|'cerrada',
+ *                                    personal [{ uid, nombre } | { nombre, sinUsuario }], personalUids,
+ *                                    trabajoId, diaTrabajo, trabajoEstado 'sigue'|'terminado'
+ *   mantenimiento_trabajos/{id}     el trabajo en una subestación, que puede tomar varios días:
+ *                                    { subestacion, subestacionId, estado 'en_curso'|'terminado', inicio, fin,
+ *                                      dias: ['AAAA-MM-DD'], jornadas: [ids] }
+ *   mantenimiento_firmas/{jornada}_{uid}  la firma de cada persona, que firma desde SU teléfono:
+ *                                    { jornadaId, uid, nombre, creadaPor (el encargado), imagen, firmadoEn }
  *                                    aparte para que la lista de jornadas no cargue las imágenes
+ * El personal que firma son los usuarios asignados hoy al área Mantenimiento
+ * (Usuarios); quien no tiene usuario se anota en "Otros", sin firma.
  */
 import { db } from './firebase.js';
 
 export const AREA = 'Mantenimiento';
 export const COL_JORNADAS = 'mantenimiento_jornadas';
 export const COL_FIRMAS = 'mantenimiento_firmas';
+export const COL_TRABAJOS = 'mantenimiento_trabajos';
+export const idFirma = (jornadaId, uid) => `${jornadaId}_${uid}`;
 const CONFIG = () => db.collection('mantenimiento_config').doc('general');
 
 export const ACTIVIDADES_DEFECTO = [
@@ -85,3 +96,36 @@ export function listaActividades(j) {
   const otras = String(j?.otrasActividades || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
   return [...(Array.isArray(j?.actividades) ? j.actividades : []), ...otras];
 }
+
+/** Usuarios asignados al área Mantenimiento (los que pueden firmar). Filtra por área (ver CLAUDE.md). */
+export async function personalAsignado() {
+  const snap = await db.collection('users').where('asignacionActual.area', '==', AREA).get();
+  return snap.docs.map(d => ({ uid: d.id, nombre: d.data().displayName || d.data().username || 'Sin nombre', active: d.data().active }))
+    .filter(u => u.active !== false)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+/**
+ * Firmas de una jornada: { uid: { imagen, firmadoEn, nombre } }.
+ * `creadaPor`: el encargado (las reglas solo le dejan leer las de sus jornadas);
+ * la oficina lo omite. Incluye las firmas del formato anterior (por nombre).
+ */
+export async function leerFirmas(jornadaId, creadaPor) {
+  let q = db.collection(COL_FIRMAS).where('jornadaId', '==', jornadaId);
+  if (creadaPor) q = q.where('creadaPor', '==', creadaPor);
+  const out = {};
+  const snap = await q.get();
+  snap.docs.forEach(d => { const x = d.data(); out[x.uid] = { imagen: x.imagen, firmadoEn: x.firmadoEn, nombre: x.nombre }; });
+  if (!creadaPor) {
+    try {
+      const vieja = await db.collection(COL_FIRMAS).doc(jornadaId).get();
+      if (vieja.exists) Object.entries(vieja.data().firmas || {}).forEach(([nombre, imagen]) => { out['nombre:' + nombre] = { imagen, nombre }; });
+    } catch {}
+  }
+  return out;
+}
+/** Firma de una persona de la jornada (por uid o, en el formato anterior, por nombre). */
+export const firmaDe = (firmas, p) => (p.uid && firmas[p.uid]) || firmas['nombre:' + p.nombre] || null;
+
+/** Texto "Día 2 del trabajo" / "Día 1" de una jornada. */
+export const textoDia = j => j?.diaTrabajo ? `Día ${j.diaTrabajo}` : '';

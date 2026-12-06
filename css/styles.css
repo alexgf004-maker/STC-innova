@@ -2789,3 +2789,7 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: verde lima */
 .mn-chip button { border: none; background: transparent; color: inherit; cursor: pointer; display: flex; padding: 2px; }
 .mn-check-txt { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); margin-top: 10px; cursor: pointer; }
 .mn-check-txt input { width: 17px; height: 17px; accent-color: #84cc16; }
+.mn-dia { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--mn-light); background: var(--mn-glass); border: 1px solid var(--mn-border); border-radius: 20px; padding: 4px 11px; }
+.mn-firmado { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; font-size: 13px; color: #bbf7d0; background: rgba(34,197,94,.1); border: 1px solid rgba(34,197,94,.3); border-radius: 14px; padding: 11px 12px; }
+.mn-firmado svg { flex-shrink: 0; margin-top: 1px; }
+.mn-pend-firma { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 16px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.09); cursor: pointer; margin-bottom: 8px; }

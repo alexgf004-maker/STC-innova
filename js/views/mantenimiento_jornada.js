@@ -3,19 +3,28 @@
  * Hoja de la jornada de Mantenimiento no eléctrico (la llena el encargado de
  * la cuadrilla). Es el "Resumen al final de la jornada" de papel:
  *   subestación y su encargado, fecha, llegada y salida, actividades (lista
- *   para marcar + otras escritas), fotos (antes / durante / después),
- *   observaciones y el personal presente, cada uno con su firma en pantalla.
+ *   para marcar + otras escritas), fotos (con su hora), observaciones, el
+ *   personal presente y cómo quedó el trabajo (sigue otro día / terminado).
+ *
+ * Trabajo de varios días: cada día es una jornada; las jornadas de una misma
+ * subestación se juntan en un trabajo (mantenimiento_trabajos) mientras siga
+ * "en curso", y la jornada sabe qué día es ("Día 2"). Al cerrar, el encargado
+ * dice si el trabajo sigue o quedó terminado.
+ *
+ * Firmas: el personal son los usuarios asignados hoy a Mantenimiento; cada
+ * uno firma desde SU teléfono (abrirParaFirmar, desde su inicio). El encargado
+ * firma aquí mismo. Quien no tiene usuario va en "Otros", sin firma.
  *
  * Se guarda sola mientras se llena (sin señal queda en el teléfono y Firestore
  * la manda al volver). La jornada se crea al elegir la subestación; las fotos
- * van por la cola de mantenimiento_fotos.js. "Cerrar jornada" la deja como
- * cerrada (solo lectura para el técnico; la oficina puede reabrirla).
+ * van por la cola de mantenimiento_fotos.js.
  *
- * Exporta: abrirJornada({ session, cfg, id, datos }), cerrarHojaJornada()
+ * Exporta: abrirJornada({ session, cfg, id, datos }), abrirParaFirmar({ session, jornada }),
+ *          vincularTrabajo(session, id, jornada), cerrarHojaJornada()
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_FIRMAS, MOMENTOS, claveDia, fechaLarga } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_FIRMAS, COL_TRABAJOS, idFirma, claveDia, fechaLarga, horaTexto, listaActividades, personalAsignado, textoDia } from '../mantenimiento_comun.js';
 import { agregarFotos, pendientesDe, urlFoto, borrarFoto, alCambiar, ultimoError, fechaBorrado, procesar } from '../mantenimiento_fotos.js';
 
 const ID = 'mn-hoja-jornada';
@@ -23,42 +32,30 @@ const esc = v => escapeHtml(v == null ? '' : String(v));
 const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
 const ICO = {
   camara: '<path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>',
+  galeria:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
   firma:  '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>',
   cerrar: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   check:  '<polyline points="20 6 9 17 4 12"/>',
   nube:   '<polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3"/>',
   basura: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>',
 };
+const FV = () => firebase.firestore.FieldValue;
 const ahoraHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const uidsDe = personal => (personal || []).filter(p => p.uid).map(p => p.uid);
 
 let st_ = null;   // estado de la hoja abierta
 
 export function cerrarHojaJornada() {
-  if (!st_) return;
-  guardarYa();
-  st_.offs.forEach(f => { try { f(); } catch {} });
-  st_.urls.forEach(u => URL.revokeObjectURL(u));
-  document.getElementById(ID)?.remove();
-  document.getElementById('mn-firma')?.remove();
-  document.getElementById('mn-visor')?.remove();
-  st_ = null;
+  if (st_) {
+    guardarYa();
+    st_.offs.forEach(f => { try { f(); } catch {} });
+    st_.urls.forEach(u => URL.revokeObjectURL(u));
+    st_ = null;
+  }
+  ['mn-firma', 'mn-visor', ID].forEach(id => document.getElementById(id)?.remove());
 }
 
-/**
- * Abre la jornada. Sin `id` es una nueva (se crea al elegir subestación).
- * `datos`: la jornada tal como está (de la lista), para pintar sin esperar.
- */
-export function abrirJornada({ session, cfg, id = null, datos = null }) {
-  cerrarHojaJornada();
-  const j = datos ? JSON.parse(JSON.stringify({ ...datos, creadaEn: null, cerradaEn: null })) : {
-    fecha: claveDia(), subestacionId: '', subestacion: '', encargadoSubestacion: '',
-    llegada: ahoraHHMM(), salida: '', actividades: [], otrasActividades: '', observaciones: '',
-    personal: [], fotos: [], estado: 'abierta',
-  };
-  st_ = {
-    session, cfg, j, id: id || db.collection(COL_JORNADAS).doc().id, creada: !!id,
-    editable: (j.estado || 'abierta') === 'abierta', firmas: {}, pendientes: [], urls: [], offs: [], tm: null,
-  };
+function hoja(titulo, sub, badge) {
   const el = document.createElement('div');
   el.id = ID;
   el.className = 'sheet-backdrop open';
@@ -67,10 +64,10 @@ export function abrirJornada({ session, cfg, id = null, datos = null }) {
       <div class="sheet-handle"></div>
       <div class="sheet-title" style="display:flex;align-items:center;gap:10px">
         <div style="flex:1;min-width:0">
-          <div>Resumen de la jornada</div>
-          <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(fechaLarga(j.fecha))}</div>
+          <div>${titulo}</div>
+          <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${sub}</div>
         </div>
-        <span id="mnj-estado"></span>
+        <span id="mnj-estado">${badge || ''}</span>
         <button id="mnj-x" class="mn-icono" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
       </div>
       <div class="sheet-body" id="mnj-cuerpo"></div>
@@ -78,46 +75,69 @@ export function abrirJornada({ session, cfg, id = null, datos = null }) {
   document.body.appendChild(el);
   el.addEventListener('click', e => { if (e.target === el) cerrarHojaJornada(); });
   el.querySelector('#mnj-x').onclick = () => cerrarHojaJornada();
+  return el;
+}
 
+/**
+ * Abre la jornada. Sin `id` es una nueva (se crea al elegir subestación).
+ * `datos`: la jornada tal como está (de la lista), para pintar sin esperar.
+ */
+export function abrirJornada({ session, cfg, id = null, datos = null }) {
+  cerrarHojaJornada();
+  const yo = { uid: session.uid, nombre: session.displayName || 'Encargado' };
+  const j = datos ? JSON.parse(JSON.stringify({ ...datos, creadaEn: null, cerradaEn: null, reabiertaEn: null })) : {
+    fecha: claveDia(), subestacionId: '', subestacion: '', encargadoSubestacion: '',
+    llegada: ahoraHHMM(), salida: '', actividades: [], otrasActividades: '', observaciones: '',
+    personal: [yo], personalUids: [yo.uid], fotos: [], estado: 'abierta', trabajoEstado: '',
+  };
+  st_ = {
+    session, cfg, j, id: id || db.collection(COL_JORNADAS).doc().id, creada: !!id,
+    editable: (j.estado || 'abierta') === 'abierta', firmas: {}, elegibles: null, pendientes: [], urls: [], offs: [], tm: null,
+  };
+  hoja('Resumen de la jornada', esc(fechaLarga(j.fecha)));
   pintar();
   if (st_.creada) escucharJornada();
   st_.offs.push(alCambiar(() => refrescarFotos()));
   refrescarFotos();
+  const s = st_;
+  personalAsignado().then(l => { if (st_ === s) { s.elegibles = l; pintarPersonal(); } })
+    .catch(err => { if (st_ === s) { s.elegibles = []; s.errorPersonal = err.message; pintarPersonal(); } });
 }
 
-// La jornada en vivo: solo se toman las fotos y el estado (lo que cambia fuera
-// del formulario: la cola de fotos y la oficina al reabrir); lo que la persona
-// está escribiendo no se pisa.
+// La jornada en vivo: solo se toman las fotos, el estado y el día del trabajo
+// (lo que cambia fuera del formulario); lo que la persona escribe no se pisa.
+// También las firmas que el personal hace desde sus teléfonos.
 function escucharJornada() {
   const s = st_;
-  if (s.offJ) return;
-  s.offJ = db.collection(COL_JORNADAS).doc(s.id).onSnapshot(snap => {
+  if (s.escuchando) return;
+  s.escuchando = true;
+  s.offs.push(db.collection(COL_JORNADAS).doc(s.id).onSnapshot(snap => {
     if (st_ !== s || !snap.exists) return;
     const d = snap.data();
     s.j.fotos = d.fotos || [];
+    if (d.diaTrabajo && d.diaTrabajo !== s.j.diaTrabajo) { s.j.diaTrabajo = d.diaTrabajo; s.j.trabajoId = d.trabajoId; pintarTrabajo(); }
     if ((d.estado || 'abierta') !== s.j.estado) { s.j.estado = d.estado; s.editable = d.estado === 'abierta'; pintar(); }
     refrescarFotos();
-  }, err => console.warn('[mant jornada]', err.message));
-  s.offs.push(s.offJ);
-  db.collection(COL_FIRMAS).doc(s.id).get().then(f => {
-    if (st_ !== s || !f.exists) return;
-    s.firmas = f.data().firmas || {};
+  }, err => console.warn('[mant jornada]', err.message)));
+  s.offs.push(db.collection(COL_FIRMAS).where('jornadaId', '==', s.id).where('creadaPor', '==', s.session.uid).onSnapshot(snap => {
+    if (st_ !== s) return;
+    s.firmas = {};
+    snap.docs.forEach(d => { const x = d.data(); s.firmas[x.uid] = x; });
     pintarPersonal();
-  }).catch(() => {});
+  }, err => console.warn('[mant firmas]', err.message)));
 }
 
 // ── Pintar ────────────────────────────────────────
 function pintar() {
   const s = st_, j = s.j, ed = s.editable;
   const dis = ed ? '' : 'disabled';
-  const est = document.getElementById('mnj-estado');
-  est.innerHTML = j.estado === 'cerrada' ? '<span class="estado-badge ok">Cerrada</span>' : '<span class="estado-badge info">Abierta</span>';
+  document.getElementById('mnj-estado').innerHTML = j.estado === 'cerrada' ? '<span class="estado-badge ok">Cerrada</span>' : '<span class="estado-badge info">Abierta</span>';
   const subs = s.cfg.subestaciones;
   const enLista = subs.some(x => x.id === j.subestacionId);
   const otra = !!j.subestacion && !enLista;
+  const fotoBtn = (captura, icono, txt) => `<label class="mn-foto-btn ${j.subestacion ? '' : 'off'}">${svg(icono, 18)}<span>${txt}</span>
+    <input type="file" accept="image/*" ${captura ? 'capture="environment"' : 'multiple'} style="display:none" ${j.subestacion ? '' : 'disabled'}/></label>`;
   document.getElementById('mnj-cuerpo').innerHTML = `
-    <datalist id="mnj-personal">${s.cfg.personal.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-
     <div class="form-field">
       <div class="form-label">Subestación</div>
       <select class="form-input" id="mnj-sub" ${dis}>
@@ -127,10 +147,11 @@ function pintar() {
       </select>
       <input class="form-input" id="mnj-sub-otra" placeholder="Nombre de la subestación" value="${otra ? esc(j.subestacion) : ''}" style="margin-top:8px;${otra ? '' : 'display:none'}" ${dis}/>
       ${!subs.length ? '<div class="mn-nota">La oficina todavía no ha cargado la lista de subestaciones: escríbela con "Otra".</div>' : ''}
+      <div id="mnj-trabajo"></div>
     </div>
     <div class="form-field">
       <div class="form-label">Encargado/a de la subestación</div>
-      <input class="form-input" id="mnj-enc" list="mnj-personal" value="${esc(j.encargadoSubestacion)}" placeholder="Nombre" ${dis}/>
+      <input class="form-input" id="mnj-enc" value="${esc(j.encargadoSubestacion)}" placeholder="Nombre" ${dis}/>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="form-field">
@@ -150,11 +171,10 @@ function pintar() {
     <textarea class="form-input" id="mnj-otras" rows="2" placeholder="Otras actividades (una por línea)" style="margin-top:10px;resize:vertical" ${dis}>${esc(j.otrasActividades)}</textarea>
 
     <div class="mn-sec" style="display:flex;align-items:center">Fotos <span id="mnj-nfotos" style="margin-left:8px;font-size:12px;font-weight:500;color:var(--text-3)"></span></div>
-    ${ed ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
-      ${MOMENTOS.map(m => `<label class="mn-foto-btn ${j.subestacion ? '' : 'off'}" data-momento="${m.k}">${svg(ICO.camara, 18)}<span>${m.txt}</span>
-        <input type="file" accept="image/*" capture="environment" multiple data-momento="${m.k}" style="display:none" ${j.subestacion ? '' : 'disabled'}/></label>`).join('')}
+    ${ed ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
+      ${fotoBtn(true, ICO.camara, 'Tomar foto')}${fotoBtn(false, ICO.galeria, 'Galería')}
     </div>
-    <div class="mn-nota" id="mnj-fotos-nota">${j.subestacion ? 'Toca Antes, Durante o Después para tomar fotos. Sin señal se guardan en el teléfono y suben solas.' : 'Elige la subestación para poder tomar fotos.'}</div>` : ''}
+    <div class="mn-nota" id="mnj-fotos-nota">${j.subestacion ? 'Toma las fotos durante el día. Cada una queda con su hora; sin señal se guardan en el teléfono y suben solas.' : 'Elige la subestación para poder tomar fotos.'}</div>` : ''}
     <div id="mnj-fotos" class="mn-fotos"></div>
     <div id="mnj-fotos-estado" class="mn-nota"></div>
 
@@ -162,18 +182,34 @@ function pintar() {
     <textarea class="form-input" id="mnj-obs" rows="3" placeholder="Ej: Se trabajó con normalidad según indicaciones" style="resize:vertical" ${dis}>${esc(j.observaciones)}</textarea>
 
     <div class="mn-sec">Personal y firmas</div>
+    <div class="mn-nota" style="margin-top:-6px;margin-bottom:8px">Marca a quienes vinieron hoy. Cada uno firma desde su teléfono (le aparece en su Inicio).</div>
     <div id="mnj-personal-lista"></div>
     ${ed ? `<div style="display:flex;gap:8px;margin-top:8px">
-      <input class="form-input" id="mnj-otro" list="mnj-personal" placeholder="Agregar a otra persona" style="flex:1"/>
+      <input class="form-input" id="mnj-otro" placeholder="Otra persona sin usuario en la app" style="flex:1"/>
       <button class="btn-action mn" id="mnj-otro-ok" style="width:auto;flex-shrink:0;padding:0 16px">Agregar</button>
     </div>` : ''}
+
+    <div class="mn-sec">¿Cómo quedó el trabajo en la subestación?</div>
+    <div class="select-row" id="mnj-trabajo-estado">
+      <div class="select-chip ${j.trabajoEstado === 'sigue' ? 'active' : ''}" data-te="sigue">Sigue el próximo día</div>
+      <div class="select-chip ${j.trabajoEstado === 'terminado' ? 'active' : ''}" data-te="terminado">Trabajo terminado</div>
+    </div>
 
     ${ed ? `<button class="btn-primary full" id="mnj-cerrar-jornada" style="margin-top:22px">${svg(ICO.check, 16)}<span style="margin-left:6px">Cerrar jornada</span></button>
       <div class="mn-nota" style="text-align:center">Se guarda sola mientras la llenas. Ciérrala al terminar el día.</div>`
       : `<div class="mn-nota" style="text-align:center;margin-top:16px">${j.estado === 'cerrada' ? 'Jornada cerrada. Si hay que corregir algo, pide a la oficina que la reabra.' : ''}</div>`}
   `;
+  pintarTrabajo();
   pintarPersonal();
   ligar();
+}
+
+function pintarTrabajo() {
+  const el = document.getElementById('mnj-trabajo');
+  if (!el || !st_) return;
+  const j = st_.j;
+  el.innerHTML = j.diaTrabajo
+    ? `<div class="mn-dia">${esc(textoDia(j))} del trabajo en esta subestación${j.diaTrabajo > 1 ? ' (viene de días anteriores)' : ''}</div>` : '';
 }
 
 function pintarPersonal() {
@@ -181,33 +217,54 @@ function pintarPersonal() {
   if (!s) return;
   const cont = document.getElementById('mnj-personal-lista');
   if (!cont) return;
-  const presentes = new Map((s.j.personal || []).map(p => [p.nombre, p]));
-  const nombres = [...new Set([...s.cfg.personal, ...presentes.keys()])];
-  if (!nombres.length) { cont.innerHTML = '<div class="mn-nota">Agrega a las personas de la cuadrilla abajo (la oficina puede dejar la lista lista en Ajustes).</div>'; return; }
-  cont.innerHTML = nombres.map(n => {
-    const p = presentes.get(n), firma = s.firmas[n];
-    if (!p && !s.editable) return '';
-    return `<div class="mn-persona ${p ? 'on' : ''}">
-      <button class="mn-check" data-presente="${esc(n)}" ${s.editable ? '' : 'disabled'} aria-label="Presente">${p ? svg(ICO.check, 14) : ''}</button>
+  const presentes = s.j.personal || [];
+  const esta = p => presentes.some(x => (p.uid ? x.uid === p.uid : !x.uid && x.nombre === p.nombre));
+  // Los asignados hoy + quien ya estaba marcado (aunque hoy tenga otra asignación)
+  const usuarios = [...(s.elegibles || [])];
+  presentes.filter(p => p.uid && !usuarios.some(u => u.uid === p.uid)).forEach(p => usuarios.push({ uid: p.uid, nombre: p.nombre }));
+  const otros = presentes.filter(p => !p.uid);
+  if (s.elegibles === null && !presentes.length) { cont.innerHTML = '<div class="mn-nota">Cargando el personal asignado…</div>'; return; }
+  const fila = p => {
+    const on = esta(p), f = p.uid && s.firmas[p.uid], soyYo = p.uid === s.session.uid;
+    if (!on && !s.editable) return '';
+    let estado = 'No vino hoy', accion = '';
+    if (on && !p.uid) estado = 'Sin usuario en la app: no firma';
+    else if (on && f) { estado = `Firmó ${horaTexto(f.firmadoEn)}`; accion = `<img class="mn-firma-mini" src="${f.imagen}" alt="Firma"${soyYo && s.editable ? ` data-firmar="${esc(p.uid)}"` : ''}/>`; }
+    else if (on && soyYo) { estado = 'Falta tu firma'; accion = s.editable || s.creada ? `<button class="btn-action mn" data-firmar="${esc(p.uid)}" style="width:auto;flex-shrink:0;padding:0 12px;height:34px">${svg(ICO.firma, 14)}<span style="margin-left:5px">Firmar</span></button>` : ''; }
+    else if (on) estado = s.creada ? 'Pendiente: firma desde su teléfono' : 'Firmará desde su teléfono';
+    return `<div class="mn-persona ${on ? 'on' : ''}">
+      <button class="mn-check" data-presente="${esc(p.uid || 'n:' + p.nombre)}" ${s.editable ? '' : 'disabled'} aria-label="Presente">${on ? svg(ICO.check, 14) : ''}</button>
       <div style="flex:1;min-width:0">
-        <div style="font-size:14px;font-weight:600;color:${p ? '#fff' : 'var(--text-3)'}">${esc(n)}</div>
-        <div style="font-size:11px;color:var(--text-4)">${p ? (p.firmado ? 'Firmó' : 'Falta su firma') : 'No vino hoy'}</div>
+        <div style="font-size:14px;font-weight:600;color:${on ? '#fff' : 'var(--text-3)'}">${esc(p.nombre)}${soyYo ? ' <span style="font-size:11px;color:var(--text-4);font-weight:500">(tú)</span>' : ''}</div>
+        <div style="font-size:11px;color:${on && p.uid && !f ? '#fbbf24' : 'var(--text-4)'}">${estado}</div>
       </div>
-      ${p ? (firma ? `<img class="mn-firma-mini" src="${firma}" alt="Firma" data-firmar="${esc(n)}"/>`
-        : s.editable ? `<button class="btn-action mn" data-firmar="${esc(n)}" style="width:auto;flex-shrink:0;padding:0 12px;height:34px">${svg(ICO.firma, 14)}<span style="margin-left:5px">Firmar</span></button>` : '') : ''}
+      ${accion}
     </div>`;
-  }).join('');
+  };
+  cont.innerHTML = usuarios.map(fila).join('')
+    + (otros.length ? `<div class="mn-nota" style="margin:10px 0 6px">Otros</div>${otros.map(fila).join('')}` : '')
+    + (s.elegibles && !s.elegibles.length ? `<div class="mn-nota">No hay más usuarios asignados hoy a Mantenimiento (se asignan en Usuarios).${s.errorPersonal ? ' ' + esc(s.errorPersonal) : ''}</div>` : '');
   cont.querySelectorAll('[data-presente]').forEach(b => b.onclick = () => {
-    const n = b.dataset.presente;
-    const lista = s.j.personal || [];
-    s.j.personal = lista.some(p => p.nombre === n) ? lista.filter(p => p.nombre !== n) : [...lista, { nombre: n, firmado: false }];
-    pintarPersonal(); guardar();
+    const k = b.dataset.presente;
+    const p = k.startsWith('n:') ? { nombre: k.slice(2) } : usuarios.find(u => u.uid === k);
+    if (!p) return;
+    s.j.personal = esta(p) ? presentes.filter(x => (p.uid ? x.uid !== p.uid : x.uid || x.nombre !== p.nombre))
+      : [...presentes, p.uid ? { uid: p.uid, nombre: p.nombre } : { nombre: p.nombre, sinUsuario: true }];
+    s.j.personalUids = uidsDe(s.j.personal);
+    pintarPersonal(); guardar(true);
   });
-  cont.querySelectorAll('[data-firmar]').forEach(b => b.onclick = () => { if (s.editable) abrirFirma(b.dataset.firmar); });
+  cont.querySelectorAll('[data-firmar]').forEach(b => b.onclick = () => firmarYo());
 }
 
 function ligar() {
   const s = st_, c = document.getElementById('mnj-cuerpo');
+  // El estado del trabajo se puede elegir mientras la jornada esté abierta
+  c.querySelectorAll('[data-te]').forEach(ch => ch.onclick = () => {
+    if (!s.editable) return;
+    s.j.trabajoEstado = ch.dataset.te;
+    c.querySelectorAll('[data-te]').forEach(x => x.classList.toggle('active', x === ch));
+    guardar();
+  });
   if (!s.editable) return;
   const sub = c.querySelector('#mnj-sub'), otra = c.querySelector('#mnj-sub-otra');
   sub.onchange = () => {
@@ -221,6 +278,7 @@ function ligar() {
     if (s.j.subestacion) habilitarFotos();
   };
   otra.oninput = () => { s.j.subestacionId = ''; s.j.subestacion = otra.value.trim(); guardar(); if (s.j.subestacion) habilitarFotos(); };
+  otra.onchange = () => guardar(true);
   const campo = (sel, k) => { const e = c.querySelector(sel); e.oninput = () => { s.j[k] = e.value; guardar(); }; };
   campo('#mnj-enc', 'encargadoSubestacion');
   campo('#mnj-llegada', 'llegada');
@@ -233,13 +291,13 @@ function ligar() {
     ch.classList.toggle('active');
     guardar();
   });
-  c.querySelectorAll('input[type=file][data-momento]').forEach(inp => inp.onchange = async () => {
+  c.querySelectorAll('.mn-foto-btn input[type=file]').forEach(inp => inp.onchange = async () => {
     const files = [...inp.files]; inp.value = '';
     if (!files.length || !s.j.subestacion) return;
     guardar(true);   // la jornada tiene que existir antes que sus fotos
     const nota = c.querySelector('#mnj-fotos-nota');
     try {
-      await agregarFotos(s.id, files, inp.dataset.momento, s.session.uid, (n, t) => { if (nota) nota.textContent = `Preparando fotos ${n} de ${t}…`; });
+      await agregarFotos(s.id, files, s.session.uid, (n, t) => { if (nota) nota.textContent = `Preparando foto ${n} de ${t}…`; });
       if (nota) nota.textContent = 'Listo. Las fotos suben solas; sin señal se quedan en el teléfono hasta que vuelva.';
     } catch (err) {
       toast('No se pudo guardar la foto: ' + err.message, 'error', 6000);
@@ -248,8 +306,8 @@ function ligar() {
   c.querySelector('#mnj-otro-ok').onclick = () => {
     const i = c.querySelector('#mnj-otro'), n = i.value.trim();
     if (!n) return;
-    if (!(s.j.personal || []).some(p => p.nombre === n)) s.j.personal = [...(s.j.personal || []), { nombre: n, firmado: false }];
-    i.value = ''; pintarPersonal(); guardar();
+    if (!(s.j.personal || []).some(p => !p.uid && p.nombre === n)) s.j.personal = [...(s.j.personal || []), { nombre: n, sinUsuario: true }];
+    i.value = ''; pintarPersonal(); guardar(true);
   };
   c.querySelector('#mnj-cerrar-jornada').onclick = cerrarJornada;
 }
@@ -257,7 +315,7 @@ function ligar() {
 function habilitarFotos() {
   document.querySelectorAll('#mnj-cuerpo .mn-foto-btn').forEach(l => { l.classList.remove('off'); l.querySelector('input').disabled = false; });
   const n = document.getElementById('mnj-fotos-nota');
-  if (n && /Elige/.test(n.textContent)) n.textContent = 'Toca Antes, Durante o Después para tomar fotos. Sin señal se guardan en el teléfono y suben solas.';
+  if (n && /Elige/.test(n.textContent)) n.textContent = 'Toma las fotos durante el día. Cada una queda con su hora; sin señal se guardan en el teléfono y suben solas.';
 }
 
 // ── Fotos ─────────────────────────────────────────
@@ -270,18 +328,17 @@ async function refrescarFotos() {
   if (!cont) return;
   s.urls.forEach(u => URL.revokeObjectURL(u)); s.urls = [];
   const subidas = (s.j.fotos || []).filter(f => !s.pendientes.some(p => p.id === f.id));
-  const orden = m => MOMENTOS.findIndex(x => x.k === m);
   const todas = [
     ...subidas.map(f => ({ ...f, subida: true })),
-    ...s.pendientes.map(p => ({ id: p.id, momento: p.momento, tomadaEn: p.tomadaEn, local: p })),
-  ].sort((a, b) => orden(a.momento) - orden(b.momento) || a.tomadaEn - b.tomadaEn);
+    ...s.pendientes.map(p => ({ id: p.id, tomadaEn: p.tomadaEn, local: p })),
+  ].sort((a, b) => a.tomadaEn - b.tomadaEn);
   document.getElementById('mnj-nfotos').textContent = todas.length ? `${todas.length}` : '';
   cont.innerHTML = todas.map(f => {
     let src = '';
     if (f.local) { src = URL.createObjectURL(f.local.mini); s.urls.push(src); }
     return `<div class="mn-foto" data-foto="${esc(f.id)}">
       <img ${src ? `src="${src}"` : ''} alt="" loading="lazy"/>
-      <span class="mn-foto-tag">${esc(MOMENTOS.find(m => m.k === f.momento)?.txt || '')}</span>
+      <span class="mn-foto-tag">${esc(horaTexto(f.tomadaEn))}</span>
       ${f.local ? `<span class="mn-foto-pend">${svg(ICO.nube, 12)}</span>` : ''}
     </div>`;
   }).join('');
@@ -306,7 +363,7 @@ function verFoto(f) {
   v.id = 'mn-visor';
   v.className = 'mn-visor';
   v.innerHTML = `<img alt=""/><div class="mn-visor-bar">
-      <span>${esc(MOMENTOS.find(m => m.k === f.momento)?.txt || '')}${f.local ? ' · sin subir' : ''}</span>
+      <span>${esc(horaTexto(f.tomadaEn))}${f.local ? ' · sin subir' : ''}</span>
       ${s.editable ? `<button class="mn-icono" id="mnv-borrar" aria-label="Borrar foto">${svg(ICO.basura, 18)}</button>` : ''}
       <button class="mn-icono" id="mnv-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
     </div>`;
@@ -325,8 +382,7 @@ function verFoto(f) {
 }
 
 // ── Firma en pantalla ─────────────────────────────
-function abrirFirma(nombre) {
-  const s = st_;
+function abrirPad(nombre, onGuardar) {
   document.getElementById('mn-firma')?.remove();
   const el = document.createElement('div');
   el.id = 'mn-firma';
@@ -363,7 +419,7 @@ function abrirFirma(nombre) {
   cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
   el.querySelector('#mnf-limpiar').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); trazos = 0; };
   el.querySelector('#mnf-cancelar').onclick = () => el.remove();
-  el.querySelector('#mnf-ok').onclick = async () => {
+  el.querySelector('#mnf-ok').onclick = () => {
     if (!trazos) { toast('Falta la firma', 'warn'); return; }
     // Imagen pequeña (420 px de ancho, fondo blanco como el papel): ~5-10 KB
     const k = Math.min(1, 420 / cv.width);
@@ -372,15 +428,123 @@ function abrirFirma(nombre) {
     const o = out.getContext('2d');
     o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height);
     o.drawImage(cv, 0, 0, out.width, out.height);
-    const dataUrl = out.toDataURL('image/png');
-    s.firmas[nombre] = dataUrl;
-    s.j.personal = (s.j.personal || []).map(p => p.nombre === nombre ? { ...p, firmado: true, firmadoEn: Date.now() } : p);
     el.remove();
-    pintarPersonal();
-    guardar(true);
-    db.collection(COL_FIRMAS).doc(s.id).set({ creadaPor: s.session.uid, firmas: { [nombre]: dataUrl } }, { merge: true })
-      .catch(err => toast('No se pudo guardar la firma: ' + err.message, 'error', 6000));
+    onGuardar(out.toDataURL('image/png'));
   };
+}
+
+// Guarda la firma de quien está usando el teléfono (sin await: sin señal se manda al volver)
+function guardarFirma(session, jornadaId, creadaPor, imagen) {
+  const firma = { jornadaId, uid: session.uid, nombre: session.displayName || '', creadaPor, imagen, firmadoEn: Date.now() };
+  db.collection(COL_FIRMAS).doc(idFirma(jornadaId, session.uid)).set(firma)
+    .catch(err => toast('No se pudo guardar la firma: ' + (err.code === 'permission-denied' ? 'no estás en el personal de esa jornada' : err.message), 'error', 7000));
+  return firma;
+}
+
+function firmarYo() {
+  const s = st_;
+  abrirPad(s.session.displayName || 'Encargado', imagen => {
+    guardarYa();   // la jornada (con este personal) tiene que existir antes
+    s.firmas[s.session.uid] = guardarFirma(s.session, s.id, s.session.uid, imagen);
+    pintarPersonal();
+  });
+}
+
+/** Desde el teléfono de una persona del personal: ver la jornada y firmarla. */
+export function abrirParaFirmar({ session, jornada, yaFirmo, onFirmado }) {
+  cerrarHojaJornada();
+  const j = jornada;
+  hoja(esc(j.subestacion || 'Jornada'), `${esc(fechaLarga(j.fecha))}${j.diaTrabajo ? ' · ' + esc(textoDia(j)) : ''}`);
+  const acts = listaActividades(j);
+  const cuerpo = document.getElementById('mnj-cuerpo');
+  const pintarF = firmado => {
+    cuerpo.innerHTML = `
+      <div class="ds-card" style="margin-bottom:12px">
+        <div class="mn-fila"><span>Registró</span><b>${esc(j.creadaPorNombre)}</b></div>
+        ${j.encargadoSubestacion ? `<div class="mn-fila"><span>Encargado/a de subestación</span><b>${esc(j.encargadoSubestacion)}</b></div>` : ''}
+        ${j.llegada ? `<div class="mn-fila"><span>Llegada / salida</span><b>${esc(j.llegada)}${j.salida ? ' – ' + esc(j.salida) : ''}</b></div>` : ''}
+        <div class="mn-fila"><span>Fotos</span><b>${(j.fotos || []).length}</b></div>
+      </div>
+      <div class="mn-sec" style="margin-top:6px">Actividades</div>
+      ${acts.length ? `<ul class="mn-lista">${acts.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : '<div class="mn-nota">Sin actividades todavía.</div>'}
+      ${j.observaciones ? `<div class="mn-sec">Observaciones</div><div class="ds-card" style="white-space:pre-wrap;font-size:13.5px">${esc(j.observaciones)}</div>` : ''}
+      ${firmado ? `<div class="mn-firmado">${svg(ICO.check, 18)}<div><b>Ya firmaste esta jornada.</b><div style="font-size:12px;opacity:.8">Si te equivocaste, puedes volver a firmar.</div></div></div>` : ''}
+      <button class="btn-primary full" id="mnp-firmar" style="margin-top:18px">${svg(ICO.firma, 16)}<span style="margin-left:6px">${firmado ? 'Volver a firmar' : 'Firmar'}</span></button>
+      <div class="mn-nota" style="text-align:center">Con tu firma confirmas que estuviste en esta jornada.</div>`;
+    cuerpo.querySelector('#mnp-firmar').onclick = () => abrirPad(session.displayName || '', imagen => {
+      guardarFirma(session, j.id, j.creadaPor, imagen);
+      toast('Firma guardada', 'ok');
+      onFirmado?.();
+      pintarF(true);
+    });
+  };
+  pintarF(!!yaFirmo);
+}
+
+// ── Trabajo de varios días ────────────────────────
+/**
+ * Junta la jornada con el trabajo en curso de su subestación (o abre uno
+ * nuevo) y le pone su día. Sin señal no hace nada: se intenta de nuevo al
+ * cerrar la jornada o al volver a abrir el Inicio.
+ */
+// Una sola búsqueda por jornada y subestación aunque la pidan a la vez la hoja
+// y el Inicio (si no, cada una abría su propio trabajo). Se recuerda el
+// resultado; si no se pudo (sin señal), se vuelve a intentar la próxima vez.
+const vinculos_ = new Map();
+export function vincularTrabajo(session, id, j) {
+  const nombre = String(j?.subestacion || '').trim();
+  if (!nombre || navigator.onLine === false) return Promise.resolve(null);
+  if (j.trabajoId && j.trabajoSub === nombre) return Promise.resolve(null);
+  const k = `${id}|${nombre}`;
+  if (!vinculos_.has(k)) {
+    const p = vincularAhora(session, id, j, nombre);
+    vinculos_.set(k, p);
+    p.then(r => { if (!r) vinculos_.delete(k); }, () => vinculos_.delete(k));
+  }
+  return vinculos_.get(k);
+}
+async function vincularAhora(session, id, j, nombre) {
+  const T = db.collection(COL_TRABAJOS), fv = FV();
+  if (j.trabajoId && j.trabajoSub && j.trabajoSub !== nombre) {
+    // Cambió de subestación: sale del trabajo anterior (y se borra si solo era de esta jornada)
+    const viejo = T.doc(j.trabajoId);
+    try {
+      const v = await viejo.get();
+      if (v.exists && (v.data().jornadas || []).every(x => x === id)) await viejo.delete();
+      else await viejo.update({ jornadas: fv.arrayRemove(id) });
+    } catch (err) { console.warn('[mant trabajo] salir:', err.message); }
+  }
+  let abierto = null;
+  try {
+    const snap = await T.where('subestacion', '==', nombre).where('estado', '==', 'en_curso').get();
+    abierto = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => t.inicio <= j.fecha)
+      .sort((a, b) => String(b.inicio).localeCompare(String(a.inicio)))[0] || null;
+  } catch (err) { console.warn('[mant trabajo] buscar:', err.message); return null; }
+  let trabajoId, dia;
+  if (abierto) {
+    const dias = [...new Set([...(abierto.dias || []), j.fecha])].sort();
+    trabajoId = abierto.id; dia = dias.indexOf(j.fecha) + 1;
+    T.doc(trabajoId).update({ dias: fv.arrayUnion(j.fecha), jornadas: fv.arrayUnion(id) }).catch(err => console.warn('[mant trabajo]', err.message));
+  } else {
+    const ref = T.doc();
+    trabajoId = ref.id; dia = 1;
+    ref.set({
+      subestacion: nombre, subestacionId: j.subestacionId || '', estado: 'en_curso', inicio: j.fecha, fin: null,
+      dias: [j.fecha], jornadas: [id], creadoPor: session.uid, creadoPorNombre: session.displayName || '',
+      creadoEn: firebase.firestore.Timestamp.now(),
+    }).catch(err => console.warn('[mant trabajo]', err.message));
+  }
+  db.collection(COL_JORNADAS).doc(id).update({ trabajoId, diaTrabajo: dia, trabajoSub: nombre }).catch(err => console.warn('[mant trabajo]', err.message));
+  return { trabajoId, diaTrabajo: dia, trabajoSub: nombre };
+}
+
+function vincular() {
+  const s = st_;
+  if (!s || s.vinculando || !s.creada) return;
+  s.vinculando = true;
+  vincularTrabajo(s.session, s.id, s.j).then(r => {
+    if (r) { Object.assign(s.j, r); if (st_ === s) pintarTrabajo(); }
+  }).finally(() => { s.vinculando = false; });
 }
 
 // ── Guardar ───────────────────────────────────────
@@ -389,7 +553,9 @@ function campos(j) {
     subestacionId: j.subestacionId || '', subestacion: j.subestacion || '', encargadoSubestacion: j.encargadoSubestacion || '',
     llegada: j.llegada || '', salida: j.salida || '',
     actividades: j.actividades || [], otrasActividades: j.otrasActividades || '', observaciones: j.observaciones || '',
-    personal: (j.personal || []).map(p => ({ nombre: p.nombre, firmado: !!p.firmado, ...(p.firmadoEn ? { firmadoEn: p.firmadoEn } : {}) })),
+    personal: (j.personal || []).map(p => p.uid ? { uid: p.uid, nombre: p.nombre } : { nombre: p.nombre, sinUsuario: true }),
+    personalUids: uidsDe(j.personal),
+    trabajoEstado: j.trabajoEstado || '',
   };
 }
 function guardar(inmediato) {
@@ -418,6 +584,7 @@ function guardarYa() {
     p = ref.update(campos(s.j));
   }
   p.catch(err => toast('No se pudo guardar la jornada: ' + err.message, 'error', 6000));
+  if (s.j.subestacion !== (s.j.trabajoSub || '')) vincular();
   return p;
 }
 
@@ -425,22 +592,29 @@ async function cerrarJornada() {
   const s = st_, j = s.j;
   if (!j.subestacion) { toast('Elige la subestación', 'warn'); return; }
   if (!(j.actividades || []).length && !String(j.otrasActividades || '').trim()) { toast('Marca o escribe al menos una actividad', 'warn'); return; }
-  const faltan = [];
-  const sinFirma = (j.personal || []).filter(p => !p.firmado).map(p => p.nombre);
-  if (!(j.personal || []).length) faltan.push('no marcaste a nadie del personal');
-  else if (sinFirma.length) faltan.push(`falta la firma de ${sinFirma.join(', ')}`);
-  if (!(j.fotos || []).length && !s.pendientes.length) faltan.push('no hay fotos');
-  if (faltan.length && !window.confirm(`Antes de cerrar: ${faltan.join('; ')}.\n\n¿Cerrar la jornada de todos modos?`)) return;
+  if (!j.trabajoEstado) { toast('Indica si el trabajo sigue el próximo día o quedó terminado', 'warn'); document.getElementById('mnj-trabajo-estado')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  const avisos = [];
+  const sinFirma = (j.personal || []).filter(p => p.uid && !s.firmas[p.uid]).map(p => p.uid === s.session.uid ? 'tú' : p.nombre);
+  if (!(j.personal || []).length) avisos.push('no marcaste a nadie del personal');
+  else if (sinFirma.length) avisos.push(`aún no firma: ${sinFirma.join(', ')} (pueden firmar desde su teléfono después de cerrar)`);
+  if (!(j.fotos || []).length && !s.pendientes.length) avisos.push('no hay fotos');
+  if (avisos.length && !window.confirm(`Antes de cerrar: ${avisos.join('; ')}.\n\n¿Cerrar la jornada de todos modos?`)) return;
   if (!j.salida) j.salida = ahoraHHMM();
   guardarYa();
   s.editable = false;   // ya no se autoguarda (las reglas no dejan cambiar una cerrada)
-  try {
-    db.collection(COL_JORNADAS).doc(s.id).update({ estado: 'cerrada', salida: j.salida, cerradaEn: firebase.firestore.Timestamp.now() })
-      .catch(err => toast('No se pudo cerrar la jornada: ' + err.message, 'error', 6000));
-    if (s.pendientes.length) procesar();
-    toast(s.pendientes.length ? `Jornada cerrada. Quedan ${s.pendientes.length} fotos por subir: suben solas.` : 'Jornada cerrada', 'ok', 5000);
-    cerrarHojaJornada();
-  } catch (err) {
-    toast('No se pudo cerrar la jornada: ' + err.message, 'error');
+  // El trabajo (antes de cerrar: cerrada, la jornada ya no acepta el día del trabajo)
+  const r = j.trabajoId && j.trabajoSub === j.subestacion ? { trabajoId: j.trabajoId } : await vincularTrabajo(s.session, s.id, j);
+  db.collection(COL_JORNADAS).doc(s.id).update({ estado: 'cerrada', salida: j.salida, cerradaEn: firebase.firestore.Timestamp.now() })
+    .catch(err => toast('No se pudo cerrar la jornada: ' + err.message, 'error', 6000));
+  // Sigue en curso o queda terminado con esta fecha
+  if (r?.trabajoId) {
+    db.collection(COL_TRABAJOS).doc(r.trabajoId).update(j.trabajoEstado === 'terminado'
+      ? { estado: 'terminado', fin: j.fecha, terminadoPor: s.session.displayName || '' }
+      : { estado: 'en_curso', fin: null })
+      .catch(err => console.warn('[mant trabajo] cerrar:', err.message));
   }
+  if (s.pendientes.length) procesar();
+  toast(s.pendientes.length ? `Jornada cerrada. Quedan ${s.pendientes.length} fotos por subir: suben solas.` : 'Jornada cerrada', 'ok', 5000);
+  cerrarHojaJornada();
 }
+

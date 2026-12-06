@@ -95,7 +95,9 @@ service cloud.firestore {
 
     // Mantenimiento no eléctrico: el encargado de la cuadrilla (área
     // Mantenimiento) crea y llena sus jornadas; cerrada ya no la cambia (salvo
-    // las fotos que la cola sube después). La oficina ve y corrige todo.
+    // las fotos que la cola sube después). Quien está en su personal la puede
+    // ver y firma desde su teléfono (solo su propia firma). La oficina ve y
+    // corrige todo. Los trabajos juntan los días de una misma subestación.
     function esMantenimiento() { return isActive() && miAsignacion().get("area", "") == "Mantenimiento"; }
     match /mantenimiento_config/{id} {
       allow read: if isActive();
@@ -103,7 +105,8 @@ service cloud.firestore {
     }
     match /mantenimiento_jornadas/{id} {
       allow read: if isAdminOrAsistente()
-        || (esMantenimiento() && resource.data.creadaPor == request.auth.uid);
+        || (esMantenimiento() && (resource.data.creadaPor == request.auth.uid
+            || request.auth.uid in resource.data.get("personalUids", [])));
       allow create: if isAdminOrAsistente()
         || (esMantenimiento() && request.resource.data.creadaPor == request.auth.uid);
       allow update: if isAdminOrAsistente()
@@ -114,14 +117,20 @@ service cloud.firestore {
                 || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["fotos"])));
       allow delete: if isAdminOrAsistente();
     }
+    match /mantenimiento_trabajos/{id} {
+      allow read: if isAdminOrAsistente() || esMantenimiento();
+      allow create, update: if isAdminOrAsistente() || esMantenimiento();
+      allow delete: if isAdminOrAsistente()
+        || (esMantenimiento() && resource.data.creadoPor == request.auth.uid);
+    }
     match /mantenimiento_firmas/{id} {
       allow read: if isAdminOrAsistente()
-        || (esMantenimiento() && resource.data.creadaPor == request.auth.uid);
-      allow create: if isAdminOrAsistente()
-        || (esMantenimiento() && request.resource.data.creadaPor == request.auth.uid);
-      allow update: if isAdminOrAsistente()
-        || (esMantenimiento() && resource.data.creadaPor == request.auth.uid
-            && request.resource.data.creadaPor == request.auth.uid);
+        || (esMantenimiento() && (resource.data.uid == request.auth.uid
+            || resource.data.creadaPor == request.auth.uid));
+      allow create, update: if esMantenimiento()
+        && request.resource.data.uid == request.auth.uid
+        && id == request.resource.data.jornadaId + "_" + request.auth.uid
+        && request.auth.uid in get(/databases/$(database)/documents/mantenimiento_jornadas/$(request.resource.data.jornadaId)).data.get("personalUids", []);
       allow delete: if isAdminOrAsistente();
     }
 

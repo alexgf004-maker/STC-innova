@@ -8,7 +8,8 @@
  * cola del teléfono (IndexedDB). La cola sube sola a Firebase Storage cuando
  * hay señal (al tomar la foto, al volver la conexión y cada minuto), así una
  * subestación sin señal no pierde nada. Al subir, la foto se anota en la
- * jornada (`fotos`: [{ id, momento, tomadaEn, subidaEn, w, h }]).
+ * jornada (`fotos`: [{ id, tomadaEn, subidaEn, w, h }]); la hora la ordena.
+ * (Las primeras versiones guardaban además `momento` antes/durante/después.)
  *
  * Rutas en Storage: mantenimiento/{jornadaId}/{fotoId}.jpg y {fotoId}_m.jpg.
  * Una regla del almacenamiento (workflow storage-mantenimiento.yml) las borra a
@@ -110,17 +111,18 @@ export function alCambiar(cb) {
 }
 
 /**
- * Reduce las fotos y las deja en la cola. `momento`: 'antes' | 'durante' | 'despues'.
+ * Reduce las fotos y las deja en la cola.
  * onAvance(hechas, total) para mostrar el avance.
  */
-export async function agregarFotos(jornadaId, archivos, momento, uid, onAvance) {
+export async function agregarFotos(jornadaId, archivos, uid, onAvance) {
   const lista = [...archivos].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name || ''));
   let n = 0;
   for (const f of lista) {
     const g = await reducir(f, LADO, CALIDAD);
     const m = await reducir(g.blob, LADO_MINI, CALIDAD_MINI);
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    await op('readwrite', st => st.put({ id, jornadaId, momento, uid, tomadaEn: Date.now(), blob: g.blob, mini: m.blob, w: g.w, h: g.h }));
+    const tomadaEn = Math.min(Date.now(), f.lastModified && Date.now() - f.lastModified < 3 * 86400000 ? f.lastModified : Date.now());
+    await op('readwrite', st => st.put({ id, jornadaId, uid, tomadaEn, blob: g.blob, mini: m.blob, w: g.w, h: g.h }));
     onAvance?.(++n, lista.length);
     avisar();
   }
@@ -129,12 +131,14 @@ export async function agregarFotos(jornadaId, archivos, momento, uid, onAvance) 
 }
 
 // ── Subir lo que está en la cola ──────────────────
-let corriendo_ = false, ultimoError_ = '';
+let corriendo_ = false, otraVez_ = false, ultimoError_ = '';
 export const ultimoError = () => ultimoError_;
 
 export async function procesar() {
-  if (corriendo_ || navigator.onLine === false) return;
-  corriendo_ = true;
+  if (navigator.onLine === false) return;
+  if (corriendo_) { otraVez_ = true; return; }   // llegaron fotos mientras subía: se revisa al terminar
+  corriendo_ = true; otraVez_ = false;
+  let huboError = false;
   try {
     const items = await todos();
     if (!items.length) { ultimoError_ = ''; return; }
@@ -145,7 +149,7 @@ export async function procesar() {
       const meta = { contentType: 'image/jpeg', customMetadata: { uid: String(it.uid || '') } };
       await st.ref(ruta(it.jornadaId, it.id)).put(it.blob, meta);
       await st.ref(ruta(it.jornadaId, it.id, true)).put(it.mini, meta);
-      const foto = { id: it.id, momento: it.momento, tomadaEn: it.tomadaEn, subidaEn: Date.now(), w: it.w, h: it.h };
+      const foto = { id: it.id, tomadaEn: it.tomadaEn, subidaEn: Date.now(), w: it.w, h: it.h };
       // Sin await: Firestore lo guarda en el teléfono y lo manda solo (la foto ya está arriba)
       db.collection(COL_JORNADAS).doc(it.jornadaId)
         .update({ fotos: firebase.firestore.FieldValue.arrayUnion(foto) })
@@ -155,12 +159,14 @@ export async function procesar() {
       avisar();
     }
   } catch (err) {
+    huboError = true;
     ultimoError_ = err?.code === 'storage/unauthorized' ? 'Sin permiso para subir fotos (reglas del almacenamiento)'
       : err?.message || String(err);
     console.warn('[mant fotos]', err);
     avisar();
   } finally {
     corriendo_ = false;
+    if (otraVez_ && !huboError) procesar();
   }
 }
 

@@ -1,16 +1,19 @@
 /**
  * js/views/mantenimiento_oficina.js
  * Mantenimiento no eléctrico, vista de oficina (admin / asistente):
+ *   Trabajos  lo hecho en cada subestación, que puede tomar varios días: días,
+ *             jornadas de cada día, fotos de todo el trabajo en ZIP y marcarlo
+ *             terminado o en curso.
  *   Jornadas  por mes y subestación; detalle con actividades, firmas y fotos;
- *             descargar las fotos de una jornada en ZIP (para los reportes),
- *             Excel del mes y reabrir una jornada cerrada.
- *   Ajustes   subestaciones (con su encargado), personal de las cuadrillas y
- *             la lista de actividades que se marcan en campo.
+ *             formato PDF, fotos en ZIP (para los reportes), Excel del mes y
+ *             reabrir una jornada cerrada.
+ *   Ajustes   subestaciones (con su encargado) y la lista de actividades que se
+ *             marcan en campo. El personal sale de Usuarios (área Mantenimiento).
  * Exporta: init(container, session), cleanup()
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_FIRMAS, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, listaActividades } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_TRABAJOS, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, horaTexto, listaActividades, leerFirmas, firmaDe, textoDia, claveDia } from '../mantenimiento_comun.js';
 import { urlFoto, fechaBorrado, DIAS_FOTOS } from '../mantenimiento_fotos.js';
 import { descargarFormatoPdf } from '../mantenimiento_pdf.js';
 
@@ -26,15 +29,16 @@ const ICO = {
 };
 const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
-let container_, session_, tab_ = 'jornadas', cfg_ = null, jornadas_ = null, mes_ = '', subF_ = '', errorJ_ = '';
+let container_, session_, tab_ = 'trabajos', cfg_ = null, jornadas_ = null, trabajos_ = null, mes_ = '', subF_ = '', errorJ_ = '';
 let offs_ = [], offMes_ = null;
+const etiquetaFoto = f => horaTexto(f.tomadaEn) || MOMENTOS.find(m => m.k === f.momento)?.txt || '';
+const porHora = (a, b) => (a.tomadaEn || 0) - (b.tomadaEn || 0);
 
 export function cleanup() {
   offs_.forEach(f => { try { f(); } catch {} });
   offs_ = [];
   if (offMes_) { try { offMes_(); } catch {} offMes_ = null; }
-  document.getElementById('mno-detalle')?.remove();
-  document.getElementById('mn-visor')?.remove();
+  ['mno-detalle', 'mno-trabajo', 'mn-visor'].forEach(id => document.getElementById(id)?.remove());
 }
 
 export function init(container, session) {
@@ -49,6 +53,7 @@ export function init(container, session) {
         <div style="font-size:12px;color:var(--text-3);margin-top:4px">No eléctrico · Jornadas en subestaciones</div>
       </div>
       <div class="area-tabs" style="margin-bottom:14px">
+        <button class="area-tab mn-tab" data-tab="trabajos">Trabajos</button>
         <button class="area-tab mn-tab" data-tab="jornadas">Jornadas</button>
         <button class="area-tab mn-tab" data-tab="ajustes">Ajustes</button>
       </div>
@@ -57,6 +62,13 @@ export function init(container, session) {
   container.querySelectorAll('.mn-tab').forEach(t => t.onclick = () => setTab(t.dataset.tab));
   offs_.push(suscribirConfig(c => { cfg_ = c; pintar(); }));
   escucharMes();
+  // Trabajos de los últimos 6 meses (rango por `inicio`: un solo campo)
+  offs_.push(db.collection(COL_TRABAJOS).where('inicio', '>=', claveDia(new Date(Date.now() - 183 * 86400000))).onSnapshot(snap => {
+    trabajos_ = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (tab_ === 'trabajos') pintarTrabajos();
+    const det = document.getElementById('mno-trabajo');
+    if (det) { const t = trabajos_.find(x => x.id === det.dataset.id); if (t) abrirTrabajo(t, true); }
+  }, err => { trabajos_ = []; errorJ_ = err.code === 'permission-denied' ? 'Falta el permiso en las reglas de Firestore (mantenimiento_trabajos).' : err.message; if (tab_ === 'trabajos') pintarTrabajos(); }));
   setTab(tab_);
 }
 
@@ -68,7 +80,7 @@ function setTab(t) {
 }
 function pintar() {
   if (!container_?.isConnected) return;
-  if (tab_ === 'ajustes') pintarAjustes(); else pintarJornadas();
+  if (tab_ === 'ajustes') pintarAjustes(); else if (tab_ === 'trabajos') pintarTrabajos(); else pintarJornadas();
 }
 
 // Jornadas del mes elegido (rango por `fecha` 'AAAA-MM-DD': un solo campo, sin índice compuesto)
@@ -128,16 +140,116 @@ function pintarJornadas() {
 
 function tarjeta(j) {
   const n = (j.fotos || []).length, acts = listaActividades(j).length;
-  const pres = (j.personal || []).length, firmas = (j.personal || []).filter(p => p.firmado).length;
+  const pres = (j.personal || []).length;
   return `<div class="orden-card" data-j="${esc(j.id)}" style="align-items:center">
     <div style="flex:1;min-width:0">
       <div style="font-size:14px;font-weight:700;color:#fff">${esc(j.subestacion || 'Sin subestación')}</div>
       <div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(fechaTexto(j.fecha))}${j.llegada ? ` · ${esc(j.llegada)}${j.salida ? '–' + esc(j.salida) : ''}` : ''} · ${esc(j.creadaPorNombre || '')}</div>
-      <div style="font-size:11.5px;color:var(--text-4);margin-top:3px">${acts} actividad${acts !== 1 ? 'es' : ''} · ${n} foto${n !== 1 ? 's' : ''} · ${firmas}/${pres} firmas</div>
+      <div style="font-size:11.5px;color:var(--text-4);margin-top:3px">${textoDia(j) ? `<b style="color:var(--mn-light);font-weight:600">${esc(textoDia(j))}</b> · ` : ''}${acts} actividad${acts !== 1 ? 'es' : ''} · ${n} foto${n !== 1 ? 's' : ''} · ${pres} persona${pres !== 1 ? 's' : ''}</div>
     </div>
     ${j.estado === 'cerrada' ? '<span class="estado-badge ok">Cerrada</span>' : '<span class="estado-badge info">Abierta</span>'}
     <span style="color:var(--text-4);margin-left:4px">${svg(ICO.chev, 16)}</span>
   </div>`;
+}
+
+// ── Trabajos (una subestación, uno o varios días) ─
+const rango = t => { const d = [...(t.dias || [])].sort(); return d.length > 1 ? `${fechaTexto(d[0])} al ${fechaTexto(d[d.length - 1])}` : fechaTexto(d[0] || t.inicio); };
+const nDias = t => (t.dias || []).length || 1;
+
+function pintarTrabajos() {
+  const cont = container_.querySelector('#mno-cont');
+  if (!cont) return;
+  const lista = [...(trabajos_ || [])].filter(t => !subF_ || t.subestacion === subF_)
+    .sort((a, b) => (a.estado === 'terminado') - (b.estado === 'terminado') || String(b.inicio).localeCompare(String(a.inicio)));
+  const enCurso = lista.filter(t => t.estado !== 'terminado');
+  const term = lista.filter(t => t.estado === 'terminado');
+  const prom = term.length ? (term.reduce((n, t) => n + nDias(t), 0) / term.length) : 0;
+  const subs = [...new Set((trabajos_ || []).map(t => t.subestacion).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  cont.innerHTML = `
+    <select class="form-input" id="mnt-sub" style="margin-bottom:10px">
+      <option value="">Todas las subestaciones</option>
+      ${subs.map(x => `<option value="${esc(x)}" ${x === subF_ ? 'selected' : ''}>${esc(x)}</option>`).join('')}
+    </select>
+    <div class="ds-mini" style="margin-bottom:14px">
+      <div class="ds-m"><div class="ds-num-md" style="color:${enCurso.length ? '#7dd3fc' : 'inherit'}">${trabajos_ ? enCurso.length : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">En curso</div></div>
+      <div class="ds-m"><div class="ds-num-md">${trabajos_ ? term.length : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Terminados</div></div>
+      <div class="ds-m"><div class="ds-num-md">${trabajos_ && term.length ? prom.toFixed(1).replace('.0', '') : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Días promedio</div></div>
+    </div>
+    ${errorJ_ && !(trabajos_ || []).length ? `<div class="dev-module"><div class="dev-title">No se pudieron cargar los trabajos</div><p>${esc(errorJ_)}</p></div>` : ''}
+    <div class="flex-col gap-8">
+      ${!trabajos_ ? '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'
+        : lista.length ? lista.map(t => `<div class="orden-card" data-t="${esc(t.id)}" style="align-items:center">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:14px;font-weight:700;color:#fff">${esc(t.subestacion)}</div>
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(rango(t))}</div>
+              <div style="font-size:11.5px;color:var(--mn-light);margin-top:3px;font-weight:600">${nDias(t)} día${nDias(t) !== 1 ? 's' : ''} de trabajo</div>
+            </div>
+            ${t.estado === 'terminado' ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge info">En curso</span>'}
+            <span style="color:var(--text-4);margin-left:4px">${svg(ICO.chev, 16)}</span>
+          </div>`).join('')
+        : '<div class="dev-module"><div class="dev-title">Sin trabajos</div><p>Cuando una cuadrilla inicie una jornada, el trabajo en esa subestación aparece aquí.</p></div>'}
+    </div>`;
+  cont.querySelector('#mnt-sub').onchange = e => { subF_ = e.target.value; pintarTrabajos(); };
+  cont.querySelectorAll('[data-t]').forEach(el => el.onclick = () => {
+    const t = (trabajos_ || []).find(x => x.id === el.dataset.t);
+    if (t) abrirTrabajo(t);
+  });
+}
+
+async function abrirTrabajo(t, repintar) {
+  let el = document.getElementById('mno-trabajo');
+  if (!el) {
+    if (repintar) return;
+    el = document.createElement('div');
+    el.id = 'mno-trabajo';
+    el.className = 'sheet-backdrop open';
+    document.body.appendChild(el);
+    el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+  }
+  el.dataset.id = t.id;
+  el.innerHTML = `
+    <div class="sheet" style="max-height:94vh">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title" style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1;min-width:0">
+          <div>${esc(t.subestacion)}</div>
+          <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(rango(t))} · ${nDias(t)} día${nDias(t) !== 1 ? 's' : ''}</div>
+        </div>
+        ${t.estado === 'terminado' ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge info">En curso</span>'}
+        <button class="mn-icono" id="mnt-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
+      </div>
+      <div class="sheet-body">
+        <div class="mn-sec" style="margin-top:0">Días</div>
+        <div class="flex-col gap-8" id="mnt-dias"><div class="ds-lbl" style="text-align:center;padding:12px">Cargando…</div></div>
+        <button class="btn-action mn" id="mnt-zip" style="margin-top:14px" disabled>${svg(ICO.bajar, 16)}<span>Fotos de todo el trabajo (ZIP)</span></button>
+        <button class="btn-action outline" id="mnt-estado" style="margin-top:10px">${t.estado === 'terminado' ? 'Volver a ponerlo en curso' : 'Marcar como terminado'}</button>
+      </div>
+    </div>`;
+  el.querySelector('#mnt-x').onclick = () => el.remove();
+  el.querySelector('#mnt-estado').onclick = async () => {
+    const terminar = t.estado !== 'terminado';
+    const dias = [...(t.dias || [])].sort();
+    try {
+      await db.collection(COL_TRABAJOS).doc(t.id).update(terminar
+        ? { estado: 'terminado', fin: dias[dias.length - 1] || t.inicio, terminadoPor: session_.displayName || '' }
+        : { estado: 'en_curso', fin: null });
+      toast(terminar ? 'Trabajo terminado' : 'Trabajo en curso otra vez', 'ok');
+    } catch (err) { toast('No se pudo cambiar: ' + err.message, 'error'); }
+  };
+  let js = [];
+  try {
+    const snap = await db.collection(COL_JORNADAS).where('trabajoId', '==', t.id).get();
+    js = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || (a.diaTrabajo || 0) - (b.diaTrabajo || 0));
+  } catch (err) { toast('No se pudieron leer las jornadas: ' + err.message, 'error'); }
+  if (el.dataset.id !== t.id || !el.isConnected) return;
+  const cont = el.querySelector('#mnt-dias');
+  cont.innerHTML = js.length ? js.map(tarjeta).join('') : '<div class="mn-nota">No hay jornadas en este trabajo.</div>';
+  cont.querySelectorAll('[data-j]').forEach(c => c.onclick = () => { const j = js.find(x => x.id === c.dataset.j); if (j) pintarDetalle(j); });
+  const items = js.flatMap(j => [...(j.fotos || [])].sort(porHora).filter(f => fechaBorrado(f) > new Date()).map(f => ({ j, f })));
+  const zb = el.querySelector('#mnt-zip');
+  zb.querySelector('span').textContent = items.length ? `Fotos de todo el trabajo (${items.length}, ZIP)` : 'Sin fotos para descargar';
+  zb.disabled = !items.length;
+  zb.onclick = () => descargarZip(items, `${nombreArchivo(t.subestacion)}_trabajo_${t.inicio}`, zb);
 }
 
 // ── Detalle de una jornada ────────────────────────
@@ -153,7 +265,7 @@ async function pintarDetalle(j, repintar) {
   }
   el.dataset.id = j.id;
   const acts = listaActividades(j);
-  const fotos = [...(j.fotos || [])].sort((a, b) => MOMENTOS.findIndex(m => m.k === a.momento) - MOMENTOS.findIndex(m => m.k === b.momento) || a.tomadaEn - b.tomadaEn);
+  const fotos = [...(j.fotos || [])].sort(porHora);
   const borradas = fotos.length && fechaBorrado(fotos[0]) < new Date();
   const fila = (k, v) => v ? `<div class="mn-fila"><span>${k}</span><b>${v}</b></div>` : '';
   el.innerHTML = `
@@ -162,7 +274,7 @@ async function pintarDetalle(j, repintar) {
       <div class="sheet-title" style="display:flex;align-items:center;gap:10px">
         <div style="flex:1;min-width:0">
           <div>${esc(j.subestacion || 'Sin subestación')}</div>
-          <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(fechaLarga(j.fecha))}</div>
+          <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(fechaLarga(j.fecha))}${textoDia(j) ? ' · ' + esc(textoDia(j)) + ' del trabajo' : ''}</div>
         </div>
         ${j.estado === 'cerrada' ? '<span class="estado-badge ok">Cerrada</span>' : '<span class="estado-badge info">Abierta</span>'}
         <button class="mn-icono" id="mnd-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
@@ -173,6 +285,7 @@ async function pintarDetalle(j, repintar) {
           ${fila('Llegada', esc(j.llegada))}
           ${fila('Salida', esc(j.salida))}
           ${fila('Registró', esc(j.creadaPorNombre))}
+          ${fila('El trabajo', j.trabajoEstado === 'terminado' ? 'Quedó terminado' : j.trabajoEstado === 'sigue' ? 'Sigue el próximo día' : '')}
         </div>
         <button class="btn-primary full" id="mnd-pdf" style="margin:0">${svg(ICO.doc, 16)}<span style="margin-left:6px">Descargar formato (PDF)</span></button>
         ${fotos.length && !borradas ? `<label class="mn-check-txt"><input type="checkbox" id="mnd-pdf-fotos" checked/> Incluir las ${fotos.length} fotos en el PDF</label>` : ''}
@@ -183,7 +296,7 @@ async function pintarDetalle(j, repintar) {
         <div class="ds-card" style="white-space:pre-wrap;font-size:13.5px;line-height:1.5">${esc(j.observaciones) || '<span style="color:var(--text-4)">Sin observaciones</span>'}</div>
         <div class="mn-sec" style="display:flex;align-items:center">Fotos <span style="margin-left:8px;font-size:12px;font-weight:500;color:var(--text-3)">${fotos.length || ''}</span></div>
         ${fotos.length ? `<div class="mn-nota" style="margin-top:-6px">${borradas ? `Fotos eliminadas del almacenamiento (más de ${DIAS_FOTOS} días).` : `Se borran el ${fechaBorrado(fotos[0]).toLocaleDateString('es-SV')}: descárgalas antes para el reporte.`}</div>
-          <div class="mn-fotos" id="mnd-fotos">${fotos.map(f => `<div class="mn-foto" data-foto="${esc(f.id)}"><img alt="" loading="lazy"/><span class="mn-foto-tag">${esc(MOMENTOS.find(m => m.k === f.momento)?.txt || '')}</span></div>`).join('')}</div>
+          <div class="mn-fotos" id="mnd-fotos">${fotos.map(f => `<div class="mn-foto" data-foto="${esc(f.id)}"><img alt="" loading="lazy"/><span class="mn-foto-tag">${esc(etiquetaFoto(f))}</span></div>`).join('')}</div>
           ${borradas ? '' : `<button class="btn-action mn" id="mnd-zip" style="margin-top:10px">${svg(ICO.bajar, 16)}<span>Descargar las ${fotos.length} fotos (ZIP)</span></button>`}`
           : '<div class="mn-nota">Sin fotos.</div>'}
         <div class="mn-sec">Personal y firmas</div>
@@ -199,20 +312,20 @@ async function pintarDetalle(j, repintar) {
     if (img) { if (url) img.src = url; else img.closest('.mn-foto').classList.add('borrada'); }
   });
   cont?.querySelectorAll('[data-foto]').forEach(d => d.onclick = () => verFoto(j, fotos.find(x => x.id === d.dataset.foto)));
-  el.querySelector('#mnd-zip')?.addEventListener('click', e => descargarZip(j, fotos, e.currentTarget));
+  el.querySelector('#mnd-zip')?.addEventListener('click', e => descargarZip(fotos.map(f => ({ j, f })), `${nombreArchivo(j.subestacion)}_${j.fecha}`, e.currentTarget));
   el.querySelector('#mnd-reabrir')?.addEventListener('click', async () => {
     if (!window.confirm('¿Reabrir la jornada? El encargado podrá corregirla y volver a cerrarla.')) return;
     try { await db.collection(COL_JORNADAS).doc(j.id).update({ estado: 'abierta', reabiertaPor: session_.displayName || '', reabiertaEn: firebase.firestore.Timestamp.now() }); toast('Jornada reabierta', 'ok'); }
     catch (err) { toast('No se pudo reabrir: ' + err.message, 'error'); }
   });
   // Firmas (documento aparte para que la lista no cargue las imágenes)
-  const firmasP = db.collection(COL_FIRMAS).doc(j.id).get().then(f => f.exists ? (f.data().firmas || {}) : {}).catch(() => ({}));
+  const firmasP = leerFirmas(j.id).catch(() => ({}));
   el.querySelector('#mnd-pdf').onclick = async e => {
     const btn = e.currentTarget, lbl = btn.querySelector('span'), txt = lbl.textContent;
     btn.disabled = true; lbl.textContent = 'Armando el PDF…';
     try {
       const r = await descargarFormatoPdf(j, {
-        firmas: await firmasP, personalLista: cfg_?.personal || [],
+        firmas: await firmasP,
         conFotos: !!el.querySelector('#mnd-pdf-fotos')?.checked, onAvance: t => { lbl.textContent = t; },
       });
       toast(r.fotosFaltantes ? `PDF listo; ${r.fotosFaltantes} foto(s) ya no estaban` : `PDF listo (${r.paginas} páginas)`, r.fotosFaltantes ? 'warn' : 'ok');
@@ -223,12 +336,14 @@ async function pintarDetalle(j, repintar) {
   };
   const firmas = await firmasP;
   const p = el.querySelector('#mnd-personal');
-  if (p && (j.personal || []).length) p.innerHTML = (j.personal || []).map(x => `
-    <div class="mn-persona on">
+  if (p && (j.personal || []).length) p.innerHTML = (j.personal || []).map(x => {
+    const fx = firmaDe(firmas, x);
+    return `<div class="mn-persona on">
       <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#fff">${esc(x.nombre)}</div>
-        <div style="font-size:11px;color:var(--text-4)">${x.firmado ? 'Firmó' : 'Sin firma'}</div></div>
-      ${firmas[x.nombre] ? `<img class="mn-firma-mini" src="${firmas[x.nombre]}" alt="Firma de ${esc(x.nombre)}"/>` : ''}
-    </div>`).join('');
+        <div style="font-size:11px;color:${fx || !x.uid ? 'var(--text-4)' : '#fbbf24'}">${fx ? `Firmó${fx.firmadoEn ? ' ' + horaTexto(fx.firmadoEn) : ''}` : x.uid ? 'Falta su firma' : 'Sin usuario en la app'}</div></div>
+      ${fx ? `<img class="mn-firma-mini" src="${fx.imagen}" alt="Firma de ${esc(x.nombre)}"/>` : ''}
+    </div>`;
+  }).join('');
 }
 
 function verFoto(j, f) {
@@ -237,7 +352,7 @@ function verFoto(j, f) {
   const v = document.createElement('div');
   v.id = 'mn-visor';
   v.className = 'mn-visor';
-  v.innerHTML = `<img alt=""/><div class="mn-visor-bar"><span>${esc(MOMENTOS.find(m => m.k === f.momento)?.txt || '')}</span>
+  v.innerHTML = `<img alt=""/><div class="mn-visor-bar"><span>${esc(etiquetaFoto(f))}</span>
     <button class="mn-icono" id="mnv-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button></div>`;
   document.body.appendChild(v);
   urlFoto(j.id, f.id).then(u => { const img = v.querySelector('img'); if (u) img.src = u; else img.alt = 'Foto eliminada'; });
@@ -257,25 +372,25 @@ function cargarJsZip() {
   });
   return jszip_;
 }
-const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
+const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
 
-async function descargarZip(j, fotos, btn) {
+// items: [{ j (jornada), f (foto) }]; los nombres llevan subestación, fecha, número y hora
+async function descargarZip(items, base, btn) {
   const lbl = btn.querySelector('span');
   const txt = lbl.textContent;
   btn.disabled = true;
   try {
     await cargarJsZip();
     const zip = new window.JSZip();
-    const base = `${nombreArchivo(j.subestacion)}_${j.fecha}`;
     let n = 0, fallas = 0;
-    for (const f of fotos) {
-      lbl.textContent = `Descargando ${n + 1} de ${fotos.length}…`;
+    for (const { j, f } of items) {
+      lbl.textContent = `Descargando ${n + 1} de ${items.length}…`;
+      n++;
       const url = await urlFoto(j.id, f.id);
-      if (!url) { fallas++; n++; continue; }
+      if (!url) { fallas++; continue; }
       const r = await fetch(url);
       if (!r.ok) throw new Error(`no se pudo bajar una foto (${r.status})`);
-      n++;
-      zip.file(`${base}_${String(n).padStart(2, '0')}_${f.momento || 'foto'}.jpg`, await r.blob());
+      zip.file(`${nombreArchivo(j.subestacion)}_${j.fecha}_${String(n).padStart(2, '0')}_${(horaTexto(f.tomadaEn) || f.momento || 'foto').replace(':', '')}.jpg`, await r.blob());
     }
     lbl.textContent = 'Armando el ZIP…';
     const blob = await zip.generateAsync({ type: 'blob' });
@@ -303,19 +418,20 @@ function excelMes() {
   const filas = [...lista].reverse().map(j => ({
     'Fecha': fechaTexto(j.fecha),
     'Subestación': j.subestacion || '',
+    'Día del trabajo': j.diaTrabajo || '',
+    'Trabajo': j.trabajoEstado === 'terminado' ? 'Terminado' : j.trabajoEstado === 'sigue' ? 'Sigue' : '',
     'Encargado/a de subestación': j.encargadoSubestacion || '',
     'Llegada': j.llegada || '',
     'Salida': j.salida || '',
     'Actividades': listaActividades(j).join('; '),
     'Observaciones': j.observaciones || '',
     'Personal presente': (j.personal || []).map(p => p.nombre).join(', '),
-    'Firmas': `${(j.personal || []).filter(p => p.firmado).length}/${(j.personal || []).length}`,
     'Fotos': (j.fotos || []).length,
     'Registró': j.creadaPorNombre || '',
     'Estado': j.estado === 'cerrada' ? 'Cerrada' : 'Abierta',
   }));
   const ws = XLSX.utils.json_to_sheet(filas);
-  ws['!cols'] = [10, 22, 22, 8, 8, 50, 50, 36, 8, 7, 20, 9].map(w => ({ wch: w }));
+  ws['!cols'] = [10, 22, 9, 10, 22, 8, 8, 50, 50, 36, 7, 20, 9].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Jornadas');
   XLSX.writeFile(wb, `Mantenimiento_${mes_}${subF_ ? '_' + nombreArchivo(subF_) : ''}.xlsx`);
@@ -341,19 +457,14 @@ function pintarAjustes() {
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px">
         <input class="form-input" id="mna-sub" placeholder="Subestación"/>
-        <input class="form-input" id="mna-enc" placeholder="Encargado/a" list="mna-personal"/>
+        <input class="form-input" id="mna-enc" placeholder="Encargado/a"/>
         <button class="btn-action mn" id="mna-sub-ok" style="padding:0 14px;width:auto">Agregar</button>
       </div>
-      <datalist id="mna-personal">${cfg_.personal.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     </div>
     <div class="ds-card" style="margin-bottom:14px">
-      <div class="mn-sec" style="margin-top:0">Personal de las cuadrillas</div>
-      <div class="mn-nota" style="margin-top:-6px">Aparecen en la jornada para marcar quién vino y que firme.</div>
-      <div class="mn-chips">${chips(cfg_.personal, 'per') || '<span class="mn-nota">Nadie todavía.</span>'}</div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <input class="form-input" id="mna-per" placeholder="Nombre completo" style="flex:1"/>
-        <button class="btn-action mn" id="mna-per-ok" style="padding:0 14px;width:auto">Agregar</button>
-      </div>
+      <div class="mn-sec" style="margin-top:0">Personal</div>
+      <div class="mn-nota" style="margin-top:-6px">Quienes firman las jornadas son los usuarios asignados a <b>Mantenimiento</b> en Usuarios. Cada uno firma desde su teléfono.</div>
+      <button class="btn-action outline" style="margin-top:10px;height:38px;font-size:12px" onclick="window.__router.navigateTo('usuarios')">Ir a Usuarios</button>
     </div>
     <div class="ds-card">
       <div class="mn-sec" style="margin-top:0">Actividades para marcar</div>
@@ -393,14 +504,12 @@ function pintarAjustes() {
     if (cfg_[k].some(x => x.toLowerCase() === v.toLowerCase())) { toast('Ya está en la lista', 'warn'); return; }
     guardar({ [k]: [...cfg_[k], v] }, msg);
   };
-  cont.querySelector('#mna-per-ok').onclick = () => agregarA('personal', '#mna-per', 'Persona agregada');
   cont.querySelector('#mna-act-ok').onclick = () => agregarA('actividades', '#mna-act', 'Actividad agregada');
-  cont.querySelectorAll('[data-quitar-per]').forEach(b => b.onclick = () => guardar({ personal: cfg_.personal.filter(x => x !== b.dataset.quitarPer) }));
   cont.querySelectorAll('[data-quitar-act]').forEach(b => b.onclick = () => guardar({ actividades: cfg_.actividades.filter(x => x !== b.dataset.quitarAct) }));
   cont.querySelector('#mna-act-base').onclick = () => {
     if (window.confirm('¿Volver a la lista base de actividades? Se quitan las que agregaste.')) guardar({ actividades: [...ACTIVIDADES_DEFECTO] }, 'Lista restaurada');
   };
-  ['#mna-sub', '#mna-per', '#mna-act'].forEach(sel => cont.querySelector(sel).addEventListener('keydown', e => {
+  ['#mna-sub', '#mna-act'].forEach(sel => cont.querySelector(sel).addEventListener('keydown', e => {
     if (e.key === 'Enter') cont.querySelector(sel === '#mna-sub' ? '#mna-sub-ok' : sel + '-ok').click();
   }));
 }
