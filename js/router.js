@@ -155,6 +155,31 @@ export async function navigateTo(tabId, _esRegreso) {
   currentTab = tabId;
   window.__router.currentTab = tabId;
 
+  // Revisión de vehículo del día (Cambios: Órdenes y Mapa). Sin ella se
+  // muestra la revisión en lugar de la pantalla. Si no se puede comprobar
+  // (sin señal, sin permiso), NO bloquea: ver js/revision_vehiculo.js.
+  if (currentSession?.role === 'tecnico' && TABS_CON_REVISION.includes(tabId)) {
+    try {
+      const rv = await import('./revision_vehiculo.js');
+      if (rv.areaConRevision(currentSession, tabId)) {
+        const falta = await rv.faltaRevision(currentSession);
+        if (currentTab !== tabId) return;
+        if (falta) {
+          contentArea.scrollTop = 0;
+          rv.pantallaPendiente(contentArea, currentSession, () => {
+            if (currentTab !== tabId) return;
+            currentTab = null;
+            navigateTo(tabId, true);
+          });
+          actualizarBotonRegreso();
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('[router] revisión de vehículo:', err.message);
+    }
+  }
+
   // Solo limpiar si hay que cargar el módulo (no está en caché)
   if (!viewCache[tabId]) {
     contentArea.innerHTML = `
@@ -234,7 +259,10 @@ const AREA_POR_TAB = {
   reclamos: 'rc',
   factibilidades: 'fb', factibilidades_mapa: 'fb',
   mantenimiento: 'mn',
+  revisiones: 'cm',
 };
+// Pantallas que piden la revisión de vehículo del día (según el área, ver revision_vehiculo.js)
+const TABS_CON_REVISION = ['cambios', 'mapa'];
 const AREA_TECNICO = { CAMBIOS: 'cm', Caracterizacion: 'cr', AMI: 'am', Reclamos: 'rc', Factibilidades: 'fb', Mantenimiento: 'mn' };
 
 function aplicarTemaArea(tabId) {

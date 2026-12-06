@@ -22,7 +22,12 @@ export async function init(container, session) {
     if (!area) { renderNoAsignacion(container, session); }
     else if (area === 'Factibilidades') { abrirHomeFactibilidades(container, session); }
     else if (area === 'Mantenimiento') { abrirHomeMantenimiento(container, session); return; }
-    else { renderHomeTecnico(container, session, area, destino); if (area !== 'Reclamos') cargarDatosTecnico(session, area, destino); }
+    else {
+      renderHomeTecnico(container, session, area, destino);
+      if (area !== 'Reclamos') cargarDatosTecnico(session, area, destino);
+      // Revisión de vehículo pendiente (Cambios): aviso arriba del Inicio
+      if (area === 'CAMBIOS') import('../revision_vehiculo.js').then(m => m.avisoInicio(container, session)).catch(() => {});
+    }
     cargarDespachosPendientesTecnico(session);
     return;
   }
@@ -754,6 +759,7 @@ const IC_HOME = {
   Reclamos: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
   Factibilidades: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/>',
   Mantenimiento: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>',
+  camion:   '<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   bodega:   '<path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
   usuarios: '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>',
   devolver: '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 01-4 4H4"/>',
@@ -827,6 +833,7 @@ function renderHomeOficina(container, session) {
       <div class="hm-grid" style="margin-bottom:24px">
         ${tile('hm-sub-bodega', 'bodega', 'bod', 'Bodega', icHome('bodega', '#fff'), 'Inventario y despachos')}
         ${tile('hm-sub-usuarios', 'usuarios', 'us', 'Usuarios', icHome('usuarios', '#fff'), 'Gestión y asignación')}
+        ${tile('hm-sub-revisiones', 'revisiones', 'cm', 'Revisión de vehículos', icHome('camion', '#fff'), 'Parejas de Cambios, antes de salir')}
       </div>
 
       <div class="ds-sec" style="display:flex;align-items:center">Personal de hoy

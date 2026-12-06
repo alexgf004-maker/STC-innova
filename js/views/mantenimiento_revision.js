@@ -10,7 +10,10 @@
  * Nada viene marcado y no hay "marcar todo": es un checklist, cada punto se
  * marca uno por uno y no se guarda mientras falte alguno (lo pidió la oficina).
  *
- * Exporta: abrirRevision({ session, cfg, revisionesHoy, onGuardada }),
+ * También la usa Cambio de Medidores (js/revision_vehiculo.js) con otro
+ * `destino`: su colección, una por pareja al día y sus herramientas.
+ *
+ * Exporta: abrirRevision({ session, cfg, revisionesHoy, onGuardada, destino }),
  *          verRevision(r), htmlRevision(r), cerrarHojaRevision()
  */
 import { db } from '../firebase.js';
@@ -67,6 +70,7 @@ export function htmlRevision(r) {
   return `
     <div class="mn-bloque">
       <div class="mn-fila"><span>Equipo N°</span><b>${esc(r.vehiculo)}</b></div>
+      ${r.pareja ? `<div class="mn-fila"><span>Pareja</span><b>${esc(r.pareja)}</b></div>` : ''}
       <div class="mn-fila"><span>Revisado por</span><b>${esc(r.revisadoPorNombre)}${r.revisadaEn ? ' · ' + esc(horaTexto(r.revisadaEn)) : ''}</b></div>
     </div>
     ${fallas.length ? `<div class="mn-fallas"><b>${fallas.length} punto${fallas.length !== 1 ? 's' : ''} en "No":</b> ${fallas.map(esc).join(', ')}</div>` : '<div class="mn-firmado" style="margin:0 0 12px">Todo en "Sí".</div>'}
@@ -85,10 +89,16 @@ export function verRevision(r) {
  * Llenar la revisión de un vehículo. `revisionesHoy`: las de hoy (para no
  * repetir un vehículo ya revisado). onGuardada(revision) al guardar.
  */
-export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) {
+export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, destino = null }) {
   const fecha = claveDia();
+  // Dónde se guarda: por defecto Mantenimiento (una por vehículo al día)
+  const d = destino || {
+    col: COL_REVISIONES, porVehiculo: true, extra: {}, clave: 'mant',
+    idDoc: st => idRevision(fecha, st.vehiculoId), listo: 'Ya puedes iniciar la jornada.',
+  };
+  const BORR = d.clave === 'mant' ? BORRADOR : `${BORRADOR}_${d.clave}`;
   let b = null;
-  try { b = JSON.parse(localStorage.getItem(BORRADOR) || 'null'); } catch {}
+  try { b = JSON.parse(localStorage.getItem(BORR) || 'null'); } catch {}
   if (!b || b.fecha !== fecha) b = null;
   const st = {
     vehiculoId: b?.vehiculoId || '', vehiculo: b?.vehiculo || '',
@@ -96,9 +106,9 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
     herramientas: cfg.herramientas.map(n => { const x = b?.herramientas?.find(y => y.nombre === n); return { nombre: n, cantidad: x?.cantidad || '', ok: x?.ok ?? null }; }),
     comentarios: b?.comentarios || '',
   };
-  const guardarBorrador = () => { try { localStorage.setItem(BORRADOR, JSON.stringify({ fecha, ...st })); } catch {} };
+  const guardarBorrador = () => { try { localStorage.setItem(BORR, JSON.stringify({ fecha, ...st })); } catch {} };
   const c = hoja('Revisión de vehículo', `${esc(fechaLarga(fecha))} · antes de salir`);
-  const yaHecha = id => revisionesHoy.find(r => r.vehiculoId === id);
+  const yaHecha = id => d.porVehiculo ? revisionesHoy.find(r => r.vehiculoId === id) : null;
   const enLista = cfg.vehiculos.some(v => v.id === st.vehiculoId);
   // Selector Sí / No (nada marcado hasta que se toque)
   const sn = (k, i, ok) => `<div class="mn-seg mn-sn-par" data-k="${k}" data-i="${i}">
@@ -191,13 +201,20 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
       faltan[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
-    const ref = db.collection(COL_REVISIONES).doc(idRevision(fecha, st.vehiculoId));
+    const ref = db.collection(d.col).doc(d.idDoc(st));
     // Otro compañero pudo revisarlo mientras tanto
     try {
       const ya = await ref.get();
-      if (ya.exists) { toast(`Ese vehículo ya lo revisó ${ya.data().revisadoPorNombre || 'otro compañero'} hoy`, 'warn', 6000); verRevision({ id: ya.id, ...ya.data() }); return; }
+      if (ya.exists) {
+        toast(`${d.porVehiculo ? 'Ese vehículo ya lo revisó' : 'Ya la hizo'} ${ya.data().revisadoPorNombre || 'otro compañero'} hoy`, 'warn', 6000);
+        try { localStorage.removeItem(BORR); } catch {}
+        cerrarHojaRevision();
+        onGuardada?.({ id: ya.id, ...ya.data() });
+        return;
+      }
     } catch {}
     const r = {
+      ...d.extra,
       fecha, vehiculoId: st.vehiculoId, vehiculo: st.vehiculo,
       puntos: st.puntos.map(p => ({ nombre: p.nombre, ok: p.ok })),
       comentarios: st.comentarios.trim(),
@@ -206,9 +223,9 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada }) 
       revisadaEn: Date.now(),
     };
     ref.set(r).catch(err => toast('No se pudo guardar la revisión: ' + (err.code === 'permission-denied' ? 'ese vehículo ya se revisó hoy o falta el permiso' : err.message), 'error', 7000));
-    try { localStorage.removeItem(BORRADOR); } catch {}
+    try { localStorage.removeItem(BORR); } catch {}
     const fallas = fallasRevision(r);
-    toast(fallas.length ? `Revisión guardada. ${fallas.length} en "No": la oficina lo verá.` : 'Revisión guardada. Ya puedes iniciar la jornada.', fallas.length ? 'warn' : 'ok', 5000);
+    toast(fallas.length ? `Revisión guardada. ${fallas.length} en "No": la oficina lo verá.` : `Revisión guardada. ${d.listo}`, fallas.length ? 'warn' : 'ok', 5000);
     cerrarHojaRevision();
     onGuardada?.({ id: ref.id, ...r });
   };

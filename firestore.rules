@@ -144,6 +144,22 @@ service cloud.firestore {
       allow delete: if isAdminOrAsistente();
     }
 
+    // Revisión de vehículo de las parejas de Cambios (antes de salir): una
+    // por pareja al día (id fecha_pareja); la crea cualquiera de la pareja y
+    // no se sobrescribe. La oficina la ve, la borra y maneja la config.
+    match /cambios_revisiones/{id} {
+      allow read: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "CAMBIOS");
+      allow create: if isActive() && miAsignacion().get("area", "") == "CAMBIOS"
+        && request.resource.data.revisadoPor == request.auth.uid
+        && request.resource.data.pareja == miAsignacion().get("destino", "");
+      allow update, delete: if isAdminOrAsistente();
+    }
+    match /revision_config/{area} {
+      allow read: if isActive();
+      allow write: if isAdminOrAsistente();
+    }
+
     match /reclamos_siget/{docId} {
       allow read: if isActive();
       allow create: if isAdminOrAsistente()

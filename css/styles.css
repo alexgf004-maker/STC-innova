@@ -2822,8 +2822,8 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: terracota */
 /* ── Mantenimiento: formularios por bloques (jornada y revisión) ── */
 .mn-bloque { background: var(--glass); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 12px; margin-bottom: 12px; }
 .mn-bloque-cab { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.mn-num { width: 26px; height: 26px; border-radius: 50%; background: var(--mn-glass); border: 1px solid var(--mn-border); color: var(--mn-light); font-size: 12.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.mn-bloque.listo .mn-num { background: var(--mn-light); border-color: var(--mn-light); color: #431407; }
+.mn-num { width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--tema-acento, #fb8c5a) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tema-acento, #fb8c5a) 40%, transparent); color: var(--tema-acento, #fb8c5a); font-size: 12.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.mn-bloque.listo .mn-num { background: var(--tema-acento, #fb8c5a); border-color: var(--tema-acento, #fb8c5a); color: #111827; }
 .mn-bloque-tit { font-size: 15px; font-weight: 600; color: #fff; flex: 1; min-width: 0; }
 .mn-bloque-meta { font-size: 12px; font-weight: 600; color: var(--text-3); flex-shrink: 0; }
 .mn-bloque .form-field:last-child { margin-bottom: 0; }
@@ -2831,7 +2831,7 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: terracota */
 .mn-pie .btn-primary.full { margin-top: 10px; }
 .mn-progreso { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-3); font-weight: 600; }
 .mn-progreso-bar { flex: 1; height: 6px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
-.mn-progreso-bar > i { display: block; height: 100%; width: 0; background: var(--mn-light); border-radius: 4px; transition: width .25s; }
+.mn-progreso-bar > i { display: block; height: 100%; width: 0; background: var(--tema-acento, #fb8c5a); border-radius: 4px; transition: width .25s; }
 .mn-progreso.completo .mn-progreso-bar > i { background: #22c55e; }
 /* Fila del checklist: texto, (cantidad) y selector Sí / No */
 .mn-ck { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; border: 1px solid transparent; background: rgba(255,255,255,.025); margin-bottom: 6px; transition: background .15s, border-color .15s; }
@@ -2877,3 +2877,7 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .mn-cant-in { -moz-appearance: textfield; appearance: textfield; text-align: center; }
 .mn-cant-in::-webkit-inner-spin-button, .mn-cant-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .mn-cant-in::placeholder { text-align: center; }
+
+/* Chips de ajustes con el color del área de la pantalla */
+.rv-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--tema-acento, #60a5fa); background: color-mix(in srgb, var(--tema-acento, #60a5fa) 12%, transparent); border: 1px solid color-mix(in srgb, var(--tema-acento, #60a5fa) 35%, transparent); border-radius: 20px; padding: 4px 6px 4px 11px; }
+.rv-chip button { border: none; background: transparent; color: inherit; cursor: pointer; display: flex; padding: 2px; }

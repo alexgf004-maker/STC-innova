@@ -110,6 +110,12 @@ js/
                            se carga solo aquí. Se borran solas a los 45 días (DIAS_FOTOS = regla del bucket,
                            workflow storage-mantenimiento.yml, que también pone el CORS para el ZIP)
     bodega.js, usuarios.js, areas.js
+  revision_vehiculo.js     revisión de vehículo antes de salir de las parejas (por ahora Cambios, hoja "Check list
+                           Parejas": 9 puntos + 57 herramientas, sin materiales). Una por pareja al día
+                           (cambios_revisiones/{fecha}_{pareja}); config de la oficina en revision_config/{AREA}.
+                           El router no deja entrar a Órdenes ni Mapa sin ella (TABS_CON_REVISION), pero si no se puede
+                           comprobar (sin señal, sin permiso, >4 s) NO bloquea. Formulario: views/mantenimiento_revision.js
+                           con `destino`. Oficina: views/revisiones.js (Inicio de oficina, Gestión)
   selector.js              selector con diseño de la app en lugar de la lista nativa del teléfono (el recuadro gris de
                            Android no se puede estilizar): mejorarSelects(contenedor) esconde cada <select class="form-input">
                            y abre una hoja con las opciones; el <select> sigue mandando (valor y 'change'). Lo usa Mantenimiento

@@ -40,7 +40,7 @@ function blobADataUrl(blob) {
  */
 // Documento con el estilo de Mantenimiento: encabezado de marca, secciones y
 // "Página X de Y". `sub` va debajo del título del encabezado.
-function crearDoc(sub) {
+function crearDoc(sub, area = 'Mantenimiento no eléctrico') {
   const { jsPDF } = window.jspdf || {};
   if (!jsPDF) throw new Error('No se cargó el generador de PDF (revisa la señal y recarga la app)');
   const doc = new jsPDF({ unit: 'mm', format: 'letter' });
@@ -52,7 +52,7 @@ function crearDoc(sub) {
     color('setFillColor', C.verde); doc.rect(0, 0, ANCHO, 4, 'F');
     color('setFillColor', C.marca); doc.rect(0, 4, ANCHO, 1, 'F');
     fuente('bold', 12, C.marca); doc.text('INNOVA STC', MI, 15);
-    fuente('normal', 8, C.gris); doc.text('Mantenimiento no eléctrico', MI, 19.5);
+    fuente('normal', 8, C.gris); doc.text(area, MI, 19.5);
     fuente('bold', 10, C.tinta); doc.text(titulo, MD, 15, { align: 'right' });
     fuente('normal', 8, C.gris); doc.text(sub, MD, 19.5, { align: 'right' });
     color('setDrawColor', C.borde); doc.setLineWidth(0.3); doc.line(MI, 23.5, MD, 23.5);
@@ -238,7 +238,8 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
  * herramientas con cantidad y Sí/No). Solo los datos del formato original.
  */
 export function descargarRevisionPdf(r) {
-  const { doc, color, fuente, encabezado, seccion, numerarPaginas } = crearDoc(`Equipo N° ${r.vehiculo || ''} · ${fechaTexto(r.fecha)}`);
+  const { doc, color, fuente, encabezado, seccion, numerarPaginas } = crearDoc(`Equipo N° ${r.vehiculo || ''} · ${fechaTexto(r.fecha)}`,
+    r.area === 'CAMBIOS' ? 'Cambio de medidores' : 'Mantenimiento no eléctrico');
   encabezado('Revisión de vehículo');
   fuente('bold', 17, C.tinta);
   doc.text('REVISIÓN DE VEHÍCULO', ANCHO / 2, 37, { align: 'center' });
