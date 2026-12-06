@@ -85,6 +85,7 @@ function normalizar(d = {}) {
     subestaciones, personal, actividades: actividades.length ? actividades : [...ACTIVIDADES_DEFECTO],
     vehiculos, puntosVehiculo: puntos.length ? puntos : [...PUNTOS_VEHICULO_DEFECTO],
     herramientas: herr.length ? herr : [...HERRAMIENTAS_DEFECTO],
+    revisionActiva: d.revisionActiva !== false,   // el admin la apaga en Revisión de vehículos
   };
 }
 

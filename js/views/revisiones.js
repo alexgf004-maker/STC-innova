@@ -7,6 +7,9 @@
  *               con su revisión (todo bien, fallas en rojo) o "sin revisar";
  *               detalle, PDF y borrar para que la repitan.
  *   Ajustes     vehículos (equipo N°), puntos del vehículo y herramientas del área.
+ * Interruptor (solo admin), debajo del selector: activar o desactivar la
+ * revisión del área (revisionActiva en su config). Desactivada, a los técnicos
+ * no se les pide nada; lo ya guardado se sigue viendo aquí.
  * Mantenimiento conserva además su pestaña "Vehículos": son los mismos datos.
  * Factibilidades (tipo 'moto', por técnico): el checklist de motocicleta, con
  * su resultado (apta / requiere mantenimiento / no apta) y sus propios Ajustes
@@ -66,6 +69,7 @@ export function init(container, session) {
       <div class="rv-areas" role="tablist" aria-label="Área">
         ${REVISIONES_OFICINA.map(x => `<button class="rv-area" data-area="${esc(x.area)}" style="--c:${x.color}"><span class="rv-area-pt"></span>${esc(x.corto || x.nombre)}</button>`).join('')}
       </div>
+      <div id="rv-activa"></div>
       <div class="area-tabs" style="margin-bottom:14px">
         <button class="area-tab rv-tab" data-tab="dia">Revisiones</button>
         <button class="area-tab rv-tab" data-tab="ajustes">Ajustes</button>
@@ -140,7 +144,36 @@ function setTab(t) {
 }
 function pintar() {
   if (!container_?.isConnected) return;
+  pintarInterruptor();
   if (tab_ === 'ajustes') pintarAjustes(); else pintarDia();
+}
+
+// Activar o desactivar la revisión del área: solo el admin la cambia
+function pintarInterruptor() {
+  const el = container_.querySelector('#rv-activa');
+  if (!el) return;
+  if (!cfg_) { el.innerHTML = ''; return; }
+  const x = a_, on = cfg_.revisionActiva !== false, admin = session_?.role === 'admin';
+  const que = x.tipo === 'moto' ? 'El checklist de moto' : 'La revisión de vehículo';
+  el.innerHTML = `<div class="rv-activa ${on ? 'on' : ''}">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:14px;font-weight:700;color:#fff">${on ? 'Activada' : 'Desactivada'}</div>
+        <div style="font-size:12px;color:var(--text-3);margin-top:2px">${on
+          ? `${que} se pide a los técnicos de ${esc(x.nombre)} antes de salir.`
+          : `A los técnicos de ${esc(x.nombre)} no se les pide; trabajan sin ella.`}${admin ? '' : ' Solo el admin la cambia.'}</div>
+      </div>
+      ${admin ? `<button type="button" class="rv-switch ${on ? 'on' : ''}" id="rv-switch" role="switch" aria-checked="${on}" aria-label="Activar o desactivar"><i></i></button>` : ''}
+    </div>`;
+  el.querySelector('#rv-switch')?.addEventListener('click', () => {
+    const nuevo = !on;
+    const msg = nuevo
+      ? `¿Activar ${que.toLowerCase()} en ${x.nombre}? Desde ahora se les pedirá antes de salir${x.area === 'Mantenimiento' ? ' (sin ella no inician la jornada)' : ' (sin ella no ven órdenes ni mapa)'}.`
+      : `¿Desactivar ${que.toLowerCase()} en ${x.nombre}? Ya no se les pedirá ni se les bloqueará nada. Lo ya guardado se conserva.`;
+    if (!window.confirm(msg)) return;
+    x.config().set({ revisionActiva: nuevo }, { merge: true })
+      .then(() => toast(nuevo ? 'Revisión activada' : 'Revisión desactivada', 'ok'))
+      .catch(err => toast('No se pudo cambiar: ' + err.message, 'error'));
+  });
 }
 
 function escucharDia() {

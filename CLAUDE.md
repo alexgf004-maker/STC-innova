@@ -130,6 +130,10 @@ js/
                            mientras falte una, Cambios no ve Órdenes ni Mapa (pantallaPendiente escucha la revisión y entra
                            sola al firmar el último) y Mantenimiento no inicia la jornada (solo si va en ese vehículo).
                            Revisiones de antes de las firmas (sin personal) no piden firmas.
+                           INTERRUPTOR (solo admin, en Revisión de vehículos debajo del selector): revisionActiva en la
+                           config del área (revision_config/{AREA}; mantenimiento_config/general para Mantenimiento).
+                           false = a los técnicos no se les pide nada (faltaRevision/avisoInicio vía revisionActiva(),
+                           con 1 min de caché; Mantenimiento lee cfg.revisionActiva). Sin el campo = activa.
                            Vista previa del técnico: tarjeta "… de hoy lista" en su Inicio (avisoInicio) con la revisión
                            y "Ver formato (PDF)": la pestaña se abre en el mismo toque (si no, el teléfono la bloquea);
                            en Android se descarga y la abre su visor.

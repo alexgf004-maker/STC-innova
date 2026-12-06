@@ -107,8 +107,10 @@ function renderTecnico(container, session, esInicio) {
       sub.textContent = deHoy.length ? deHoy.map(j => j.subestacion).join(' · ') : 'Al llegar a la subestación, inicia la jornada.';
       // Sin la revisión del vehículo de hoy, o mientras falte una firma en la
       // revisión de mi vehículo, no se inicia la jornada
-      const sinRevision = revisiones !== null && !revisiones.length;
-      const sinFirmas = (revisiones || []).find(r => (r.personalUids || []).includes(session.uid) && faltanFirmas(r).length);
+      // (si el admin desactivó la revisión, no se pide nada)
+      const revOn = cfg.revisionActiva !== false;
+      const sinRevision = revOn && revisiones !== null && !revisiones.length;
+      const sinFirmas = revOn && (revisiones || []).find(r => (r.personalUids || []).includes(session.uid) && faltanFirmas(r).length);
       if (sinFirmas) {
         const faltan = faltanFirmas(sinFirmas), yoFalto = faltan.some(p => p.uid === session.uid);
         btn.textContent = yoFalto ? 'Firma la revisión del vehículo' : 'Ver quién falta de firmar';
@@ -121,7 +123,7 @@ function renderTecnico(container, session, esInicio) {
         if (sinRevision) sub.textContent = 'Antes de salir, haz la revisión del vehículo. Sin ella no se puede iniciar la jornada.';
       }
     }
-    btn.disabled = !abierta && !(conOtro && !deHoy.length) && revisiones === null;   // esperando saber si ya hay revisión
+    btn.disabled = !abierta && !(conOtro && !deHoy.length) && cfg.revisionActiva !== false && revisiones === null;   // esperando saber si ya hay revisión
     const lista = esInicio ? jornadas.slice(0, 5) : jornadas;
     container.querySelector('#mnt-n').textContent = jornadas.length ? String(jornadas.length) : '';
     const cont = container.querySelector('#mnt-lista');
@@ -149,7 +151,9 @@ function renderTecnico(container, session, esInicio) {
   const revisar = () => abrirRevision({ session, cfg, revisionesHoy: revisiones || [], onGuardada: actualizarRevision });
   const pintarRevision = () => {
     const el = container.querySelector('#mnt-revision');
-    if (!el || revisiones === null) return;
+    if (!el) return;
+    if (cfg && cfg.revisionActiva === false) { el.innerHTML = ''; return; }   // desactivada por el admin
+    if (revisiones === null) return;
     if (!revisiones.length) {
       el.innerHTML = `<div class="mn-revision-card pend" id="mnt-rev-ir">
         <span style="color:#fbbf24">${svg(ICO.camion, 22)}</span>

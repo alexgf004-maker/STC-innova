@@ -25,6 +25,11 @@
  * Cambios; "No apta" NO bloquea más: se registra y la oficina lo ve en rojo.
  * Config: revision_config/Factibilidades = { motos: [{ id, placa, modelo }], puntosMoto, epp }.
  * Formulario: views/revision_moto.js.
+ *
+ * Interruptor del admin: revisionActiva en la config de cada área
+ * (revision_config/{AREA}, y mantenimiento_config/general para Mantenimiento).
+ * Si es false, a los técnicos de esa área no se les pide nada: sin bloqueo ni
+ * aviso. Si no está, la revisión está activa.
  */
 import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
@@ -124,7 +129,8 @@ export function normalizarConfig(area, d = {}) {
     .map(v => ({ id: String(v.id || v.nombre), nombre: String(v.nombre) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   const p = limpio(d.puntosVehiculo), h = limpio(d.herramientas);
-  return { vehiculos, puntosVehiculo: p.length ? p : [...PUNTOS_VEHICULO_DEFECTO], herramientas: h.length ? h : [...herramientasBase(area)] };
+  return { vehiculos, puntosVehiculo: p.length ? p : [...PUNTOS_VEHICULO_DEFECTO], herramientas: h.length ? h : [...herramientasBase(area)],
+    revisionActiva: d.revisionActiva !== false };
 }
 /** Config del checklist de moto: motos (placa y modelo), elementos y EPP (los del papel si no hay). */
 export function normalizarConfigMoto(d = {}) {
@@ -134,7 +140,7 @@ export function normalizarConfigMoto(d = {}) {
     .map(m => ({ ...m, nombre: m.modelo ? `${m.placa} · ${m.modelo}` : m.placa }))
     .sort((a, b) => a.placa.localeCompare(b.placa, 'es', { numeric: true }));
   const p = limpio(d.puntosMoto), e = limpio(d.epp);
-  return { motos, puntosMoto: p.length ? p : [...PUNTOS_MOTO], epp: e.length ? e : [...EPP_MOTO] };
+  return { motos, puntosMoto: p.length ? p : [...PUNTOS_MOTO], epp: e.length ? e : [...EPP_MOTO], revisionActiva: d.revisionActiva !== false };
 }
 export const refConfig = area => db.collection('revision_config').doc(area);
 export async function leerConfig(area) {
@@ -176,9 +182,28 @@ function estadoDe(r, session) {
  * Si no se puede saber (sin señal, sin permiso, tarda más de 4 s) devuelve
  * false: no se bloquea.
  */
+// ¿La revisión del área está activa? (interruptor del admin). Se guarda 1 min
+// para no leer la config en cada pantalla. Si no se puede leer: activa (como
+// antes; si tampoco se puede leer la revisión, no se bloquea igual).
+const activas_ = new Map();
+export async function revisionActiva(area) {
+  const c = activas_.get(area);
+  if (c && Date.now() - c.t < 60000) return c.v;
+  try {
+    const s = await Promise.race([
+      refConfig(area).get(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('tardó demasiado')), ESPERA_MS)),
+    ]);
+    const v = !s.exists || s.data().revisionActiva !== false;
+    activas_.set(area, { v, t: Date.now() });
+    return v;
+  } catch { return true; }
+}
+
 export async function faltaRevision(session) {
   const area = areaConRevision(session);
   if (!area) return false;
+  if (!(await revisionActiva(area))) return false;   // el admin la desactivó
   const id = claveHoy(session);
   if (hechas_.has(id)) return false;
   try {
@@ -293,6 +318,7 @@ export function pantallaPendiente(container, session, onListo) {
 export async function avisoInicio(container, session) {
   const area = areaConRevision(session);
   if (!area || !container.isConnected) return;
+  if (!(await revisionActiva(area)) || !container.isConnected) return;   // desactivada: nada en el Inicio
   const moto = AREAS_REVISION[area]?.tipo === 'moto';
   const vista = container.querySelector('.ds-view') || container;
   let off = null, r;

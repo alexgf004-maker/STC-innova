@@ -2919,3 +2919,13 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
   background: transparent; color: var(--text-2); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .mn-chip-sel.on { color: #fff; border-color: var(--tema-acento, #fb8c5a); background: color-mix(in srgb, var(--tema-acento, #fb8c5a) 20%, transparent); }
 .mn-chip-sel:disabled { opacity: 1; cursor: default; }
+/* Revisión de vehículos (oficina): activar / desactivar la revisión del área (solo admin) */
+.rv-activa { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px;
+  border: 1px solid var(--border-md); background: rgba(255,255,255,.025); }
+.rv-activa.on { border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.07); }
+.rv-switch { position: relative; width: 50px; height: 30px; flex-shrink: 0; border-radius: 999px; border: none; cursor: pointer;
+  background: rgba(148,163,184,.35); transition: background .2s; padding: 0; }
+.rv-switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .2s; }
+.rv-switch.on { background: #16a34a; }
+.rv-switch.on i { transform: translateX(20px); }
