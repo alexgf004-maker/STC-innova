@@ -12,6 +12,7 @@ import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
 import { COL_JORNADAS, COL_FIRMAS, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, listaActividades } from '../mantenimiento_comun.js';
 import { urlFoto, fechaBorrado, DIAS_FOTOS } from '../mantenimiento_fotos.js';
+import { descargarFormatoPdf } from '../mantenimiento_pdf.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
@@ -21,6 +22,7 @@ const ICO = {
   cerrar: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   basura: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>',
   abrir:  '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 019.9-1"/>',
+  doc:    '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
 };
 const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -172,6 +174,9 @@ async function pintarDetalle(j, repintar) {
           ${fila('Salida', esc(j.salida))}
           ${fila('Registró', esc(j.creadaPorNombre))}
         </div>
+        <button class="btn-primary full" id="mnd-pdf" style="margin:0">${svg(ICO.doc, 16)}<span style="margin-left:6px">Descargar formato (PDF)</span></button>
+        ${fotos.length && !borradas ? `<label class="mn-check-txt"><input type="checkbox" id="mnd-pdf-fotos" checked/> Incluir las ${fotos.length} fotos en el PDF</label>` : ''}
+        <div class="mn-nota" style="margin-bottom:6px">El resumen de la jornada como en el papel, con las firmas${fotos.length && !borradas ? ', las actividades y el registro fotográfico' : ' y las actividades'}.</div>
         <div class="mn-sec">Actividades</div>
         ${acts.length ? `<ul class="mn-lista">${acts.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : '<div class="mn-nota">Sin actividades.</div>'}
         <div class="mn-sec">Observaciones</div>
@@ -201,8 +206,22 @@ async function pintarDetalle(j, repintar) {
     catch (err) { toast('No se pudo reabrir: ' + err.message, 'error'); }
   });
   // Firmas (documento aparte para que la lista no cargue las imágenes)
-  let firmas = {};
-  try { const f = await db.collection(COL_FIRMAS).doc(j.id).get(); firmas = f.exists ? (f.data().firmas || {}) : {}; } catch {}
+  const firmasP = db.collection(COL_FIRMAS).doc(j.id).get().then(f => f.exists ? (f.data().firmas || {}) : {}).catch(() => ({}));
+  el.querySelector('#mnd-pdf').onclick = async e => {
+    const btn = e.currentTarget, lbl = btn.querySelector('span'), txt = lbl.textContent;
+    btn.disabled = true; lbl.textContent = 'Armando el PDF…';
+    try {
+      const r = await descargarFormatoPdf(j, {
+        firmas: await firmasP, personalLista: cfg_?.personal || [],
+        conFotos: !!el.querySelector('#mnd-pdf-fotos')?.checked, onAvance: t => { lbl.textContent = t; },
+      });
+      toast(r.fotosFaltantes ? `PDF listo; ${r.fotosFaltantes} foto(s) ya no estaban` : `PDF listo (${r.paginas} páginas)`, r.fotosFaltantes ? 'warn' : 'ok');
+    } catch (err) {
+      console.warn('[mant pdf]', err);
+      toast('No se pudo armar el PDF: ' + err.message, 'error', 7000);
+    } finally { btn.disabled = false; lbl.textContent = txt; }
+  };
+  const firmas = await firmasP;
   const p = el.querySelector('#mnd-personal');
   if (p && (j.personal || []).length) p.innerHTML = (j.personal || []).map(x => `
     <div class="mn-persona on">
