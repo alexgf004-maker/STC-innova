@@ -4,19 +4,19 @@
  * de papel que llenaban las cuadrillas, ahora con lo que recogió la app, como
  * evidencia descargable para la oficina. Mismo contenido que el papel, con
  * presentación de documento: encabezado con la marca en cada página, datos en
- * un recuadro, firmas en tarjetas y "Página X de Y".
+ * un recuadro, firmas en tarjetas y "Página X de Y". No agregar datos que no
+ * estén en el formato original (lo pidió la oficina).
  *
- *   Página 1  RESUMEN AL FINAL DE LA JORNADA: subestación, encargado/a,
- *             fecha, llegada/salida, día del trabajo, observaciones en
- *             renglones y el personal con su firma (quien no tiene usuario
- *             en la app va en "Otros", sin firma).
+ *   Página 1  RESUMEN AL FINAL DE LA JORNADA: solo lo del papel:
+ *             subestación, encargado/a, fecha, observaciones en renglones y
+ *             el personal con su firma (sin usuario en la app: "Otros").
  *   Página 2  Actividades (tabla numerada).
  *   Después   Registro fotográfico (6 por página, en orden y con su hora),
  *             si se piden las fotos.
  *
  * Usa jsPDF (global, cargado en index.html). Letra Helvetica: lleva tildes y ñ.
  */
-import { MOMENTOS, fechaTexto, fechaLarga, listaActividades, horaTexto, firmaDe, textoDia } from './mantenimiento_comun.js';
+import { MOMENTOS, fechaTexto, listaActividades, horaTexto, firmaDe } from './mantenimiento_comun.js';
 import { urlFoto } from './mantenimiento_fotos.js';
 
 const ANCHO = 215.9, ALTO = 279.4, MI = 18, MD = ANCHO - 18, UTIL = MD - MI;   // carta, en mm
@@ -42,7 +42,6 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
   const { jsPDF } = window.jspdf || {};
   if (!jsPDF) throw new Error('No se cargó el generador de PDF (revisa la señal y recarga la app)');
   const doc = new jsPDF({ unit: 'mm', format: 'letter' });
-  const generado = new Date();
   const color = (fn, c) => doc[fn](c[0], c[1], c[2]);
   const fuente = (estilo, tam, c = C.tinta) => { doc.setFont('helvetica', estilo); doc.setFontSize(tam); color('setTextColor', c); };
   const sub = `${j.subestacion || 'Subestación'} · ${fechaTexto(j.fecha)}`;
@@ -69,27 +68,25 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
   encabezado('Resumen de la jornada');
   fuente('bold', 17, C.tinta);
   doc.text('RESUMEN AL FINAL DE LA JORNADA', ANCHO / 2, 37, { align: 'center' });
-  fuente('normal', 9.5, C.gris);
-  doc.text(fechaLarga(j.fecha), ANCHO / 2, 43, { align: 'center' });
 
   // Datos en un recuadro de 2 columnas
+  // Solo los datos del formato original: subestación, encargado/a y fecha
   const datos = [
-    ['Subestación', j.subestacion || '—'], ['Fecha', fechaTexto(j.fecha) || '—'],
-    ['Encargado/a de subestación', j.encargadoSubestacion || '—'], ['Día del trabajo', j.diaTrabajo ? `${textoDia(j)} en esta subestación` : '—'],
-    ['Hora de llegada', j.llegada || '—'], ['Hora de salida', j.salida || '—'],
-    ['Estado del trabajo', j.trabajoEstado === 'terminado' ? 'Terminado' : j.trabajoEstado === 'sigue' ? 'Continúa el próximo día' : '—'], ['Registró', j.creadaPorNombre || '—'],
+    ['Subestación', j.subestacion || '—', 0.42],
+    ['Encargado/a de subestación', j.encargadoSubestacion || '—', 0.38],
+    ['Fecha', fechaTexto(j.fecha) || '—', 0.20],
   ];
-  let y = 50;
-  const filaAlto = 12, cajaAlto = Math.ceil(datos.length / 2) * filaAlto + 4;
+  let y = 46;
+  const cajaAlto = 17;
   color('setFillColor', C.fondo); color('setDrawColor', C.borde); doc.setLineWidth(0.3);
   doc.roundedRect(MI, y, UTIL, cajaAlto, 2.5, 2.5, 'FD');
-  doc.line(MI + UTIL / 2, y + 3, MI + UTIL / 2, y + cajaAlto - 3);
-  datos.forEach(([k, v], i) => {
-    const x = MI + 6 + (i % 2) * (UTIL / 2), yy = y + 7 + Math.floor(i / 2) * filaAlto;
-    if (i >= 2 && i % 2 === 0) { color('setDrawColor', C.borde); doc.line(MI + 4, yy - 4.3, MD - 4, yy - 4.3); }
-    fuente('bold', 6.8, C.grisClaro); doc.text(k.toUpperCase(), x, yy);
-    fuente(i < 2 ? 'bold' : 'normal', 10.5, C.tinta);
-    doc.text(doc.splitTextToSize(String(v), UTIL / 2 - 12)[0], x, yy + 5);
+  let x0 = MI;
+  datos.forEach(([k, v, ancho], i) => {
+    const w = UTIL * ancho;
+    if (i) { color('setDrawColor', C.borde); doc.line(x0, y + 3, x0, y + cajaAlto - 3); }
+    fuente('bold', 6.8, C.grisClaro); doc.text(k.toUpperCase(), x0 + 5, y + 6.5);
+    fuente('bold', 10.5, C.tinta); doc.text(doc.splitTextToSize(String(v), w - 9)[0], x0 + 5, y + 12.3);
+    x0 += w;
   });
   y += cajaAlto + 10;
 
@@ -112,7 +109,7 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
   const presentes = j.personal || [];
   const conUsuario = presentes.filter(p => p.uid || !p.sinUsuario);
   const otros = presentes.filter(p => !p.uid && p.sinUsuario);
-  const TW = (UTIL - 6) / 2, TH = 30;
+  const TW = (UTIL - 6) / 2, TH = 28;
   const nuevaPagina = () => { doc.addPage(); encabezado('Resumen de la jornada'); y = 34; };
   if (y + 14 + TH > ALTO - 20) nuevaPagina();
   y = seccion('Personal y firmas', y);
@@ -134,9 +131,7 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
       } catch {}
     }
     color('setDrawColor', C.grisClaro); doc.setLineWidth(0.3); doc.line(x + 8, y + 19.5, x + TW - 8, y + 19.5);
-    fuente('bold', 9, C.tinta); doc.text(String(p.nombre || '').toUpperCase(), x + TW / 2, y + 24, { align: 'center' });
-    fuente('normal', 7, f ? C.gris : [180, 83, 9]);
-    doc.text(f ? `Firmó${f.firmadoEn ? ' a las ' + horaTexto(f.firmadoEn) : ''} desde su teléfono` : 'Sin firma', x + TW / 2, y + 27.5, { align: 'center' });
+    fuente('bold', 9, C.tinta); doc.text(String(p.nombre || '').toUpperCase(), x + TW / 2, y + 24.5, { align: 'center' });
   }
   if (conUsuario.length) y += TH + 7;
   if (otros.length) {
@@ -150,12 +145,9 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
   doc.addPage();
   encabezado('Actividades');
   fuente('bold', 17, C.tinta);
-  doc.text('Actividades realizadas', ANCHO / 2, 37, { align: 'center' });
+  doc.text('Actividades', ANCHO / 2, 37, { align: 'center' });
   const acts = listaActividades(j);
-  const nf = (j.fotos || []).length;
-  fuente('normal', 9.5, C.gris);
-  doc.text(`${acts.length} actividad${acts.length !== 1 ? 'es' : ''} · ${nf} foto${nf !== 1 ? 's' : ''} · ${presentes.length} persona${presentes.length !== 1 ? 's' : ''}`, ANCHO / 2, 43, { align: 'center' });
-  y = 52;
+  y = 46;
   // Cabecera de la tabla
   color('setFillColor', C.marca); doc.roundedRect(MI, y, UTIL, 8, 1.5, 1.5, 'F');
   fuente('bold', 8, [255, 255, 255]); doc.text('N.º', MI + 5, y + 5.4); doc.text('ACTIVIDAD', MI + 18, y + 5.4);
@@ -224,7 +216,6 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
     doc.setPage(p);
     color('setDrawColor', C.borde); doc.setLineWidth(0.3); doc.line(MI, ALTO - 14, MD, ALTO - 14);
     fuente('normal', 7, C.grisClaro);
-    doc.text(`Documento generado por INNOVA STC el ${generado.toLocaleDateString('es-SV')} a las ${generado.toLocaleTimeString('es-SV', { hour: '2-digit', minute: '2-digit' })} · Registró: ${j.creadaPorNombre || '—'}`, MI, ALTO - 9.5);
     doc.text(`Página ${p} de ${total}`, MD, ALTO - 9.5, { align: 'right' });
   }
 
