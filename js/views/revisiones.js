@@ -15,7 +15,7 @@
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
-import { claveDia, fechaLarga, horaTexto, fallasRevision, PUNTOS_VEHICULO_DEFECTO } from '../mantenimiento_comun.js';
+import { claveDia, fechaLarga, horaTexto, fallasRevision, faltanFirmas, PUNTOS_VEHICULO_DEFECTO } from '../mantenimiento_comun.js';
 import { REVISIONES_OFICINA, normalizarConfig, idRevisionPareja, idRevisionTecnico, resultadoMoto, PUNTOS_MOTO, EPP_MOTO } from '../revision_vehiculo.js';
 import { htmlRevision } from './mantenimiento_revision.js';
 import { htmlRevisionMoto } from './revision_moto.js';
@@ -217,7 +217,7 @@ function pintarDia() {
                 : `${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}`) : esc(nombres.join(', ') || 'Sin revisión')}</div>
               ${f.length ? `<div style="font-size:11.5px;color:#fca5a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No: ${f.map(esc).join(', ')}</div>` : ''}
             </div>
-            ${!r ? '<span class="estado-badge warn">Sin revisar</span>' : res ? `<span class="estado-badge ${res.cls}">${esc(res.corto)}</span>` : f.length ? `<span class="estado-badge crit">${f.length} falla${f.length !== 1 ? 's' : ''}</span>` : '<span class="estado-badge ok">Todo bien</span>'}
+            ${!r ? '<span class="estado-badge warn">Sin revisar</span>' : faltanFirmas(r).length ? `<span class="estado-badge warn" title="Falta: ${esc(faltanFirmas(r).map(p => p.nombre).join(', '))}">Faltan firmas</span>` : res ? `<span class="estado-badge ${res.cls}">${esc(res.corto)}</span>` : f.length ? `<span class="estado-badge crit">${f.length} falla${f.length !== 1 ? 's' : ''}</span>` : '<span class="estado-badge ok">Todo bien</span>'}
             ${r ? `<span style="color:var(--text-4);margin-left:4px">${svg(ICO.chev, 16)}</span>` : ''}
           </div>`;
         }).join('')

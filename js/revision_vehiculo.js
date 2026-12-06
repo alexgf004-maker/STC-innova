@@ -6,7 +6,8 @@
  * con cantidad y Sí/No. Sin la sección de materiales (se controla en Bodega).
  *
  * Una por pareja al día: cambios_revisiones/{fecha}_{pareja}; la llena
- * cualquiera de los dos y al compañero ya le aparece hecha.
+ * cualquiera de los dos y FIRMAN LOS DOS (cada uno desde su teléfono): las
+ * órdenes y el mapa se abren cuando está la última firma.
  * Obligatoria: el router no deja entrar a Órdenes ni Mapa sin ella
  * (faltaRevision / pantallaPendiente). Si no se puede comprobar (sin señal,
  * sin permiso en las reglas, tarda mucho) NO se bloquea: nunca dejar a una
@@ -27,7 +28,7 @@
  */
 import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
-import { claveDia, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, COL_REVISIONES } from './mantenimiento_comun.js';
+import { claveDia, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, COL_REVISIONES, faltanFirmas } from './mantenimiento_comun.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const ESPERA_MS = 4000;
@@ -149,15 +150,31 @@ export function areaConRevision(session, tabId) {
   return a && (!tabId || a.tabs.includes(tabId)) ? area : null;
 }
 
-// Ya hecha hoy (para no volver a leer en cada pantalla)
+// Ya hecha hoy y con todas las firmas (para no volver a leer en cada pantalla)
 const hechas_ = new Set();
 const claveHoy = session => AREAS_REVISION[session.asignacionActual?.area]?.por === 'tecnico'
   ? idRevisionTecnico(claveDia(), session.uid)
   : idRevisionPareja(claveDia(), session.asignacionActual?.destino);
+const refHoy = session => db.collection(AREAS_REVISION[areaConRevision(session)].col).doc(claveHoy(session));
 
 /**
- * true si a la pareja le falta la revisión de hoy. Si no se puede saber
- * (sin señal, sin permiso, tarda más de 4 s) devuelve false: no se bloquea.
+ * Estado de la revisión de hoy para quien usa el teléfono:
+ *   'sin'      no está hecha
+ *   'firmar'   está hecha y le falta SU firma
+ *   'esperar'  él ya firmó; falta la firma de otro (desde su teléfono)
+ *   'lista'    hecha y firmada por todos
+ */
+function estadoDe(r, session) {
+  if (!r) return 'sin';
+  const faltan = faltanFirmas(r);
+  if (!faltan.length) return 'lista';
+  return faltan.some(p => p.uid === session.uid) ? 'firmar' : 'esperar';
+}
+
+/**
+ * true si a la pareja (o al técnico) le falta la revisión de hoy o alguna firma.
+ * Si no se puede saber (sin señal, sin permiso, tarda más de 4 s) devuelve
+ * false: no se bloquea.
  */
 export async function faltaRevision(session) {
   const area = areaConRevision(session);
@@ -166,10 +183,10 @@ export async function faltaRevision(session) {
   if (hechas_.has(id)) return false;
   try {
     const snap = await Promise.race([
-      db.collection(AREAS_REVISION[area].col).doc(id).get(),
+      refHoy(session).get(),
       new Promise((_, rej) => setTimeout(() => rej(new Error('tardó demasiado')), ESPERA_MS)),
     ]);
-    if (snap.exists) { hechas_.add(id); return false; }
+    if (estadoDe(snap.exists ? snap.data() : null, session) === 'lista') { hechas_.add(id); return false; }
     return true;
   } catch (err) {
     console.warn('[revisión vehículo] no se pudo comprobar, no se bloquea:', err.message);
@@ -177,14 +194,22 @@ export async function faltaRevision(session) {
   }
 }
 
-/** Abre el formulario de la revisión del área (pareja o moto). onListo() al guardarla. */
+// Los de la pareja asignados hoy (filtrando por área: ver CLAUDE.md)
+async function integrantesPareja(area, destino) {
+  const snap = await db.collection('users').where('asignacionActual.area', '==', area).where('asignacionActual.destino', '==', destino).get();
+  return snap.docs.filter(d => d.data().active !== false && d.data().role === 'tecnico')
+    .map(d => ({ uid: d.id, nombre: d.data().displayName || d.data().username || 'Sin nombre' }));
+}
+
+/** Abre el formulario de la revisión del área (pareja o moto). onListo(revision) al guardarla. */
 export async function abrirRevisionPareja(session, onListo) {
   const area = areaConRevision(session);
   if (!area) return;
   const a = AREAS_REVISION[area];
+  const alGuardar = r => { if (estadoDe(r, session) === 'lista') hechas_.add(claveHoy(session)); onListo?.(r); };
   if (a.tipo === 'moto') {
     const [cfg, mod] = await Promise.all([leerConfig(area), import('./views/revision_moto.js')]);
-    mod.abrirRevisionMoto({ session, cfg, onGuardada: () => { hechas_.add(claveHoy(session)); onListo?.(); } });
+    mod.abrirRevisionMoto({ session, cfg, onGuardada: alGuardar });
     return;
   }
   const destino = session.asignacionActual?.destino || '';
@@ -195,50 +220,122 @@ export async function abrirRevisionPareja(session, onListo) {
       col: a.col, porVehiculo: false, clave: area,
       idDoc: () => idRevisionPareja(claveDia(), destino),
       extra: { area, pareja: destino },
+      integrantes: () => integrantesPareja(area, destino),
       listo: 'Ya puedes ver tus órdenes.',
     },
-    onGuardada: () => { hechas_.add(claveHoy(session)); onListo?.(); },
+    onGuardada: alGuardar,
   });
+}
+
+/** Ver la revisión de hoy (con su PDF y, si le falta, para firmarla). */
+async function verHoy(session, r, onCambio) {
+  if (AREAS_REVISION[areaConRevision(session)]?.tipo === 'moto') {
+    (await import('./views/revision_moto.js')).verRevisionMoto(r);
+    return;
+  }
+  (await import('./views/mantenimiento_revision.js')).verRevision(r, { session, onCambio });
 }
 
 const ICO_MOTO = '<circle cx="5" cy="16" r="3"/><circle cx="19" cy="16" r="3"/><path d="M7.5 14h5l4-4H6m1.5 4l4-4"/><path d="M13 6h2l1.5 3l2 4"/>';
 const ICO_CAMION = '<path d="M4 17H2v-5h9V7h5.5l3.5 5h1a1 1 0 011 1v4h-1"/><path d="M8.5 17h7"/><path d="M13 7v5h7"/><circle cx="6.2" cy="17.5" r="2.2"/><circle cx="17.8" cy="17.5" r="2.2"/>';
 const svg = (d, n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
+const nombres = lista => lista.map(p => p.nombre).join(' y ');
 
-/** Pantalla en lugar de Órdenes / Mapa mientras falte la revisión del día. */
+/**
+ * Pantalla en lugar de Órdenes / Mapa mientras falte la revisión del día o una
+ * firma. Escucha la revisión: cuando firma el último, entra sola (onListo).
+ * Si no se puede leer, no bloquea.
+ */
 export function pantallaPendiente(container, session, onListo) {
   const area = areaConRevision(session);
   const moto = AREAS_REVISION[area]?.tipo === 'moto';
-  const t = moto
-    ? { tit: 'Primero, el checklist de la moto', txt: 'Antes de salir, revisa tu motocicleta y tu equipo de protección. Sin el checklist no se ven las órdenes ni el mapa.', btn: 'Llenar el checklist', pie: 'una por técnico al día' }
-    : { tit: 'Primero, la revisión del vehículo', txt: `Antes de salir, revisa el vehículo y las herramientas de la pareja (${esc(session.asignacionActual?.destino || '')}). Sin ella no se ven las órdenes ni el mapa. La llena cualquiera de los dos.`, btn: 'Hacer la revisión', pie: 'una por pareja al día' };
-  container.innerHTML = `
-    <div class="ds-view anim-up">
-      <div class="dev-module" style="margin-top:16px;padding:28px 20px">
-        <div style="width:64px;height:64px;border-radius:20px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;color:#fbbf24;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35)">${svg(moto ? ICO_MOTO : ICO_CAMION, 30)}</div>
-        <div class="dev-title" style="font-size:17px;color:#fff">${t.tit}</div>
-        <p style="font-size:13px">${t.txt}</p>
-        <button class="btn-primary full" id="rv-ir" style="margin-top:16px">${t.btn}</button>
-        <div style="font-size:11px;color:var(--text-4);margin-top:10px">${esc(AREAS_REVISION[area]?.nombre || '')} · ${t.pie}</div>
-      </div>
-    </div>`;
-  container.querySelector('#rv-ir').onclick = () => abrirRevisionPareja(session, onListo);
+  const id = claveHoy(session);
+  container.innerHTML = `<div class="ds-view anim-up"><div class="dev-module" id="rv-pend" style="margin-top:16px;padding:28px 20px">
+    <div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div></div></div>`;
+  const caja = container.querySelector('#rv-pend');
+  let r = null, off = null, terminado = false;
+  const listo = () => { if (terminado) return; terminado = true; off?.(); hechas_.add(id); onListo?.(); };
+  const pintar = () => {
+    const est = estadoDe(r, session);
+    const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
+    const t = est === 'sin'
+      ? (moto
+        ? { tit: 'Primero, el checklist de la moto', txt: 'Antes de salir, revisa tu motocicleta y tu equipo de protección. Sin el checklist no se ven las órdenes ni el mapa.', btn: 'Llenar el checklist', id: 'rv-ir', pie: 'una por técnico al día' }
+        : { tit: 'Primero, la revisión del vehículo', txt: `Antes de salir, revisa el vehículo y las herramientas de la pareja (${esc(session.asignacionActual?.destino || '')}). Sin ella no se ven las órdenes ni el mapa. La llena cualquiera de los dos y firman los dos.`, btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una por pareja al día' })
+      : est === 'firmar'
+        ? { tit: 'Falta tu firma', txt: `${esc(r.revisadoPorNombre || 'Tu compañero')} ya hizo la revisión del vehículo. Revísala y fírmala para ver tus órdenes y el mapa.`, btn: 'Ver y firmar', id: 'rv-firmar', pie: 'firman los dos de la pareja' }
+        : { tit: 'Esperando la otra firma', txt: `Falta la firma de ${esc(nombres(faltan))} desde su teléfono. Cuando firme, se abren tus órdenes solas.`, btn: 'Ver la revisión', id: 'rv-ver', pie: 'firman los dos de la pareja' };
+    caja.innerHTML = `
+      <div style="width:64px;height:64px;border-radius:20px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;color:#fbbf24;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35)">${svg(moto ? ICO_MOTO : ICO_CAMION, 30)}</div>
+      <div class="dev-title" style="font-size:17px;color:#fff">${t.tit}</div>
+      <p style="font-size:13px">${t.txt}</p>
+      <button class="${est === 'esperar' ? 'btn-action outline' : 'btn-primary full'}" id="${t.id}" style="margin-top:16px">${t.btn}</button>
+      <div style="font-size:11px;color:var(--text-4);margin-top:10px">${esc(AREAS_REVISION[area]?.nombre || '')} · ${t.pie}</div>`;
+    caja.querySelector(`#${t.id}`).onclick = () => est === 'sin'
+      ? abrirRevisionPareja(session, nueva => { r = nueva; if (estadoDe(r, session) === 'lista') listo(); else pintar(); })
+      : verHoy(session, r, nueva => { r = nueva; if (estadoDe(r, session) === 'lista') listo(); else pintar(); });
+  };
+  try {
+    off = refHoy(session).onSnapshot(s => {
+      if (terminado) return;
+      if (!container.contains(caja)) { off?.(); return; }   // ya se fue a otra pantalla
+      r = s.exists ? { id: s.id, ...s.data() } : null;
+      if (estadoDe(r, session) === 'lista') { listo(); return; }
+      pintar();
+    }, err => { console.warn('[revisión vehículo] no se pudo escuchar, no se bloquea:', err.message); listo(); });
+  } catch (err) { listo(); }
 }
 
-/** Aviso en el Inicio del técnico si falta la revisión (no bloquea el Inicio). */
+/**
+ * Tarjeta arriba del Inicio del técnico: pendiente (llenar, firmar o esperar
+ * la otra firma) o, ya lista, para ver la de hoy y su formato en PDF.
+ */
 export async function avisoInicio(container, session) {
   const area = areaConRevision(session);
-  if (!area || !(await faltaRevision(session)) || !container.isConnected) return;
+  if (!area || !container.isConnected) return;
   const moto = AREAS_REVISION[area]?.tipo === 'moto';
   const vista = container.querySelector('.ds-view') || container;
-  if (vista.querySelector('#rv-aviso')) return;
-  const el = document.createElement('div');
-  el.id = 'rv-aviso';
-  el.className = 'mn-revision-card pend';
-  el.innerHTML = `<span style="color:#fbbf24">${svg(moto ? ICO_MOTO : ICO_CAMION, 22)}</span>
-    <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">${moto ? 'Checklist de la moto pendiente' : 'Revisión del vehículo pendiente'}</div>
-      <div style="font-size:12px;color:var(--text-3)">Antes de salir. Sin ella no se ven las órdenes ni el mapa.</div></div>
-    <span class="estado-badge warn">Revisar</span>`;
-  el.onclick = () => abrirRevisionPareja(session, () => el.remove());
-  vista.prepend(el);
+  let off = null, r;
+  const pintar = () => {
+    if (!container.isConnected) { off?.(); return; }
+    vista.querySelector('#rv-aviso')?.remove();
+    vista.querySelector('#rv-lista')?.remove();
+    const est = estadoDe(r, session);
+    const el = document.createElement('div');
+    const que = moto ? 'Checklist de la moto' : 'Revisión del vehículo';
+    if (est === 'lista') {
+      el.id = 'rv-lista';
+      el.className = 'mn-revision-card ok';
+      el.style.marginBottom = '12px';
+      el.innerHTML = `<span style="color:#86efac">${svg(moto ? ICO_MOTO : ICO_CAMION, 22)}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">${que} de hoy lista</div>
+          <div style="font-size:12px;color:var(--text-3)">${esc(r.revisadoPorNombre || '')}${r.vehiculo ? ` · ${esc(r.vehiculo)}` : ''}. Toca para ver el formato.</div></div>
+        <span class="estado-badge ok">Ver</span>`;
+      el.onclick = () => verHoy(session, r, nueva => { r = nueva; pintar(); });
+    } else {
+      const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
+      const tx = est === 'sin'
+        ? { tit: `${que} pendiente`, sub: 'Antes de salir. Sin ella no se ven las órdenes ni el mapa.', badge: 'Revisar' }
+        : est === 'firmar'
+          ? { tit: 'Falta tu firma en la revisión', sub: `La hizo ${esc(r.revisadoPorNombre || 'tu compañero')}. Sin tu firma no se ven las órdenes.`, badge: 'Firmar' }
+          : { tit: 'Esperando la otra firma', sub: `Falta la firma de ${esc(nombres(faltan))} desde su teléfono.`, badge: 'Ver' };
+      el.id = 'rv-aviso';
+      el.className = 'mn-revision-card pend';
+      el.innerHTML = `<span style="color:#fbbf24">${svg(moto ? ICO_MOTO : ICO_CAMION, 22)}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">${tx.tit}</div>
+          <div style="font-size:12px;color:var(--text-3)">${tx.sub}</div></div>
+        <span class="estado-badge warn">${tx.badge}</span>`;
+      el.onclick = () => est === 'sin'
+        ? abrirRevisionPareja(session, nueva => { r = nueva; pintar(); })
+        : verHoy(session, r, nueva => { r = nueva; pintar(); });
+    }
+    vista.prepend(el);
+  };
+  try {
+    off = refHoy(session).onSnapshot(s => {
+      r = s.exists ? { id: s.id, ...s.data() } : null;
+      if (estadoDe(r, session) === 'lista') hechas_.add(claveHoy(session));
+      pintar();
+    }, err => console.warn('[revisión vehículo] aviso:', err.message));
+  } catch {}
 }

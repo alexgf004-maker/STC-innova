@@ -163,6 +163,16 @@ export const firmaDe = (firmas, p) => (p.uid && firmas[p.uid]) || firmas['nombre
 /** Texto "Día 2 del trabajo" / "Día 1" de una jornada. */
 export const textoDia = j => j?.diaTrabajo ? `Día ${j.diaTrabajo}` : '';
 
+/**
+ * Quiénes faltan por firmar una revisión de vehículo: r.personal [{ uid, nombre }]
+ * contra r.firmas { uid: { nombre, imagen, firmadoEn } }. Las revisiones de antes
+ * de las firmas (sin personal) no piden firmas.
+ */
+export function faltanFirmas(r) {
+  const firmas = r?.firmas || {};
+  return (Array.isArray(r?.personal) ? r.personal : []).filter(p => p?.uid && !firmas[p.uid]);
+}
+
 /** Fallas de una revisión: los puntos, herramientas y EPP (moto) marcados "No". */
 export function fallasRevision(r) {
   return [...(r?.puntos || []).filter(p => p.ok === false).map(p => p.nombre),

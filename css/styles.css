@@ -2914,3 +2914,8 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .mn-seg button.on[data-v="na"] { background: #64748b; color: #fff; box-shadow: 0 4px 12px -4px rgba(100,116,139,.7); }
 .mn-ck.na { background: rgba(148,163,184,.08); border-color: rgba(148,163,184,.3); }
 .mn-ck-est.na { background: rgba(148,163,184,.16); color: #cbd5e1; }
+/* Revisión de vehículo: quiénes van (todos firman) */
+.mn-chip-sel { display: inline-flex; align-items: center; height: 34px; padding: 0 13px; border-radius: 999px; border: 1.5px solid var(--border-md);
+  background: transparent; color: var(--text-2); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mn-chip-sel.on { color: #fff; border-color: var(--tema-acento, #fb8c5a); background: color-mix(in srgb, var(--tema-acento, #fb8c5a) 20%, transparent); }
+.mn-chip-sel:disabled { opacity: 1; cursor: default; }

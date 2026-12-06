@@ -23,6 +23,8 @@
  *                           conductor, modelo, hora; inspección con OK / No OK y
  *                           comentario; EPP con Sí / No y observación; observaciones,
  *                           resultado general y la firma del conductor. Una hoja.
+ *   (Con { abrir: true } la revisión y el checklist se abren para verlos, en
+ *   lugar de descargarse: es la vista previa del técnico.)
  *   Revisión de vehículo    fecha, equipo N°, revisado por; puntos del
  *                           vehículo con Sí/No; comentarios; equipos y
  *                           herramientas con cantidad y Sí/No.
@@ -44,6 +46,18 @@ const C = {
 const ACENTO = { 'Mantenimiento no eléctrico': [194, 80, 42], 'Cambio de medidores': [13, 148, 136], Factibilidades: [219, 39, 119] };
 
 const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
+
+// Descarga el PDF o, con abrir y la pestaña que abrió quien llama EN EL MISMO
+// TOQUE (si se abre después, el teléfono la bloquea), lo muestra ahí: vista
+// previa del técnico. Sin pestaña (Android: Chrome no muestra PDF en una
+// pestaña, o el teléfono no la dejó abrir) se descarga y lo abre su visor.
+function entregar(doc, nombre, abrir, ventana) {
+  if (abrir && ventana && !ventana.closed) {
+    try { ventana.location.href = doc.output('bloburl'); return; } catch {}
+  }
+  try { ventana?.close(); } catch {}
+  doc.save(nombre);
+}
 
 function blobADataUrl(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
@@ -322,8 +336,8 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
  * PDF de la revisión de vehículo (hoja "Check list" de papel): puntos del
  * vehículo con Sí/No, comentarios, y equipos y herramientas con cantidad y Sí/No.
  */
-export function descargarRevisionPdf(r) {
-  if (r.area === 'Factibilidades') return descargarChecklistMotoPdf(r);
+export function descargarRevisionPdf(r, { abrir = false, ventana = null } = {}) {
+  if (r.area === 'Factibilidades') return descargarChecklistMotoPdf(r, { abrir, ventana });
   const P = crearDoc(r.area === 'CAMBIOS' ? 'Cambio de medidores' : 'Mantenimiento no eléctrico');
   const { doc, fuente } = P;
 
@@ -347,19 +361,40 @@ export function descargarRevisionPdf(r) {
     (r.puntos || []).map(f => [f.nombre, si(f), no(f)]), y, { ajustar: 0 });
   y += 6;
 
-  y = P.seccion('Comentarios', P.asegurar(y, 14));
-  const com = r.comentarios ? doc.splitTextToSize(String(r.comentarios), UTIL) : [];
-  if (com.length) { fuente('normal', 9.5, C.texto); doc.text(com, MI, y + 2); y += com.length * 5 - 1; }
-  else { fuente('italic', 9, C.grisClaro); doc.text('Sin comentarios', MI, y + 2); y += 4; }
-  y += 6;
+  // Comentarios (izquierda) y firmas de todos los que van (derecha)
+  const personas = (r.personal || []).length ? r.personal : [{ uid: '', nombre: r.revisadoPorNombre || '' }];
+  const LW = UTIL * 0.42, xF = MI + LW + 8, wF = MD - xF, FW = (wF - 6) / 2, FH = 19;
+  const com = r.comentarios ? (fuente('normal', 9, C.texto), doc.splitTextToSize(String(r.comentarios), LW)) : [];
+  const altoBloque = Math.max(com.length * 4.6 + 2, Math.ceil(personas.length / 2) * FH);
+  y = P.asegurar(y, 5 + altoBloque);
+  P.etiqueta('Comentarios', MI, y);
+  P.etiqueta('Firmas', xF, y);
+  y += 5;
+  if (com.length) { fuente('normal', 9, C.texto); doc.text(com, MI, y + 2, { lineHeightFactor: 1.3 }); }
+  else { fuente('italic', 9, C.grisClaro); doc.text('Sin comentarios', MI, y + 2); }
+  personas.forEach((p, i) => {
+    const x = xF + (i % 2) * (FW + 6), yy = y + Math.floor(i / 2) * FH - 3;
+    const f = (r.firmas || {})[p.uid];
+    if (f?.imagen) {
+      try {
+        const pr = doc.getImageProperties(f.imagen), k = pr.width / pr.height;
+        let h = 11, w = h * k;
+        if (w > FW) { w = FW; h = w / k; }
+        doc.addImage(f.imagen, 'PNG', x, yy + 12 - h, w, h);
+      } catch {}
+    }
+    P.linea(yy + 12.5, C.tinta, x, x + FW);
+    fuente('bold', 7.5, C.tinta); doc.text(doc.splitTextToSize(String(p.nombre || ''), FW)[0], x, yy + 16);
+  });
+  y += altoBloque + 4;
 
   y = P.seccion('Revisión de equipos y herramientas', P.asegurar(y, 20));
   P.tablaDoble([{ t: 'Cant.', x: 0, w: 7, align: 'center' }, { t: 'Descripción', x: 10, w: cS - 12 }, ...SI_NO],
-    (r.herramientas || []).map(f => [f.cantidad != null && f.cantidad !== '' ? String(f.cantidad) : '', f.nombre, si(f), no(f)]), y, { ajustar: 1 });
+    (r.herramientas || []).map(f => [f.cantidad != null && f.cantidad !== '' ? String(f.cantidad) : '', f.nombre, si(f), no(f)]), y, { ajustar: 1, alto: 4.05 });
 
   const total = P.numerarPaginas();
   const nombre = String(r.vehiculo || 'vehiculo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_');
-  doc.save(`Revision_vehiculo_${nombre}_${r.fecha}.pdf`);
+  entregar(doc, `Revision_vehiculo_${nombre}_${r.fecha}.pdf`, abrir, ventana);
   return { paginas: total };
 }
 
@@ -368,7 +403,7 @@ export function descargarRevisionPdf(r) {
  * inspección (OK / No OK y comentario), EPP (Sí / No y observación) y abajo,
  * en tres columnas, observaciones generales, resultado general y la firma.
  */
-export function descargarChecklistMotoPdf(r) {
+export function descargarChecklistMotoPdf(r, { abrir = false, ventana = null } = {}) {
   const P = crearDoc('Factibilidades');
   const { doc, color, fuente, espaciado } = P;
   const km = r.kilometraje != null && r.kilometraje !== '' ? `${Number(r.kilometraje).toLocaleString('es-SV')} km` : '';
@@ -445,6 +480,6 @@ export function descargarChecklistMotoPdf(r) {
 
   const total = P.numerarPaginas();
   const nombre = String(r.placa || r.vehiculo || 'moto').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_');
-  doc.save(`Checklist_moto_${nombre}_${r.fecha}.pdf`);
+  entregar(doc, `Checklist_moto_${nombre}_${r.fecha}.pdf`, abrir, ventana);
   return { paginas: total };
 }

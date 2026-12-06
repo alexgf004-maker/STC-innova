@@ -123,15 +123,23 @@ service cloud.firestore {
       allow delete: if isAdminOrAsistente()
         || (esMantenimiento() && resource.data.creadoPor == request.auth.uid);
     }
+    // Firmar una revisión de vehículo desde el propio teléfono: solo quien va en
+    // ella (personalUids) y solo agregando SU firma (firmas.{uid}); nada más cambia.
+    function soloMiFirma() {
+      return request.auth.uid in resource.data.get("personalUids", [])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["firmas"])
+        && request.resource.data.firmas.diff(resource.data.get("firmas", {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
     // Revisión de vehículo antes de salir: una por vehículo al día (el id es
-    // fecha_vehiculo y solo se puede crear, no sobrescribir); la oficina la
-    // puede borrar para que la repitan.
+    // fecha_vehiculo y solo se puede crear, no sobrescribir); la firman todos
+    // los que van; la oficina la puede borrar para que la repitan.
     match /mantenimiento_revisiones/{id} {
       allow read: if isAdminOrAsistente() || esMantenimiento();
       allow create: if (isAdminOrAsistente() || esMantenimiento())
         && request.resource.data.revisadoPor == request.auth.uid
         && id == request.resource.data.fecha + "_" + request.resource.data.vehiculoId;
-      allow update, delete: if isAdminOrAsistente();
+      allow update: if isAdminOrAsistente() || (esMantenimiento() && soloMiFirma());
+      allow delete: if isAdminOrAsistente();
     }
     match /mantenimiento_firmas/{id} {
       allow read: if isAdminOrAsistente()
@@ -146,14 +154,19 @@ service cloud.firestore {
 
     // Revisión de vehículo de las parejas de Cambios (antes de salir): una
     // por pareja al día (id fecha_pareja); la crea cualquiera de la pareja y
-    // no se sobrescribe. La oficina la ve, la borra y maneja la config.
+    // no se sobrescribe; la firman los dos (cada uno solo agrega su firma).
+    // La oficina la ve, la borra y maneja la config.
     match /cambios_revisiones/{id} {
       allow read: if isAdminOrAsistente()
         || (isActive() && miAsignacion().get("area", "") == "CAMBIOS");
       allow create: if isActive() && miAsignacion().get("area", "") == "CAMBIOS"
         && request.resource.data.revisadoPor == request.auth.uid
         && request.resource.data.pareja == miAsignacion().get("destino", "");
-      allow update, delete: if isAdminOrAsistente();
+      allow update: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "CAMBIOS"
+            && resource.data.pareja == miAsignacion().get("destino", "")
+            && soloMiFirma());
+      allow delete: if isAdminOrAsistente();
     }
     // Checklist de motocicleta de Factibilidades (antes de salir): uno por
     // técnico al día (id fecha_uid); lo crea el propio técnico y no se

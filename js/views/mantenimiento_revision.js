@@ -13,13 +13,22 @@
  * También la usa Cambio de Medidores (js/revision_vehiculo.js) con otro
  * `destino`: su colección, una por pareja al día y sus herramientas.
  *
+ * Firmas: la firman TODOS los que van en el vehículo, cada uno desde su
+ * teléfono. Quien la llena firma al guardar; los demás, después, desde
+ * verRevision. En Mantenimiento quien la llena marca quiénes van (del personal
+ * asignado al área); en Cambios son los dos de la pareja (destino.integrantes).
+ * Se guarda personal [{ uid, nombre }], personalUids y firmas { uid: { nombre,
+ * imagen, firmadoEn } }. Mientras falte una firma no se ven las órdenes
+ * (Cambios) ni se inicia la jornada (Mantenimiento): ver faltanFirmas.
+ *
  * Exporta: abrirRevision({ session, cfg, revisionesHoy, onGuardada, destino }),
- *          verRevision(r), htmlRevision(r), cerrarHojaRevision()
+ *          verRevision(r, { session, onCambio }), htmlRevision(r), cerrarHojaRevision()
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
 import { mejorarSelects } from '../selector.js';
-import { COL_REVISIONES, idRevision, claveDia, fechaLarga, horaTexto, fallasRevision } from '../mantenimiento_comun.js';
+import { abrirPad } from '../firma_pad.js';
+import { COL_REVISIONES, idRevision, claveDia, fechaLarga, horaTexto, fallasRevision, faltanFirmas, personalAsignado } from '../mantenimiento_comun.js';
 
 const ID = 'mn-hoja-revision';
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -27,7 +36,11 @@ const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="current
 const ICO = {
   cerrar: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   check:  '<polyline points="20 6 9 17 4 12"/>',
+  firma:  '<path d="M3 17c3-4 5-9 7-9s-1 9 2 9 3-5 5-5 2 3 4 3"/><line x1="3" y1="21" x2="21" y2="21"/>',
+  doc:    '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
 };
+// Colección de una revisión (Cambios o Mantenimiento)
+const colDe = r => (r?.area === 'CAMBIOS' ? 'cambios_revisiones' : COL_REVISIONES);
 const BORRADOR = 'mant_revision_borrador';
 const idVehiculo = nombre => String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'SIN-NUMERO';
 
@@ -76,13 +89,54 @@ export function htmlRevision(r) {
     ${fallas.length ? `<div class="mn-fallas"><b>${fallas.length} punto${fallas.length !== 1 ? 's' : ''} en "No":</b> ${fallas.map(esc).join(', ')}</div>` : '<div class="mn-firmado" style="margin:0 0 12px">Todo en "Sí".</div>'}
     ${bloque(1, 'Revisión de vehículo', (r.puntos || []).map(p => fila(p)).join(''))}
     ${bloque(2, 'Comentarios', `<div style="white-space:pre-wrap;font-size:13.5px;color:#f1f5f9">${esc(r.comentarios) || '<span style="color:var(--text-4)">Sin comentarios</span>'}</div>`)}
-    ${bloque(3, 'Equipos y herramientas', (r.herramientas || []).map(h => fila(h, true)).join(''))}`;
+    ${bloque(3, 'Equipos y herramientas', (r.herramientas || []).map(h => fila(h, true)).join(''))}
+    ${(r.personal || []).length ? bloque(4, 'Firmas', htmlFirmas(r)) : ''}`;
 }
 
-/** Ver una revisión ya hecha (de solo lectura). */
-export function verRevision(r) {
+// Cada persona con su firma (o "Falta firmar")
+function htmlFirmas(r) {
+  const firmas = r.firmas || {};
+  return (r.personal || []).map(p => {
+    const f = firmas[p.uid];
+    return `<div class="mn-ck ${f ? 'si' : ''}"><div class="mn-ck-txt">${esc(p.nombre)}</div>
+      ${f?.imagen ? `<img class="mn-firma-mini" src="${esc(f.imagen)}" alt="Firma"/>` : '<span class="estado-badge warn">Falta firmar</span>'}</div>`;
+  }).join('');
+}
+
+/**
+ * Ver una revisión ya hecha. Con `session` (el técnico): botón para ver el
+ * formato en PDF y, si le falta firmar, para firmarla desde su teléfono.
+ * onCambio(revision) cuando firma.
+ */
+export function verRevision(r, { session = null, onCambio } = {}) {
   const c = hoja('Revisión de vehículo', esc(fechaLarga(r.fecha)));
-  c.innerHTML = htmlRevision(r);
+  const pintar = () => {
+    const meFalta = session && faltanFirmas(r).some(p => p.uid === session.uid);
+    const faltan = faltanFirmas(r);
+    c.innerHTML = `
+      ${meFalta ? `<div class="mn-nota" style="margin:0 0 10px">Revisa que todo esté bien y fírmala. ${faltan.length > 1 ? `También falta: ${faltan.filter(p => p.uid !== session.uid).map(p => esc(p.nombre)).join(', ')}.` : ''}</div>
+        <button class="btn-primary full" id="mnr-firmar" style="margin:0 0 12px">${svg(ICO.firma, 16)}<span style="margin-left:6px">Firmar la revisión</span></button>`
+        : session && faltan.length ? `<div class="mn-nota" style="margin:0 0 10px">Falta la firma de ${faltan.map(p => esc(p.nombre)).join(', ')}, desde su teléfono.</div>` : ''}
+      ${session ? `<button class="btn-action outline" id="mnr-pdf" style="margin:0 0 14px">${svg(ICO.doc, 16)}Ver formato (PDF)</button>` : ''}
+      ${htmlRevision(r)}`;
+    c.querySelector('#mnr-pdf')?.addEventListener('click', async () => {
+      // La pestaña de la vista previa se abre en el mismo toque (si no, el teléfono la bloquea)
+      const ventana = /Android/i.test(navigator.userAgent || '') ? null : (() => { try { return window.open('', '_blank'); } catch { return null; } })();
+      try { (await import('../mantenimiento_pdf.js')).descargarRevisionPdf(r, { abrir: true, ventana }); }
+      catch (err) { try { ventana?.close(); } catch {} toast('No se pudo armar el PDF: ' + err.message, 'error', 7000); }
+    });
+    c.querySelector('#mnr-firmar')?.addEventListener('click', () => abrirPad(session.displayName || '', imagen => {
+      const firma = { nombre: session.displayName || '', imagen, firmadoEn: Date.now() };
+      // Sin await: sin señal se manda al volver
+      db.collection(colDe(r)).doc(r.id).update({ [`firmas.${session.uid}`]: firma })
+        .catch(err => toast('No se pudo guardar la firma: ' + (err.code === 'permission-denied' ? 'no estás en esta revisión o falta el permiso' : err.message), 'error', 7000));
+      r = { ...r, firmas: { ...(r.firmas || {}), [session.uid]: firma } };
+      toast(faltanFirmas(r).length ? 'Firma guardada' : 'Firma guardada. Ya firmaron todos.', 'ok');
+      pintar();
+      onCambio?.(r);
+    }));
+  };
+  pintar();
 }
 
 /**
@@ -100,13 +154,18 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
   let b = null;
   try { b = JSON.parse(localStorage.getItem(BORR) || 'null'); } catch {}
   if (!b || b.fecha !== fecha) b = null;
+  const yo = { uid: session.uid, nombre: session.displayName || '' };
   const st = {
     vehiculoId: b?.vehiculoId || '', vehiculo: b?.vehiculo || '',
+    // Quiénes van (firman todos) y la firma de quien la llena
+    van: Array.isArray(b?.van) && b.van.length ? b.van : [yo.uid], firma: b?.firma || '',
     puntos: cfg.puntosVehiculo.map(n => ({ nombre: n, ok: b?.puntos?.find(x => x.nombre === n)?.ok ?? null })),
     herramientas: cfg.herramientas.map(n => { const x = b?.herramientas?.find(y => y.nombre === n); return { nombre: n, cantidad: x?.cantidad || '', ok: x?.ok ?? null }; }),
     comentarios: b?.comentarios || '',
   };
   const guardarBorrador = () => { try { localStorage.setItem(BORR, JSON.stringify({ fecha, ...st })); } catch {} };
+  // Personal que puede ir: Mantenimiento elige del personal del área; Cambios es la pareja
+  let gente = [yo];
   const c = hoja('Revisión de vehículo', `${esc(fechaLarga(fecha))} · antes de salir`);
   const yaHecha = id => d.porVehiculo ? revisionesHoy.find(r => r.vehiculoId === id) : null;
   const enLista = cfg.vehiculos.some(v => v.id === st.vehiculoId);
@@ -133,6 +192,10 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
           <div class="mn-ck-txt">${esc(h.nombre)}</div>
           <input class="form-input mn-cant-in" type="number" inputmode="numeric" min="0" data-cant="${i}" value="${esc(h.cantidad)}" placeholder="Cant."/>
           ${sn('h', i, h.ok)}</div>`).join(''), '<span id="mnr-n-h"></span>', 'mnr-b-h')}
+      ${bloque(5, d.porVehiculo ? 'Quiénes van y firmas' : 'Firmas', `
+        <div id="mnr-gente"><div class="mn-nota">Cargando…</div></div>
+        <div class="mn-nota" style="margin:8px 0 10px">${d.porVehiculo ? 'Marca a todos los que van en el vehículo.' : 'Firman los dos de la pareja.'} Tú firmas ahora; los demás, desde su teléfono. Mientras falte una firma, ${d.porVehiculo ? 'no se puede iniciar la jornada' : 'no se ven las órdenes ni el mapa'}.</div>
+        <div id="mnr-mifirma"></div>`, '', 'mnr-b-firma')}
       <div class="mn-pie">
         <div class="mn-progreso" id="mnr-prog"><span id="mnr-prog-txt"></span><div class="mn-progreso-bar"><i id="mnr-prog-bar"></i></div></div>
         <button class="btn-primary full" id="mnr-guardar">${svg(ICO.check, 16)}<span style="margin-left:6px">Guardar revisión</span></button>
@@ -141,10 +204,46 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
 
   mejorarSelects(c);
 
+  const pintarGente = () => {
+    const el = c.querySelector('#mnr-gente');
+    if (!el) return;
+    if (d.porVehiculo) {
+      el.innerHTML = `<div class="mn-chips">${gente.map(p => `<button type="button" class="mn-chip-sel ${st.van.includes(p.uid) ? 'on' : ''}" data-van="${esc(p.uid)}" ${p.uid === yo.uid ? 'disabled' : ''}>${esc(p.nombre)}${p.uid === yo.uid ? ' (tú)' : ''}</button>`).join('')}</div>`;
+      el.querySelectorAll('[data-van]').forEach(bt => bt.onclick = () => {
+        const u = bt.dataset.van;
+        st.van = st.van.includes(u) ? st.van.filter(x => x !== u) : [...st.van, u];
+        bt.classList.toggle('on', st.van.includes(u));
+        guardarBorrador();
+      });
+    } else {
+      el.innerHTML = `<div class="mn-chips">${gente.map(p => `<span class="mn-chip-sel on">${esc(p.nombre)}${p.uid === yo.uid ? ' (tú)' : ''}</span>`).join('')}</div>`;
+    }
+  };
+  const pintarMiFirma = () => {
+    const el = c.querySelector('#mnr-mifirma');
+    el.innerHTML = st.firma
+      ? `<img class="mt-firma-img" src="${esc(st.firma)}" alt="Tu firma"/><button type="button" class="btn-action outline" id="mnr-firmar" style="margin-top:8px;height:38px;font-size:12px">Volver a firmar</button>`
+      : `<button type="button" class="btn-action ${document.body.dataset.area || 'mn'}" id="mnr-firmar">${svg(ICO.firma, 16)}Firmar</button>`;
+    el.querySelector('#mnr-firmar').onclick = () => abrirPad(yo.nombre, img => { st.firma = img; guardarBorrador(); pintarMiFirma(); contar(); });
+  };
+  // Mantenimiento: el personal asignado al área; Cambios: la pareja (destino.integrantes)
+  (d.porVehiculo ? personalAsignado().then(l => l.map(p => ({ uid: p.uid, nombre: p.nombre })))
+    : d.integrantes ? d.integrantes() : Promise.resolve([]))
+    .then(lista => {
+      const m = new Map([[yo.uid, yo], ...lista.filter(p => p.uid).map(p => [p.uid, { uid: p.uid, nombre: p.nombre }])]);
+      gente = [...m.values()].sort((a, z) => (a.uid === yo.uid ? -1 : z.uid === yo.uid ? 1 : a.nombre.localeCompare(z.nombre, 'es')));
+      st.van = st.van.filter(u => m.has(u));
+      if (!st.van.includes(yo.uid)) st.van.unshift(yo.uid);
+      pintarGente();
+    })
+    .catch(() => pintarGente());   // sin señal: solo quien la llena
+  pintarMiFirma();
+
   // Cuántos van marcados (por bloque y en total)
   const contar = () => {
     const np = st.puntos.filter(p => p.ok !== null).length, nh = st.herramientas.filter(h => h.ok !== null).length;
-    const tot = st.puntos.length + st.herramientas.length, hechos = np + nh;
+    const tot = st.puntos.length + st.herramientas.length + 1, hechos = np + nh + (st.firma ? 1 : 0);
+    c.querySelector('#mnr-b-firma').classList.toggle('listo', !!st.firma);
     c.querySelector('#mnr-n-p').textContent = `${np} de ${st.puntos.length}`;
     c.querySelector('#mnr-n-h').textContent = `${nh} de ${st.herramientas.length}`;
     c.querySelector('#mnr-b-p').classList.toggle('listo', np === st.puntos.length);
@@ -162,7 +261,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
       ? `<div class="mn-firmado" style="margin-top:10px">${svg(ICO.check, 18)}<div><b>Este vehículo ya se revisó hoy</b><div style="font-size:12px;opacity:.85">Lo revisó ${esc(r.revisadoPorNombre)} a las ${esc(horaTexto(r.revisadaEn))}. No hace falta repetirla.</div>
           <button type="button" class="btn-action outline" id="mnr-ver" style="margin-top:8px;height:34px;font-size:12px">Ver la revisión</button></div></div>` : '';
     c.querySelector('#mnr-form').style.display = r ? 'none' : '';
-    c.querySelector('#mnr-ver')?.addEventListener('click', () => verRevision(r));
+    c.querySelector('#mnr-ver')?.addEventListener('click', () => verRevision(r, { session }));
     contar();
   };
   veh.onchange = () => {
@@ -201,6 +300,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
       faltan[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
+    if (!st.firma) { toast('Falta tu firma', 'warn'); c.querySelector('#mnr-b-firma').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     const ref = db.collection(d.col).doc(d.idDoc(st));
     // Otro compañero pudo revisarlo mientras tanto
     try {
@@ -222,10 +322,16 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
       revisadoPor: session.uid, revisadoPorNombre: session.displayName || '',
       revisadaEn: Date.now(),
     };
+    // Quiénes firman (todos los que van) y la firma de quien la llena
+    const van = d.porVehiculo ? gente.filter(p => st.van.includes(p.uid)) : gente;
+    r.personal = van.map(p => ({ uid: p.uid, nombre: p.nombre }));
+    r.personalUids = r.personal.map(p => p.uid);
+    r.firmas = { [yo.uid]: { nombre: yo.nombre, imagen: st.firma, firmadoEn: Date.now() } };
     ref.set(r).catch(err => toast('No se pudo guardar la revisión: ' + (err.code === 'permission-denied' ? 'ese vehículo ya se revisó hoy o falta el permiso' : err.message), 'error', 7000));
     try { localStorage.removeItem(BORR); } catch {}
-    const fallas = fallasRevision(r);
-    toast(fallas.length ? `Revisión guardada. ${fallas.length} en "No": la oficina lo verá.` : `Revisión guardada. ${d.listo}`, fallas.length ? 'warn' : 'ok', 5000);
+    const fallas = fallasRevision(r), sinFirmar = faltanFirmas(r);
+    toast(sinFirmar.length ? `Revisión guardada. Falta la firma de ${sinFirmar.map(p => p.nombre).join(', ')} desde su teléfono.`
+      : fallas.length ? `Revisión guardada. ${fallas.length} en "No": la oficina lo verá.` : `Revisión guardada. ${d.listo}`, sinFirmar.length || fallas.length ? 'warn' : 'ok', 6000);
     cerrarHojaRevision();
     onGuardada?.({ id: ref.id, ...r });
   };

@@ -15,7 +15,8 @@
  * Mientras se llena se guarda un borrador en el teléfono. "No apta" no bloquea:
  * se registra y la oficina lo ve en rojo.
  *
- * Exporta: abrirRevisionMoto({ session, cfg, onGuardada }), htmlRevisionMoto(r)
+ * Exporta: abrirRevisionMoto({ session, cfg, onGuardada }), htmlRevisionMoto(r),
+ *          verRevisionMoto(r) (el técnico ve el de hoy y su PDF)
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
@@ -33,6 +34,7 @@ const ICO = {
   cerrar: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   check:  '<polyline points="20 6 9 17 4 12"/>',
   firma:  '<path d="M3 17c3-4 5-9 7-9s-1 9 2 9 3-5 5-5 2 3 4 3"/><line x1="3" y1="21" x2="21" y2="21"/>',
+  doc:    '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
 };
 const ICO_SI = '<polyline points="20 6 9 17 4 12"/>', ICO_NO = '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
 const idPlaca = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'SIN-PLACA';
@@ -89,6 +91,18 @@ export function htmlRevisionMoto(r) {
     ${bloque(2, 'EPP · Equipo de protección personal', (r.epp || []).map(p => fila(p, 'Sí', 'No', 'observacion')).join(''))}
     ${bloque(3, 'Observaciones generales', `<div style="white-space:pre-wrap;font-size:13.5px;color:#f1f5f9">${esc(r.observaciones) || '<span style="color:var(--text-4)">Sin observaciones</span>'}</div>`)}
     ${bloque(4, 'Firma del conductor', r.firma ? `<img class="mt-firma-img" src="${esc(r.firma)}" alt="Firma"/>` : '<span style="color:var(--text-4);font-size:13px">Sin firma</span>')}`;
+}
+
+/** Ver el checklist ya hecho (el técnico): todo y el formato en PDF. */
+export function verRevisionMoto(r) {
+  const c = hoja('Checklist de motocicleta', esc(fechaLarga(r.fecha)));
+  c.innerHTML = `<button class="btn-action outline" id="mt-pdf" style="margin:0 0 14px">${svg(ICO.doc, 16)}Ver formato (PDF)</button>${htmlRevisionMoto(r)}`;
+  c.querySelector('#mt-pdf').onclick = async () => {
+    // La pestaña de la vista previa se abre en el mismo toque (si no, el teléfono la bloquea)
+    const ventana = /Android/i.test(navigator.userAgent || '') ? null : (() => { try { return window.open('', '_blank'); } catch { return null; } })();
+    try { (await import('../mantenimiento_pdf.js')).descargarRevisionPdf(r, { abrir: true, ventana }); }
+    catch (err) { try { ventana?.close(); } catch {} toast('No se pudo armar el PDF: ' + err.message, 'error', 7000); }
+  };
 }
 
 /** Llenar el checklist de la moto de hoy. onGuardada(revision) al guardar. */

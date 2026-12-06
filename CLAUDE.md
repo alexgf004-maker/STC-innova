@@ -122,6 +122,17 @@ js/
                            El router no deja entrar a Órdenes ni Mapa sin ella (TABS_CON_REVISION), pero si no se puede
                            comprobar (sin señal, sin permiso, >4 s) NO bloquea. Formulario: views/mantenimiento_revision.js
                            con `destino`.
+                           FIRMAS (Cambios y Mantenimiento): la firman TODOS los que van, cada uno desde su teléfono.
+                           Quien la llena firma al guardar; Cambios toma a la pareja (destino.integrantes, query de users
+                           filtrando por área) y Mantenimiento marca quiénes van (personalAsignado). Se guarda personal,
+                           personalUids y firmas { uid: { nombre, imagen, firmadoEn } }; los demás firman en verRevision
+                           (update solo de firmas.{uid}: regla soloMiFirma). faltanFirmas(r) (mantenimiento_comun.js):
+                           mientras falte una, Cambios no ve Órdenes ni Mapa (pantallaPendiente escucha la revisión y entra
+                           sola al firmar el último) y Mantenimiento no inicia la jornada (solo si va en ese vehículo).
+                           Revisiones de antes de las firmas (sin personal) no piden firmas.
+                           Vista previa del técnico: tarjeta "… de hoy lista" en su Inicio (avisoInicio) con la revisión
+                           y "Ver formato (PDF)": la pestaña se abre en el mismo toque (si no, el teléfono la bloquea);
+                           en Android se descarga y la abre su visor.
                            Factibilidades (moto, AREAS_REVISION.Factibilidades, por: 'tecnico', tipo: 'moto'):
                            "Checklist de motocicleta" (views/revision_moto.js): moto de la lista de la oficina (placa y
                            modelo, o "Otra"), kilometraje, 20 elementos OK/No OK con comentario, 7 de EPP Sí/No con
