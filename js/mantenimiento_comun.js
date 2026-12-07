@@ -55,19 +55,21 @@ export const PUNTOS_VEHICULO_DEFECTO = [
   'Nivel de aceite', 'Nivel de agua', 'Nivel de líquido de frenos', 'Nivel de líquido de clutch',
   'Revisión visual de llantas', 'Vale de combustible', 'Frenos', 'Embrague', 'Freno de mano',
 ];
-// Lista de subestaciones que pasó la oficina (S/E = subestación). En Ajustes un
-// botón agrega las que falten a mantenimiento_config/general (sin repetir).
+// Lista de subestaciones que pasó la oficina: "Subestación" + nombre, sin el número
+// (en su hoja venían como "S/E 200 ATEOS"). En Ajustes un botón agrega las que
+// falten a mantenimiento_config/general (sin repetir) y renombra las "S/E ..." viejas.
 export const SUBESTACIONES_LISTA = [
-  'S/E 010 NUEVO CUSCATLAN', 'S/E 020 CUCUMACAYAN', 'S/E 030 SUR', 'S/E 040 MONSERRAT', 'S/E 050 SAN VICENTE',
-  'S/E 060 ZACATECOLUCA', 'S/E 070 EL CHORRERON', 'S/E 080 SAN BARTOLO', 'S/E 090 NEJAPA', 'S/E 100 SAN MARCOS',
-  'S/E 110 COMALAPA', 'S/E 120 MELARA', 'S/E 130 SAN MARCELINO', 'S/E 140 LOS BLANCOS', 'S/E 150 EL PEDREGAL',
-  'S/E 160 SANTO DOMINGO', 'S/E 170 SAN EMILIO', 'S/E 180 ATIOCOYO', 'S/E 190 SITIO EL NIÑO', 'S/E 200 ATEOS',
-  'S/E 210 NUETA', 'S/E 220 OLOCUILTA', 'S/E 230 LOURDES', 'S/E 240 QUEZALTEPEQUE', 'S/E 250 MASAJAPA',
-  'S/E 270 SANTO TOMAS', 'S/E 38482 CORINCA', 'S/E 38484 ETESAL OPICO', 'S/E EL VOLCAN', 'S/P PLANTEL CENTRAL',
-  'R/V JAYAQUE',
-];
-// Para comparar nombres sin importar mayúsculas, espacios ni signos ("S/E 200 Ateos" = "S/E 200 ATEOS")
-export const claveSubestacion = n => String(n || '').toUpperCase().replace(/[^A-Z0-9Ñ]+/g, '');
+  'NUEVO CUSCATLAN', 'CUCUMACAYAN', 'SUR', 'MONSERRAT', 'SAN VICENTE', 'ZACATECOLUCA', 'EL CHORRERON', 'SAN BARTOLO',
+  'NEJAPA', 'SAN MARCOS', 'COMALAPA', 'MELARA', 'SAN MARCELINO', 'LOS BLANCOS', 'EL PEDREGAL', 'SANTO DOMINGO',
+  'SAN EMILIO', 'ATIOCOYO', 'SITIO EL NIÑO', 'ATEOS', 'NUETA', 'OLOCUILTA', 'LOURDES', 'QUEZALTEPEQUE', 'MASAJAPA',
+  'SANTO TOMAS', 'CORINCA', 'ETESAL OPICO', 'EL VOLCAN',
+].map(n => `Subestación ${n}`).concat(['S/P PLANTEL CENTRAL', 'R/V JAYAQUE']);
+// Para comparar nombres sin importar mayúsculas, tildes, signos, el "S/E" o
+// "Subestación" del inicio ni el número: "S/E 200 Ateos" = "Subestación ATEOS" = "Ateos"
+export const claveSubestacion = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  .replace(/^\s*(S\s*\/\s*E\s*\/?|SUBESTACION)\s*/, '').replace(/^\d+\s+/, '').replace(/[^A-Z0-9]+/g, '');
+// Las que se escribieron como "S/E ..." se renombran a la forma de la lista
+export const esNombreSE = n => /^\s*S\s*\/\s*E\b/i.test(String(n || ''));
 
 export const HERRAMIENTAS_DEFECTO = [
   'Moto guadaña', 'Bomba achicadora', 'Escoba plástica', 'Escoba metálica', 'Rastrillo con palo', 'Trapeador',
