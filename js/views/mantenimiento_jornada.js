@@ -86,6 +86,11 @@ function hoja(titulo, sub, badge) {
  * `datos`: la jornada tal como está (de la lista), para pintar sin esperar.
  */
 export function abrirJornada({ session, cfg, id = null, datos = null }) {
+  // Una jornada nueva solo la inicia el encargado de la cuadrilla que nombró la oficina
+  if (!id && cfg?.encargado && cfg.encargado.uid !== session.uid) {
+    toast(`La jornada la inicia ${cfg.encargado.nombre || 'el encargado de la cuadrilla'}`, 'warn');
+    return;
+  }
   cerrarHojaJornada();
   const yo = { uid: session.uid, nombre: session.displayName || 'Encargado' };
   const j = datos ? JSON.parse(JSON.stringify({ ...datos, creadaEn: null, cerradaEn: null, reabiertaEn: null })) : {

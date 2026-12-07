@@ -13,7 +13,7 @@
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_TRABAJOS, COL_REVISIONES, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, SUBESTACIONES_LISTA, claveSubestacion, esNombreSE, fallasRevision, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, horaTexto, listaActividades, leerFirmas, firmaDe, textoDia, claveDia } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_TRABAJOS, COL_REVISIONES, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, SUBESTACIONES_LISTA, claveSubestacion, esNombreSE, fallasRevision, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, personalAsignado, fechaTexto, fechaLarga, horaTexto, listaActividades, leerFirmas, firmaDe, textoDia, claveDia } from '../mantenimiento_comun.js';
 import { urlFoto, fechaBorrado, DIAS_FOTOS } from '../mantenimiento_fotos.js';
 import { descargarFormatoPdf, descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { htmlRevision } from './mantenimiento_revision.js';
@@ -31,6 +31,7 @@ const ICO = {
 };
 const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
+let personal_ = null;   // los asignados a Mantenimiento (para nombrar al encargado)
 let container_, session_, tab_ = 'trabajos', cfg_ = null, jornadas_ = null, trabajos_ = null, mes_ = '', subF_ = '', errorJ_ = '';
 let offs_ = [], offMes_ = null, offRev_ = null, revDia_ = '', revisiones_ = null;
 const etiquetaFoto = f => horaTexto(f.tomadaEn) || MOMENTOS.find(m => m.k === f.momento)?.txt || '';
@@ -541,7 +542,24 @@ function pintarAjustes() {
   }).filter(Boolean);
   const subCambios = [subFaltan.length && `${subFaltan.length} por agregar`, subRenombrar.length && `${subRenombrar.length} por renombrar`].filter(Boolean).join(', ');
   const chips = (lista, k) => lista.map(x => `<span class="mn-chip">${esc(x)}<button data-quitar-${k}="${esc(x)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('');
+  if (!personal_) {
+    personal_ = [];
+    personalAsignado().then(l => { personal_ = l; if (tab_ === 'ajustes') pintar(); })
+      .catch(err => console.warn('[mantenimiento] personal:', err.message));
+  }
+  const enc = cfg_.encargado;
+  const encFuera = enc && !personal_.some(p => p.uid === enc.uid);   // ya no está asignado al área
   cont.innerHTML = `
+    <div class="ds-card" style="margin-bottom:14px">
+      <div class="mn-sec" style="margin-top:0">Encargado de la cuadrilla</div>
+      <div class="mn-nota" style="margin-top:-6px">Solo esta persona inicia y llena la jornada; los demás de la cuadrilla firman desde su teléfono. Sin nombrar, cualquiera del área puede iniciarla.</div>
+      <select class="form-input" id="mna-enc">
+        <option value="">Sin nombrar (cualquiera del área)</option>
+        ${personal_.map(p => `<option value="${esc(p.uid)}" ${enc?.uid === p.uid ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}
+        ${encFuera ? `<option value="${esc(enc.uid)}" selected>${esc(enc.nombre)} (ya no está en Mantenimiento)</option>` : ''}
+      </select>
+      ${encFuera ? '<div class="mn-nota" style="color:#fca5a5;margin-top:6px">Ya no está asignado a Mantenimiento en Usuarios: nadie más puede iniciar la jornada. Nombra a otro.</div>' : ''}
+    </div>
     <div class="ds-card" style="margin-bottom:14px">
       <div class="mn-sec" style="margin-top:0">Subestaciones</div>
       <div class="mn-nota" style="margin-top:-6px">En campo se eligen de esta lista. El encargado/a de la subestación lo elige la cuadrilla cada día entre los presentes.</div>
@@ -598,6 +616,10 @@ function pintarAjustes() {
     </div>`;
 
   const guardar = (cambios, msg) => guardarConfig(cambios).then(() => msg && toast(msg, 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+  cont.querySelector('#mna-enc').onchange = e => {
+    const p = personal_.find(x => x.uid === e.target.value);
+    guardar({ encargado: p ? { uid: p.uid, nombre: p.nombre } : null }, p ? `Encargado: ${p.nombre}` : 'Sin encargado: cualquiera del área inicia la jornada');
+  };
   cont.querySelector('#mna-sub-ok').onclick = () => {
     const nombre = cont.querySelector('#mna-sub').value.trim();
     if (!nombre) return;

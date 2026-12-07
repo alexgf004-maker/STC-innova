@@ -10,7 +10,7 @@
  */
 import { db } from '../firebase.js';
 import { escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_FIRMAS, COL_REVISIONES, suscribirConfig, claveDia, fechaTexto, listaActividades, textoDia, horaTexto, fallasRevision, faltanFirmas } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_FIRMAS, COL_REVISIONES, puedeIniciarJornada, suscribirConfig, claveDia, fechaTexto, listaActividades, textoDia, horaTexto, fallasRevision, faltanFirmas } from '../mantenimiento_comun.js';
 import { iniciarCola, alCambiar, cuantasPendientes, ultimoError } from '../mantenimiento_fotos.js';
 import { abrirJornada, abrirParaFirmar, vincularTrabajo, cerrarHojaJornada } from './mantenimiento_jornada.js';
 import { abrirRevision, verRevision, cerrarHojaRevision } from './mantenimiento_revision.js';
@@ -118,13 +118,20 @@ function renderTecnico(container, session, esInicio) {
         btn.onclick = () => verRevision(sinFirmas, { session, onCambio: actualizarRevision });
         sub.textContent = yoFalto ? `Revisa el vehículo ${sinFirmas.vehiculo} y fírmalo. Sin todas las firmas no se puede iniciar la jornada.`
           : `Falta la firma de ${faltan.map(p => p.nombre).join(', ')} (vehículo ${sinFirmas.vehiculo}), desde su teléfono.`;
+      } else if (!puedeIniciarJornada(cfg, session.uid)) {
+        // La oficina nombró a otro encargado de la cuadrilla: él inicia la jornada y aquí se firma
+        btn.textContent = sinRevision ? 'Revisar el vehículo' : 'Solo el encargado inicia la jornada';
+        btn.onclick = sinRevision ? revisar : null;
+        btn.disabled = !sinRevision;
+        sub.textContent = `La jornada la inicia ${cfg.encargado.nombre || 'el encargado'}, encargado/a de la cuadrilla. Cuando te marque, aquí te aparece para firmar.`;
       } else {
         btn.textContent = sinRevision ? 'Primero revisa el vehículo' : deHoy.length ? 'Iniciar otra jornada' : 'Iniciar jornada';
         btn.onclick = () => sinRevision ? revisar() : abrirJornada({ session, cfg });
         if (sinRevision) sub.textContent = 'Antes de salir, haz la revisión del vehículo. Sin ella no se puede iniciar la jornada.';
       }
     }
-    btn.disabled = !abierta && !(conOtro && !deHoy.length) && cfg.revisionActiva !== false && revisiones === null;   // esperando saber si ya hay revisión
+    if (!btn.onclick) btn.disabled = true;   // no es el encargado (sin nada que hacer)
+    else btn.disabled = !abierta && !(conOtro && !deHoy.length) && cfg.revisionActiva !== false && revisiones === null;   // esperando saber si ya hay revisión
     const lista = esInicio ? jornadas.slice(0, 5) : jornadas;
     container.querySelector('#mnt-n').textContent = jornadas.length ? String(jornadas.length) : '';
     const cont = container.querySelector('#mnt-lista');

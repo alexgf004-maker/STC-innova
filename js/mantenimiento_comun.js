@@ -11,7 +11,11 @@
  *
  * Colecciones:
  *   mantenimiento_config/general   { subestaciones: [{ id, nombre }],
- *                                    personal: ['Nombre', …], actividades: ['…'] }
+ *                                    personal: ['Nombre', …], actividades: ['…'],
+ *                                    encargado: { uid, nombre } | null }
+ *                                    encargado = el encargado de la cuadrilla que nombra la
+ *                                    oficina (Ajustes): solo él inicia jornadas; los demás
+ *                                    solo firman. Sin nombrar: cualquiera del área (como antes).
  *                                    (lo maneja la oficina; lo leen todos)
  *   mantenimiento_jornadas/{id}     una por día y subestación: subestación, encargado/a de la
  *                                    subestación (uno del personal presente), llegada,
@@ -102,8 +106,11 @@ function normalizar(d = {}) {
     vehiculos, puntosVehiculo: puntos.length ? puntos : [...PUNTOS_VEHICULO_DEFECTO],
     herramientas: herr.length ? herr : [...HERRAMIENTAS_DEFECTO],
     revisionActiva: d.revisionActiva !== false,   // el admin la apaga en Revisión de vehículos
+    encargado: d.encargado && d.encargado.uid ? { uid: String(d.encargado.uid), nombre: String(d.encargado.nombre || '') } : null,
   };
 }
+/** ¿Esta persona puede iniciar jornadas? (el encargado nombrado, o cualquiera si no hay) */
+export const puedeIniciarJornada = (cfg, uid) => !cfg?.encargado || cfg.encargado.uid === uid;
 
 /** cb(config) cada vez que cambia. Devuelve la función para dejar de escuchar. */
 export function suscribirConfig(cb) {
