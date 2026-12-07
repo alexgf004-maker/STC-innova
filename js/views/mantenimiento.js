@@ -10,7 +10,7 @@
  */
 import { db } from '../firebase.js';
 import { escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_FIRMAS, COL_REVISIONES, puedeIniciarJornada, suscribirConfig, claveDia, fechaTexto, listaActividades, textoDia, horaTexto, fallasRevision, faltanFirmas } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_FIRMAS, COL_REVISIONES, COL_TRABAJOS, puedeIniciarJornada, suscribirConfig, claveDia, fechaTexto, listaActividades, textoDia, horaTexto, fallasRevision, faltanFirmas } from '../mantenimiento_comun.js';
 import { iniciarCola, alCambiar, cuantasPendientes, ultimoError } from '../mantenimiento_fotos.js';
 import { abrirJornada, abrirParaFirmar, vincularTrabajo, cerrarHojaJornada } from './mantenimiento_jornada.js';
 import { abrirRevision, verRevision, cerrarHojaRevision } from './mantenimiento_revision.js';
@@ -24,12 +24,14 @@ const ICO = {
   nube:  '<polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3"/>',
   camion: '<path d="M4 17H2v-5h9V7h5.5l3.5 5h1a1 1 0 011 1v4h-1"/><path d="M8.5 17h7"/><path d="M13 7v5h7"/><circle cx="6.2" cy="17.5" r="2.2"/><circle cx="17.8" cy="17.5" r="2.2"/>',
   firma: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+  doc:   '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
   camara:'<path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>',
 };
 
 let offs_ = [], oficina_ = null;
 const vinculadas_ = new Set();   // jornadas a las que ya se les buscó su trabajo en esta sesión
 const DIAS_FIRMA = 15;           // las firmas pendientes se muestran hasta 15 días
+const DIAS_FORMATO = 60;   // formatos de finalización pendientes: de los trabajos terminados en estos días
 
 export function cleanup() {
   offs_.forEach(f => { try { f(); } catch {} });
@@ -59,11 +61,12 @@ export function initHomeTecnico(container, session) {
 
 function renderTecnico(container, session, esInicio) {
   const hoy = claveDia();
-  let jornadas = null, cfg = null, ajenas = [], firmadas = new Set(), revisiones = null;
+  let jornadas = null, cfg = null, ajenas = [], firmadas = new Set(), revisiones = null, terminados = [];
   iniciarCola();
 
   container.innerHTML = `
     <div class="ds-view anim-up">
+      <div id="mnt-formatos"></div>
       <div id="mnt-firmas"></div>
       <div id="mnt-revision"></div>
       <div class="ds-pcard mn" style="margin-bottom:16px">
@@ -143,6 +146,7 @@ function renderTecnico(container, session, esInicio) {
       if (j) abrirJornada({ session, cfg, id: j.id, datos: j });
     });
     pintarFirmas();
+    pintarFormatos();
     pintarRevision();
     // Jornadas que quedaron sin su trabajo (se abrieron sin señal): se buscan ahora
     jornadas.filter(j => j.subestacion && !j.trabajoId && j.estado !== 'cerrada' && !vinculadas_.has(j.id)).slice(0, 3).forEach(j => {
@@ -192,6 +196,33 @@ function renderTecnico(container, session, esInicio) {
     revisiones = [];   // sin permiso o sin datos: se pide la revisión (al guardarla se ve el error)
     pintar();
   }));
+
+  // Formatos de finalización pendientes: trabajos terminados sin formato (los llena el
+  // encargado de la cuadrilla; sin encargado nombrado, quien abrió el trabajo)
+  const pintarFormatos = () => {
+    const el = container.querySelector('#mnt-formatos');
+    if (!el || !cfg) return;
+    const desde = claveDia(new Date(Date.now() - DIAS_FORMATO * 86400000));
+    const pend = terminados.filter(t => !t.formato && (t.fin || t.inicio || '') >= desde
+      && (cfg.encargado ? cfg.encargado.uid === session.uid : t.creadoPor === session.uid));
+    el.innerHTML = pend.length ? `<div class="ds-sec" style="margin-top:0">Formato de finalización</div>` + pend.map(t => `
+      <div class="mn-pend-firma" data-formato="${esc(t.id)}">
+        <span style="color:#fbbf24">${svg(ICO.doc, 20)}</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:14px;font-weight:700;color:#fff">${esc(t.subestacion || 'Subestación')}</div>
+          <div style="font-size:12px;color:var(--text-3)">Trabajo terminado${t.fin ? ' el ' + esc(fechaTexto(t.fin)) : ''}. Falta el formato.</div>
+        </div>
+        <span class="estado-badge warn">Llenar</span>
+      </div>`).join('') + '<div style="height:10px"></div>' : '';
+    el.querySelectorAll('[data-formato]').forEach(c => c.onclick = () => {
+      const t = terminados.find(x => x.id === c.dataset.formato);
+      if (t) import('./mantenimiento_formato.js').then(m => m.abrirFormato({ session, cfg, trabajo: t }));
+    });
+  };
+  offs_.push(db.collection(COL_TRABAJOS).where('estado', '==', 'terminado').onSnapshot(snap => {
+    terminados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    pintarFormatos();
+  }, err => console.warn('[mantenimiento] trabajos terminados:', err.message)));
 
   // Firmas pendientes: jornadas de otros encargados donde me marcaron
   const pintarFirmas = () => {

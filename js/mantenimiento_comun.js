@@ -50,10 +50,49 @@ export const idFirma = (jornadaId, uid) => `${jornadaId}_${uid}`;
 export const idRevision = (fecha, vehiculoId) => `${fecha}_${vehiculoId}`;
 const CONFIG = () => db.collection('mantenimiento_config').doc('general');
 
-export const ACTIVIDADES_DEFECTO = [
-  'Corte de maleza con motoguadaña', 'Soplado de maleza', 'Recolección de maleza',
-  'Barrido', 'Poda', 'Pintura de casetas', 'Sellado de casas de medidores', 'Limpieza general',
+// Los 32 puntos del formato "MANTENIMIENTO DE SUBESTACIONES" (Plan_de_Mantenimiento.xlsx
+// de la oficina), en su orden y con su texto: 1 es la sección I - Seguridad (Sí / No) y
+// 2 a 32 la II - Mantenimiento (Sí / No / N/A). Son también las actividades de la jornada.
+export const PUNTOS_FORMATO = [
+  'Charla de seguridad',
+  'Corte de maleza con Motoguadaña',
+  'Corte de maleza con herramienta de jardin',
+  'Aplicación de herbicida según requerimiento',
+  'Limpieza de canaletas y drenajes de Subestación',
+  'Barrido de maleza de Subestación',
+  'Recolección y clasificación de residuos o desechos orgánicos',
+  'Limpieza de Caseta de Control',
+  'Pintura de caseta de control',
+  'Limpieza de ventanas de Sala de Control',
+  'Limpieza de Cuarto de Baterias',
+  'Pintura de Cuarto de Baterias',
+  'Engrase de bisagras de portón y puertas',
+  'Pintura de portón de entrada a Subestación',
+  'Pintura de puertas de Sala de Control y Cuartos de Baterías',
+  'Pintura de tapaderas de pozos de visita',
+  'Pintura de contorno de área de la Subestación',
+  'Limpieza de baño',
+  'Desague de cisterna recolectora de aceite de transformador',
+  'Verificación de estado de protección perimetral de la Subestación',
+  'Verificación de buen funcionamiento de aire acondicionado de Sala de Control',
+  'Verificación de buen estado de Sistema de extinción de fuego',
+  'Verificación de buen estado de Señales de Advertencia y Seguridad',
+  'Verificación de buen estado de chorros y control de fugas de agua en Subestaciones con agua potable',
+  'Verificación de buen estado de tomacorrientes de Sala de Control',
+  'Verificación de buen estado de tomacorrientes de Cuarto de Baterias',
+  'Verificación de buen estado de puertas y ventanas',
+  'Verificación de buen estado de luminarias de Sala de Control y Cuarto de Baterías',
+  'Verificación de Lámparas encendidas permanentemente dentro de la Subestación.',
+  'Verificación de cisterna o tanque de captación de agua potable',
+  'Verificación de agua potable en cisterna y/o tanque de captación de agua',
+  'Elaborar informe del trabajo realizado',
 ];
+export const ACTIVIDADES_DEFECTO = [...PUNTOS_FORMATO];
+// La lista base de antes: si la oficina nunca la cambió, se toma la nueva
+const ACTIVIDADES_VIEJAS = ['Corte de maleza con motoguadaña', 'Soplado de maleza', 'Recolección de maleza',
+  'Barrido', 'Poda', 'Pintura de casetas', 'Sellado de casas de medidores', 'Limpieza general'];
+/** Para comparar actividades sin importar mayúsculas, tildes ni signos. */
+export const claveActividad = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 // Hoja "Check list Cuadrilla": revisión de vehículo y de equipos y herramientas
 export const PUNTOS_VEHICULO_DEFECTO = [
   'Nivel de aceite', 'Nivel de agua', 'Nivel de líquido de frenos', 'Nivel de líquido de clutch',
@@ -96,7 +135,8 @@ function normalizar(d = {}) {
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   const limpio = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x || '').trim()).filter(Boolean))];
   const personal = limpio(d.personal).sort((a, b) => a.localeCompare(b, 'es'));
-  const actividades = limpio(d.actividades);
+  let actividades = limpio(d.actividades);
+  if (actividades.length === ACTIVIDADES_VIEJAS.length && actividades.every((a, i) => a === ACTIVIDADES_VIEJAS[i])) actividades = [];
   const vehiculos = (Array.isArray(d.vehiculos) ? d.vehiculos : [])
     .filter(v => v && v.nombre).map(v => ({ id: String(v.id || v.nombre), nombre: String(v.nombre) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));

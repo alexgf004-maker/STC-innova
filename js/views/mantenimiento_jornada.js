@@ -620,7 +620,14 @@ async function cerrarJornada() {
       .catch(err => console.warn('[mant trabajo] cerrar:', err.message));
   }
   if (s.pendientes.length) procesar();
-  toast(s.pendientes.length ? `Jornada cerrada. Quedan ${s.pendientes.length} fotos por subir: suben solas.` : 'Jornada cerrada', 'ok', 5000);
+  const terminado = j.trabajoEstado === 'terminado' && r?.trabajoId;
+  toast((s.pendientes.length ? `Jornada cerrada. Quedan ${s.pendientes.length} fotos por subir: suben solas.` : 'Jornada cerrada')
+    + (terminado ? ' Ahora llena el formato de finalización.' : ''), 'ok', 5000);
   cerrarHojaJornada();
+  // Trabajo terminado: el formato de finalización de la subestación
+  if (terminado) {
+    import('./mantenimiento_formato.js').then(m => m.abrirFormato({ session: s.session, cfg: s.cfg, trabajo: { id: r.trabajoId, subestacion: j.subestacion } }))
+      .catch(err => console.warn('[mant] formato:', err.message));
+  }
 }
 

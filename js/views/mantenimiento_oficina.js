@@ -191,7 +191,7 @@ function pintarTrabajos() {
               <div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(rango(t))}</div>
               <div style="font-size:11.5px;color:var(--mn-light);margin-top:3px;font-weight:600">${nDias(t)} día${nDias(t) !== 1 ? 's' : ''} de trabajo</div>
             </div>
-            ${t.estado === 'terminado' ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge info">En curso</span>'}
+            ${t.estado === 'terminado' ? (t.formato ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge warn">Sin formato</span>') : '<span class="estado-badge info">En curso</span>'}
             <span style="color:var(--text-4);margin-left:4px">${svg(ICO.chev, 16)}</span>
           </div>`).join('')
         : '<div class="dev-module"><div class="dev-title">Sin trabajos</div><p>Cuando una cuadrilla inicie una jornada, el trabajo en esa subestación aparece aquí.</p></div>'}
@@ -229,11 +229,23 @@ async function abrirTrabajo(t, repintar) {
       <div class="sheet-body">
         <div class="mn-sec" style="margin-top:0">Días</div>
         <div class="flex-col gap-8" id="mnt-dias"><div class="ds-lbl" style="text-align:center;padding:12px">Cargando…</div></div>
+        ${t.estado === 'terminado' ? `<div class="mn-sec">Formato de finalización</div>
+        ${t.formato ? `<div class="mn-nota" style="margin:-4px 0 8px">Lo llenó ${esc(t.formato.llenadoPorNombre || t.formato.jefeFaena || '')}${t.formato.supervisor?.imagen ? ' · con firma del supervisor' : ' · sin firma del supervisor'}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <button class="btn-action mn" id="mnt-fpdf">Descargar PDF</button>
+            <button class="btn-action outline" id="mnt-fedit">Ver / corregir</button>
+          </div>`
+        : `<div class="mn-nota" style="margin:-4px 0 8px">Todavía no se ha llenado. Lo llena el encargado al cerrar la última jornada; también se puede llenar aquí.</div>
+          <button class="btn-action mn" id="mnt-fedit">Llenar el formato</button>`}` : ''}
         <button class="btn-action mn" id="mnt-zip" style="margin-top:14px" disabled>${svg(ICO.bajar, 16)}<span>Fotos de todo el trabajo (ZIP)</span></button>
         <button class="btn-action outline" id="mnt-estado" style="margin-top:10px">${t.estado === 'terminado' ? 'Volver a ponerlo en curso' : 'Marcar como terminado'}</button>
       </div>
     </div>`;
   el.querySelector('#mnt-x').onclick = () => el.remove();
+  el.querySelector('#mnt-fpdf')?.addEventListener('click', () => import('../mantenimiento_formato.js').then(m => m.descargarFormatoSubPdf(t))
+    .catch(err => toast('No se pudo armar el PDF: ' + err.message, 'error', 7000)));
+  el.querySelector('#mnt-fedit')?.addEventListener('click', () => import('./mantenimiento_formato.js')
+    .then(m => m.abrirFormato({ session: session_, cfg: cfg_, trabajo: t, onGuardado: nt => { el.remove(); abrirTrabajo(nt); } })));
   el.querySelector('#mnt-estado').onclick = async () => {
     const terminar = t.estado !== 'terminado';
     const dias = [...(t.dias || [])].sort();
@@ -612,7 +624,7 @@ function pintarAjustes() {
         <input class="form-input" id="mna-act" placeholder="Nueva actividad" style="flex:1"/>
         <button class="btn-action mn" id="mna-act-ok" style="padding:0 14px;width:auto">Agregar</button>
       </div>
-      <button class="btn-action outline" id="mna-act-base" style="margin-top:10px;height:38px;font-size:12px">Restaurar la lista base</button>
+      <button class="btn-action outline" id="mna-act-base" style="margin-top:10px;height:38px;font-size:12px">Usar la lista del Plan de Mantenimiento</button>
     </div>`;
 
   const guardar = (cambios, msg) => guardarConfig(cambios).then(() => msg && toast(msg, 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
@@ -657,7 +669,7 @@ function pintarAjustes() {
   cont.querySelector('#mna-act-ok').onclick = () => agregarA('actividades', '#mna-act', 'Actividad agregada');
   cont.querySelectorAll('[data-quitar-act]').forEach(b => b.onclick = () => guardar({ actividades: cfg_.actividades.filter(x => x !== b.dataset.quitarAct) }));
   cont.querySelector('#mna-act-base').onclick = () => {
-    if (window.confirm('¿Volver a la lista base de actividades? Se quitan las que agregaste.')) guardar({ actividades: [...ACTIVIDADES_DEFECTO] }, 'Lista restaurada');
+    if (window.confirm('¿Usar las 32 actividades del Plan de Mantenimiento (las del formato de finalización)? Se quitan las que agregaste.')) guardar({ actividades: [...ACTIVIDADES_DEFECTO] }, 'Lista del Plan de Mantenimiento');
   };
   cont.querySelector('#mna-pto-ok').onclick = () => agregarA('puntosVehiculo', '#mna-pto', 'Punto agregado');
   cont.querySelector('#mna-her-ok').onclick = () => agregarA('herramientas', '#mna-her', 'Herramienta agregada');
