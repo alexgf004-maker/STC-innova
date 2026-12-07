@@ -55,6 +55,20 @@ export const PUNTOS_VEHICULO_DEFECTO = [
   'Nivel de aceite', 'Nivel de agua', 'Nivel de líquido de frenos', 'Nivel de líquido de clutch',
   'Revisión visual de llantas', 'Vale de combustible', 'Frenos', 'Embrague', 'Freno de mano',
 ];
+// Lista de subestaciones que pasó la oficina (S/E = subestación). En Ajustes un
+// botón agrega las que falten a mantenimiento_config/general (sin repetir).
+export const SUBESTACIONES_LISTA = [
+  'S/E 010 NUEVO CUSCATLAN', 'S/E 020 CUCUMACAYAN', 'S/E 030 SUR', 'S/E 040 MONSERRAT', 'S/E 050 SAN VICENTE',
+  'S/E 060 ZACATECOLUCA', 'S/E 070 EL CHORRERON', 'S/E 080 SAN BARTOLO', 'S/E 090 NEJAPA', 'S/E 100 SAN MARCOS',
+  'S/E 110 COMALAPA', 'S/E 120 MELARA', 'S/E 130 SAN MARCELINO', 'S/E 140 LOS BLANCOS', 'S/E 150 EL PEDREGAL',
+  'S/E 160 SANTO DOMINGO', 'S/E 170 SAN EMILIO', 'S/E 180 ATIOCOYO', 'S/E 190 SITIO EL NIÑO', 'S/E 200 ATEOS',
+  'S/E 210 NUETA', 'S/E 220 OLOCUILTA', 'S/E 230 LOURDES', 'S/E 240 QUEZALTEPEQUE', 'S/E 250 MASAJAPA',
+  'S/E 270 SANTO TOMAS', 'S/E 38482 CORINCA', 'S/E 38484 ETESAL OPICO', 'S/E EL VOLCAN', 'S/P PLANTEL CENTRAL',
+  'R/V JAYAQUE',
+];
+// Para comparar nombres sin importar mayúsculas, espacios ni signos ("S/E 200 Ateos" = "S/E 200 ATEOS")
+export const claveSubestacion = n => String(n || '').toUpperCase().replace(/[^A-Z0-9Ñ]+/g, '');
+
 export const HERRAMIENTAS_DEFECTO = [
   'Moto guadaña', 'Bomba achicadora', 'Escoba plástica', 'Escoba metálica', 'Rastrillo con palo', 'Trapeador',
   'Trapos para trapear (mopa)', 'Waipe', 'Pintura N.º 1244', 'Pintura N.º 1248', 'Pintura roja', 'Pintura amarilla',
@@ -73,7 +87,7 @@ export const MOMENTOS = [
 function normalizar(d = {}) {
   const subestaciones = (Array.isArray(d.subestaciones) ? d.subestaciones : [])
     .filter(s => s && s.nombre).map(s => ({ id: String(s.id || s.nombre), nombre: String(s.nombre) }))
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   const limpio = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x || '').trim()).filter(Boolean))];
   const personal = limpio(d.personal).sort((a, b) => a.localeCompare(b, 'es'));
   const actividades = limpio(d.actividades);

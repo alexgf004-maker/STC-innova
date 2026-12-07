@@ -13,7 +13,7 @@
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
-import { COL_JORNADAS, COL_TRABAJOS, COL_REVISIONES, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, fallasRevision, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, horaTexto, listaActividades, leerFirmas, firmaDe, textoDia, claveDia } from '../mantenimiento_comun.js';
+import { COL_JORNADAS, COL_TRABAJOS, COL_REVISIONES, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, SUBESTACIONES_LISTA, claveSubestacion, fallasRevision, MOMENTOS, ACTIVIDADES_DEFECTO, suscribirConfig, guardarConfig, fechaTexto, fechaLarga, horaTexto, listaActividades, leerFirmas, firmaDe, textoDia, claveDia } from '../mantenimiento_comun.js';
 import { urlFoto, fechaBorrado, DIAS_FOTOS } from '../mantenimiento_fotos.js';
 import { descargarFormatoPdf, descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { htmlRevision } from './mantenimiento_revision.js';
@@ -532,6 +532,8 @@ function pintarAjustes() {
   const cont = container_.querySelector('#mno-cont');
   if (!cont) return;
   if (!cfg_) { cont.innerHTML = '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'; return; }
+  // Las de la lista de la oficina que todavía no están
+  const subFaltan = SUBESTACIONES_LISTA.filter(n => !cfg_.subestaciones.some(s => claveSubestacion(s.nombre) === claveSubestacion(n)));
   const chips = (lista, k) => lista.map(x => `<span class="mn-chip">${esc(x)}<button data-quitar-${k}="${esc(x)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('');
   cont.innerHTML = `
     <div class="ds-card" style="margin-bottom:14px">
@@ -549,6 +551,7 @@ function pintarAjustes() {
         <input class="form-input" id="mna-sub" placeholder="Nombre de la subestación"/>
         <button class="btn-action mn" id="mna-sub-ok" style="padding:0 14px;width:auto">Agregar</button>
       </div>
+      ${subFaltan.length ? `<button class="btn-action outline" id="mna-sub-lista" style="margin-top:10px;height:38px;font-size:12px">Agregar la lista de subestaciones (${subFaltan.length} ${subFaltan.length === 1 ? 'falta' : 'faltan'})</button>` : ''}
     </div>
     <div class="ds-card" style="margin-bottom:14px">
       <div class="mn-sec" style="margin-top:0">Personal</div>
@@ -596,6 +599,12 @@ function pintarAjustes() {
     const id = Date.now().toString(36);
     guardar({ subestaciones: [...cfg_.subestaciones, { id, nombre }] }, 'Subestación agregada');
   };
+  cont.querySelector('#mna-sub-lista')?.addEventListener('click', () => {
+    if (!window.confirm(`¿Agregar ${subFaltan.length} subestaciones a la lista? Las que ya están no se repiten.`)) return;
+    const base = Date.now().toString(36);
+    guardar({ subestaciones: [...cfg_.subestaciones, ...subFaltan.map((nombre, i) => ({ id: `${base}-${i}`, nombre }))] },
+      `${subFaltan.length} subestaciones agregadas`);
+  });
   cont.querySelectorAll('[data-editar-sub]').forEach(b => b.onclick = () => {
     const s = cfg_.subestaciones.find(x => x.id === b.dataset.editarSub);
     if (!s) return;
