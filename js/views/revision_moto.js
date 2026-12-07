@@ -2,7 +2,7 @@
  * js/views/revision_moto.js
  * Checklist de motocicleta de Factibilidades (inspección preoperacional),
  * antes de salir. Es la hoja de papel "Checklist de motocicleta":
- *   1 Motocicleta   placa y modelo (lista de la oficina, o "Otra") y kilometraje;
+ *   1 Motocicleta   placa (lista de la oficina, o "Otra"; sin marca ni modelo) y kilometraje;
  *                   el conductor es quien la llena y la hora se pone al guardar
  *   2 Inspección    20 elementos con OK / No OK (con comentario si es No OK)
  *   3 EPP           7 elementos con Sí / No (con observación si es No)
@@ -81,7 +81,7 @@ export function htmlRevisionMoto(r) {
   return `
     <div class="mn-bloque">
       <div class="mn-fila"><span>Placa</span><b>${esc(r.placa)}</b></div>
-      <div class="mn-fila"><span>Modelo</span><b>${esc(r.modelo) || '—'}</b></div>
+      ${r.modelo ? `<div class="mn-fila"><span>Modelo</span><b>${esc(r.modelo)}</b></div>` : ''}
       <div class="mn-fila"><span>Kilometraje</span><b>${r.kilometraje != null ? esc(Number(r.kilometraje).toLocaleString('es-SV')) + ' km' : '—'}${r.kilometraje != null && r.kmAnterior != null ? ` <span style="font-weight:500;color:var(--text-3)">(+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))})</span>` : ''}</b></div>
       <div class="mn-fila"><span>Conductor</span><b>${esc(r.revisadoPorNombre)}</b></div>
       <div class="mn-fila"><span>Fecha y hora</span><b>${esc(fechaTexto(r.fecha))}${r.revisadaEn ? ' · ' + esc(horaTexto(r.revisadaEn)) : ''}</b></div>
@@ -113,7 +113,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
   try { b = JSON.parse(localStorage.getItem(BORRADOR) || 'null'); } catch {}
   if (!b || b.fecha !== fecha || b.uid !== session.uid) b = null;
   const st = {
-    motoId: b?.motoId || '', placa: b?.placa || '', modelo: b?.modelo || '', otra: !!b?.otra, kilometraje: b?.kilometraje || '',
+    motoId: b?.motoId || '', placa: b?.placa || '', otra: !!b?.otra, kilometraje: b?.kilometraje || '',
     puntos: cfg.puntosMoto.map(n => { const x = b?.puntos?.find(y => y.nombre === n); return { nombre: n, ok: x?.ok ?? null, comentario: x?.comentario || '' }; }),
     epp: cfg.epp.map(n => { const x = b?.epp?.find(y => y.nombre === n); return { nombre: n, ok: x?.ok ?? null, observacion: x?.observacion || '' }; }),
     observaciones: b?.observaciones || '', resultado: b?.resultado || '', firma: b?.firma || '',
@@ -140,7 +140,6 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
       </select>
       <div id="mt-otra" style="display:${st.otra ? 'flex' : 'none'};gap:8px;margin-top:8px">
         <input class="form-input" id="mt-placa" placeholder="Placa" value="${st.otra ? esc(st.placa) : ''}" style="flex:1"/>
-        <input class="form-input" id="mt-modelo" placeholder="Modelo" value="${st.otra ? esc(st.modelo) : ''}" style="flex:1"/>
       </div>
       ${!cfg.motos.length ? '<div class="mn-nota">La oficina todavía no ha cargado las motos: escríbela con "Otra".</div>' : ''}
       <input class="form-input" id="mt-km" type="number" inputmode="numeric" min="0" placeholder="Kilometraje" value="${esc(st.kilometraje)}" style="margin-top:8px"/>
@@ -184,7 +183,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
   };
 
   const sel = c.querySelector('#mt-moto'), otra = c.querySelector('#mt-otra');
-  const placa = c.querySelector('#mt-placa'), modelo = c.querySelector('#mt-modelo');
+  const placa = c.querySelector('#mt-placa');
   // Último kilometraje de la moto elegida (el de hoy no puede ser menor)
   let ultDe = '', ultCarga = null, ultTimer = null;
   const cargarUltimo = () => {
@@ -199,16 +198,16 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     st.otra = sel.value === '__otra';
     otra.style.display = st.otra ? 'flex' : 'none';
     const m = cfg.motos.find(x => x.id === sel.value);
-    if (m) { st.motoId = m.id; st.placa = m.placa; st.modelo = m.modelo; }
-    else if (st.otra) { st.placa = placa.value.trim(); st.modelo = modelo.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; placa.focus(); }
-    else { st.motoId = ''; st.placa = ''; st.modelo = ''; }
+    if (m) { st.motoId = m.id; st.placa = m.placa; }
+    else if (st.otra) { st.placa = placa.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; placa.focus(); }
+    else { st.motoId = ''; st.placa = ''; }
     guardarBorrador(); contar(); cargarUltimo();
   };
   const alEscribir = () => {
-    st.placa = placa.value.trim(); st.modelo = modelo.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; guardarBorrador(); contar();
+    st.placa = placa.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; guardarBorrador(); contar();
     clearTimeout(ultTimer); ultTimer = setTimeout(cargarUltimo, 600);   // espera a que termine de escribir
   };
-  placa.oninput = alEscribir; modelo.oninput = alEscribir;
+  placa.oninput = alEscribir;
   c.querySelector('#mt-km').oninput = e => { st.kilometraje = e.target.value.replace(/[^\d]/g, ''); guardarBorrador(); contar(); };
   c.querySelectorAll('.mn-sn-par').forEach(par => par.querySelectorAll('.mn-sn').forEach(btn => btn.onclick = () => {
     const lista = par.dataset.k === 'p' ? st.puntos : st.epp;
@@ -265,7 +264,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     } catch {}
     const r = {
       area: 'Factibilidades', fecha,
-      motoId: st.motoId, placa: st.placa, modelo: st.modelo, kilometraje: +st.kilometraje,
+      motoId: st.motoId, placa: st.placa, kilometraje: +st.kilometraje,
       kmAnterior: ultimo && ultimo.km != null ? ultimo.km : null,
       vehiculoId: st.motoId, vehiculo: st.placa,   // como las otras revisiones (oficina y nombre del PDF)
       puntos: st.puntos.map(p => ({ nombre: p.nombre, ok: p.ok, comentario: p.ok === false ? p.comentario.trim() : '' })),

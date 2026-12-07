@@ -138,8 +138,8 @@ js/
                            y "Ver formato (PDF)": la pestaña se abre en el mismo toque (si no, el teléfono la bloquea);
                            en Android se descarga y la abre su visor.
                            Factibilidades (moto, AREAS_REVISION.Factibilidades, por: 'tecnico', tipo: 'moto'):
-                           "Checklist de motocicleta" (views/revision_moto.js): moto de la lista de la oficina (placa y
-                           modelo, o "Otra"), kilometraje, 20 elementos OK/No OK con comentario, 7 de EPP Sí/No con
+                           "Checklist de motocicleta" (views/revision_moto.js): moto de la lista de la oficina (SOLO placa,
+                           sin marca ni modelo, o "Otra"), kilometraje, 20 elementos OK/No OK con comentario, 7 de EPP Sí/No con
                            observación, observaciones, resultado general (RESULTADOS_MOTO: apta / mantenimiento /
                            no_apta) y firma del conductor (js/firma_pad.js). Uno por técnico al día
                            (factibilidades_revisiones/{fecha}_{uid}); bloquea Órdenes y Mapa de Factibilidades.
@@ -156,7 +156,8 @@ js/
   flota.js                 lista ÚNICA de vehículos y motos de toda la empresa (un vehículo puede salir con cualquier
                            área): revision_config/flota { vehiculos: [{ id, nombre, tipo: 'vehiculo'|'moto', modelo }] }.
                            La revisión de vehículo (Cambios, Mantenimiento) usa los 'vehiculo'; el checklist de moto, las
-                           'moto'. Se maneja en Revisión de vehículos, Ajustes (la misma tarjeta en todas las áreas).
+                           'moto' (las motos SOLO con placa; el modelo es opcional y solo para vehículos). Se maneja en
+                           Revisión de vehículos, Ajustes (la misma tarjeta en todas las áreas).
                            Mientras no exista se arma juntando las listas viejas de cada área; la oficina la guarda así
                            al abrir la página (guardarFlotaInicial). Las listas viejas ya no se usan.
   kilometraje.js           kilometraje en la revisión antes de salir (Cambios, Mantenimiento y la moto de Factibilidades).

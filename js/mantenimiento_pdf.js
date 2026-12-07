@@ -20,7 +20,7 @@
  *                           registro fotográfico (6 por página, con su hora)
  *                           si se piden las fotos.
  *   Checklist de motocicleta  (Factibilidades) fecha, placa, kilometraje,
- *                           conductor, modelo, hora; inspección con OK / No OK y
+ *                           conductor, hora (sin modelo); inspección con OK / No OK y
  *                           comentario; EPP con Sí / No y observación; observaciones,
  *                           resultado general y la firma del conductor. Una hoja.
  *   (Con { abrir: true } la revisión y el checklist se abren para verlos, en
@@ -412,7 +412,7 @@ export function descargarChecklistMotoPdf(r, { abrir = false, ventana = null } =
   let y = P.portada(['Checklist de motocicleta']);
   P.panel(y - 5.5, 26);
   y = P.datos([['Fecha', fechaTexto(r.fecha), 0.34], ['Placa', r.placa, 0.33], ['Kilometraje', km, 0.33]], y, { conLinea: false, despues: 11.5, inset: 5 });
-  y = P.datos([['Conductor', r.revisadoPorNombre, 0.34], ['Modelo', r.modelo, 0.33], ['Hora', horaTexto(r.revisadaEn), 0.33]], y, { conLinea: false, despues: 16, inset: 5 });
+  y = P.datos([['Conductor', r.revisadoPorNombre, 0.34], ['Hora', horaTexto(r.revisadaEn), 0.66]], y, { conLinea: false, despues: 16, inset: 5 });
 
   // Marca en la columna que toca: OK / Sí en negro, No OK / No en rojo
   const si = (f, t) => (f.ok === true ? { t, b: true } : '');

@@ -18,7 +18,7 @@
  * maneja en Ajustes (la misma en todas las áreas) y el kilometraje es por vehículo.
  * Factibilidades (tipo 'moto', por técnico): el checklist de motocicleta, con
  * su resultado (apta / requiere mantenimiento / no apta) y sus propios Ajustes
- * (motos con placa y modelo, elementos a revisar y EPP).
+ * (elementos a revisar y EPP; las motos, solo con placa, en la lista única).
  * Exporta: init(container, session), cleanup()
  */
 import { db } from '../firebase.js';
@@ -256,7 +256,7 @@ function pintarDia() {
           return `<div class="orden-card" ${r ? `data-rev="${esc(r.id)}"` : ''} style="align-items:center;${r ? '' : 'cursor:default'}">
             <div style="flex:1;min-width:0">
               <div style="font-size:14px;font-weight:700;color:#fff">${esc(titulo)}${equipo}</div>
-              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? [moto ? r.modelo : r.revisadoPorNombre, kmFila(r), horaTexto(r.revisadaEn)].filter(Boolean).map(esc).join(' · ')
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? [moto ? '' : r.revisadoPorNombre, kmFila(r), horaTexto(r.revisadaEn)].filter(Boolean).map(esc).join(' · ')
                 : esc(nombres.join(', ') || 'Sin revisión')}</div>
               ${f.length ? `<div style="font-size:11.5px;color:#fca5a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No: ${f.map(esc).join(', ')}</div>` : ''}
             </div>
@@ -371,11 +371,11 @@ function tarjetaFlota() {
     <div class="ds-card" style="margin-bottom:14px">
       <div class="mn-sec" style="margin-top:0">Vehículos y motos de la empresa</div>
       <div class="mn-nota" style="margin-top:-6px;margin-bottom:8px">Es la MISMA lista para todas las áreas: un vehículo puede salir con cualquiera y su kilometraje se lleva igual. La revisión de vehículo usa los vehículos; el checklist de moto, las motos.</div>
-      <div class="mn-chips">${!l ? '<span class="mn-nota">Cargando…</span>' : l.map(v => `<span class="rv-chip">${esc(v.nombre)}${v.modelo ? ` · ${esc(v.modelo)}` : ''}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}<button data-quitar-flota="${esc(v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('') || '<span class="mn-nota">Todavía no hay.</span>'}</div>
+      <div class="mn-chips">${!l ? '<span class="mn-nota">Cargando…</span>' : l.map(v => `<span class="rv-chip">${esc(v.nombre)}${v.modelo && v.tipo !== 'moto' ? ` · ${esc(v.modelo)}` : ''}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}<button data-quitar-flota="${esc(v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('') || '<span class="mn-nota">Todavía no hay.</span>'}</div>
       <div class="mn-chips" style="margin-top:10px">${TIPOS.map(t => `<button type="button" class="mn-chip-sel ${tipoNuevo_ === t.k ? 'on' : ''}" data-tipo="${t.k}">${t.txt}</button>`).join('')}</div>
       <div style="display:flex;gap:8px;margin-top:8px">
-        <input class="form-input" id="rvf-nombre" placeholder="Equipo N° o placa" style="flex:1;min-width:0"/>
-        <input class="form-input" id="rvf-modelo" placeholder="Modelo (opcional)" style="flex:1;min-width:0"/>
+        <input class="form-input" id="rvf-nombre" placeholder="${tipoNuevo_ === 'moto' ? 'Placa de la moto' : 'Equipo N° o placa'}" style="flex:1;min-width:0"/>
+        <input class="form-input" id="rvf-modelo" placeholder="Modelo (opcional)" style="flex:1;min-width:0;${tipoNuevo_ === 'moto' ? 'display:none' : ''}"/>
       </div>
       <button class="btn-action ${a_.cls}" id="rvf-ok" style="margin-top:8px">Agregar</button>
     </div>`;
@@ -384,10 +384,13 @@ function conectarFlota(cont) {
   cont.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => {
     tipoNuevo_ = b.dataset.tipo;
     cont.querySelectorAll('[data-tipo]').forEach(x => x.classList.toggle('on', x === b));
+    // Las motos solo llevan placa
+    cont.querySelector('#rvf-modelo').style.display = tipoNuevo_ === 'moto' ? 'none' : '';
+    cont.querySelector('#rvf-nombre').placeholder = tipoNuevo_ === 'moto' ? 'Placa de la moto' : 'Equipo N° o placa';
   });
   const agregar = () => {
-    const nombre = cont.querySelector('#rvf-nombre').value.trim(), modelo = cont.querySelector('#rvf-modelo').value.trim();
-    if (!nombre) { toast('Escribe el equipo N° o la placa', 'warn'); return; }
+    const nombre = cont.querySelector('#rvf-nombre').value.trim(), modelo = tipoNuevo_ === 'moto' ? '' : cont.querySelector('#rvf-modelo').value.trim();
+    if (!nombre) { toast(tipoNuevo_ === 'moto' ? 'Escribe la placa' : 'Escribe el equipo N° o la placa', 'warn'); return; }
     if (!flota_) return;
     const id = idDeNombre(nombre);
     if (flota_.some(v => v.id === id)) { toast('Ese ya está en la lista', 'warn'); return; }
@@ -396,7 +399,7 @@ function conectarFlota(cont) {
       .catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
   };
   cont.querySelector('#rvf-ok').onclick = agregar;
-  cont.querySelector('#rvf-modelo').addEventListener('keydown', e => { if (e.key === 'Enter') agregar(); });
+  ['#rvf-nombre', '#rvf-modelo'].forEach(s => cont.querySelector(s).addEventListener('keydown', e => { if (e.key === 'Enter') agregar(); }));
   cont.querySelectorAll('[data-quitar-flota]').forEach(b => b.onclick = () => {
     const v = (flota_ || []).find(y => y.id === b.dataset.quitarFlota);
     if (!v || !window.confirm(`¿Quitar ${v.tipo === 'moto' ? 'la moto' : 'el vehículo'} ${v.nombre} de la lista de toda la empresa? Lo ya guardado (revisiones y kilometraje) no se toca.`)) return;
@@ -479,7 +482,7 @@ function pintarAjustes() {
   ['pto', 'her'].forEach(k => cont.querySelector(`#rva-${k}`).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(`#rva-${k}-ok`).click(); }));
 }
 
-/** Ajustes del checklist de moto: motos (placa y modelo), elementos a revisar y EPP. */
+/** Ajustes del checklist de moto: la lista única (motos solo con placa), elementos a revisar y EPP. */
 function pintarAjustesMoto(cont) {
   const x = a_, cfg = cfg_;
   const chips = (lista, k) => lista.map(v => `<span class="rv-chip">${esc(typeof v === 'string' ? v : v.nombre)}<button data-quitar-${k}="${esc(typeof v === 'string' ? v : v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('');
