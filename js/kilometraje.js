@@ -1,14 +1,16 @@
 /**
  * js/kilometraje.js
  * Kilometraje de los vehículos (y motos) en la revisión antes de salir.
- * Cada vehículo guarda su ÚLTIMO kilometraje en vehiculos_km/{area}_{vehiculoId}:
+ * Cada vehículo guarda su ÚLTIMO kilometraje en vehiculos_km/{vehiculoId} (por
+ * vehículo, NO por área: la lista de vehículos es una sola, js/flota.js; "area"
+ * dice qué área lo usó la última vez):
  *   { area, vehiculoId, vehiculo, km, fecha, revisionId, uid, nombre, actualizadoEn }
  * El nuevo no puede ser menor (lo revisa la app y lo exige la regla de
  * Firestore); si sube mucho de golpe (SALTO_GRANDE) se pide confirmarlo, por
  * si es un error de dedo. La oficina puede corregirlo (Revisión de vehículos,
  * pestaña Kilometraje). Cada revisión guarda además kilometraje y kmAnterior,
  * para ver lo recorrido día a día.
- * Áreas: 'CAMBIOS', 'Mantenimiento', 'Factibilidades' (motos).
+ * Áreas que lo piden: 'CAMBIOS', 'Mantenimiento', 'Factibilidades' (motos).
  */
 import { db } from './firebase.js';
 
@@ -16,19 +18,18 @@ export const COL_KM = 'vehiculos_km';
 export const SALTO_GRANDE = 1000;   // km de más que piden confirmación
 const ESPERA_MS = 4000;
 
-export const idKm = (area, vehiculoId) => `${area}_${vehiculoId}`;
-export const refKm = (area, vehiculoId) => db.collection(COL_KM).doc(idKm(area, vehiculoId));
+export const refKm = vehiculoId => db.collection(COL_KM).doc(String(vehiculoId));
 export const textoKm = n => (n == null || n === '' ? '' : `${Number(n).toLocaleString('es-SV')} km`);
 
 /**
  * Último kilometraje de un vehículo: { km, fecha, nombre } o null si no tiene.
  * Si no se puede leer (sin señal), devuelve undefined: no se sabe.
  */
-export async function leerUltimoKm(area, vehiculoId) {
+export async function leerUltimoKm(vehiculoId) {
   if (!vehiculoId) return null;
   try {
     const s = await Promise.race([
-      refKm(area, vehiculoId).get(),
+      refKm(vehiculoId).get(),
       new Promise((_, rej) => setTimeout(() => rej(new Error('tardó demasiado')), ESPERA_MS)),
     ]);
     return s.exists ? s.data() : null;

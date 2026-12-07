@@ -153,8 +153,14 @@ js/
                            documento de config, lista base de herramientas): para sumar un área a esa página, agregar
                            su entrada ahí. Mantenimiento conserva su pestaña "Vehículos" (mismos datos y misma config
                            mantenimiento_config/general; los Ajustes guardan con merge solo el campo que cambia).
+  flota.js                 lista ÚNICA de vehículos y motos de toda la empresa (un vehículo puede salir con cualquier
+                           área): revision_config/flota { vehiculos: [{ id, nombre, tipo: 'vehiculo'|'moto', modelo }] }.
+                           La revisión de vehículo (Cambios, Mantenimiento) usa los 'vehiculo'; el checklist de moto, las
+                           'moto'. Se maneja en Revisión de vehículos, Ajustes (la misma tarjeta en todas las áreas).
+                           Mientras no exista se arma juntando las listas viejas de cada área; la oficina la guarda así
+                           al abrir la página (guardarFlotaInicial). Las listas viejas ya no se usan.
   kilometraje.js           kilometraje en la revisión antes de salir (Cambios, Mantenimiento y la moto de Factibilidades).
-                           Último por vehículo en vehiculos_km/{area}_{vehiculoId} { km, fecha, uid, nombre, … }: el
+                           Último por VEHÍCULO (no por área) en vehiculos_km/{vehiculoId} { km, area, fecha, uid, … }: el
                            nuevo NO puede ser menor (validarKm en la app + regla de Firestore); si sube más de
                            SALTO_GRANDE (1000 km) se pide confirmar. Revisión y último km se guardan en un batch (si la
                            regla rechaza el km, tampoco se guarda la revisión). La revisión guarda kilometraje y

@@ -277,11 +277,8 @@ function pintarRevisiones(error) {
   if (!cont) return;
   if (!revDia_) { revDia_ = claveDia(); escucharRevisiones(); }
   const lista = revisiones_ || [];
-  // Los vehículos de la lista, revisados o no, y los revisados que no están en la lista
-  const filas = [
-    ...(cfg_?.vehiculos || []).map(v => ({ nombre: v.nombre, r: lista.find(r => r.vehiculoId === v.id) })),
-    ...lista.filter(r => !(cfg_?.vehiculos || []).some(v => v.id === r.vehiculoId)).map(r => ({ nombre: r.vehiculo, r })),
-  ];
+  // Los vehículos revisados ese día (la lista de vehículos es de toda la empresa: js/flota.js)
+  const filas = lista.map(r => ({ nombre: r.vehiculo, r }));
   const conFallas = lista.filter(r => fallasRevision(r).length).length;
   const sinRevisar = filas.filter(f => !f.r).length;
   cont.innerHTML = `
@@ -560,12 +557,8 @@ function pintarAjustes() {
     </div>
     <div class="ds-card" style="margin-bottom:14px">
       <div class="mn-sec" style="margin-top:0">Vehículos (equipo N°)</div>
-      <div class="mn-nota" style="margin-top:-6px">Cada día, antes de salir, se revisa el vehículo; sin esa revisión no se inicia la jornada.</div>
-      <div class="mn-chips" style="margin-top:8px">${(cfg_.vehiculos || []).map(v => `<span class="mn-chip">${esc(v.nombre)}<button data-quitar-veh="${esc(v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('') || '<span class="mn-nota">Todavía no hay vehículos.</span>'}</div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <input class="form-input" id="mna-veh" placeholder="Número o placa" style="flex:1"/>
-        <button class="btn-action mn" id="mna-veh-ok" style="padding:0 14px;width:auto">Agregar</button>
-      </div>
+      <div class="mn-nota" style="margin-top:-6px">La lista de vehículos es una sola para toda la empresa (un vehículo puede salir con cualquier área). Se maneja en Revisión de vehículos, Ajustes.</div>
+      <button class="btn-action outline" style="margin-top:10px;height:38px;font-size:12px" onclick="try{localStorage.setItem('rv_area','Mantenimiento')}catch(e){};window.__router.navigateTo('revisiones')">Ir a Revisión de vehículos</button>
     </div>
     <div class="ds-card" style="margin-bottom:14px">
       <div class="mn-sec" style="margin-top:0">Revisión de vehículo: puntos</div>
@@ -626,24 +619,13 @@ function pintarAjustes() {
   cont.querySelector('#mna-act-base').onclick = () => {
     if (window.confirm('¿Volver a la lista base de actividades? Se quitan las que agregaste.')) guardar({ actividades: [...ACTIVIDADES_DEFECTO] }, 'Lista restaurada');
   };
-  cont.querySelector('#mna-veh-ok').onclick = () => {
-    const nombre = cont.querySelector('#mna-veh').value.trim();
-    if (!nombre) return;
-    const id = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if ((cfg_.vehiculos || []).some(v => v.id === id)) { toast('Ese vehículo ya está', 'warn'); return; }
-    guardar({ vehiculos: [...(cfg_.vehiculos || []), { id, nombre }] }, 'Vehículo agregado');
-  };
-  cont.querySelectorAll('[data-quitar-veh]').forEach(b => b.onclick = () => {
-    const v = cfg_.vehiculos.find(x => x.id === b.dataset.quitarVeh);
-    if (v && window.confirm(`¿Quitar el equipo ${v.nombre}? Las revisiones ya hechas no se tocan.`)) guardar({ vehiculos: cfg_.vehiculos.filter(x => x.id !== v.id) }, 'Vehículo quitado');
-  });
   cont.querySelector('#mna-pto-ok').onclick = () => agregarA('puntosVehiculo', '#mna-pto', 'Punto agregado');
   cont.querySelector('#mna-her-ok').onclick = () => agregarA('herramientas', '#mna-her', 'Herramienta agregada');
   cont.querySelectorAll('[data-quitar-pto]').forEach(b => b.onclick = () => guardar({ puntosVehiculo: cfg_.puntosVehiculo.filter(x => x !== b.dataset.quitarPto) }));
   cont.querySelectorAll('[data-quitar-her]').forEach(b => b.onclick = () => guardar({ herramientas: cfg_.herramientas.filter(x => x !== b.dataset.quitarHer) }));
   cont.querySelector('#mna-pto-base').onclick = () => { if (window.confirm('¿Volver a los puntos de la hoja de papel?')) guardar({ puntosVehiculo: [...PUNTOS_VEHICULO_DEFECTO] }, 'Lista restaurada'); };
   cont.querySelector('#mna-her-base').onclick = () => { if (window.confirm('¿Volver a las herramientas de la hoja de papel?')) guardar({ herramientas: [...HERRAMIENTAS_DEFECTO] }, 'Lista restaurada'); };
-  ['#mna-veh', '#mna-pto', '#mna-her'].forEach(sel => cont.querySelector(sel).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(sel + '-ok').click(); }));
+  ['#mna-pto', '#mna-her'].forEach(sel => cont.querySelector(sel).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(sel + '-ok').click(); }));
   ['#mna-sub', '#mna-act'].forEach(sel => cont.querySelector(sel).addEventListener('keydown', e => {
     if (e.key === 'Enter') cont.querySelector(sel === '#mna-sub' ? '#mna-sub-ok' : sel + '-ok').click();
   }));

@@ -25,6 +25,8 @@
  * vehículo (js/kilometraje.js); se guarda en la revisión (kilometraje,
  * kmAnterior) y como último del vehículo (vehiculos_km), en el mismo batch.
  *
+ * Los vehículos (cfg.vehiculos) vienen de la lista única de la empresa (js/flota.js).
+ *
  * Exporta: abrirRevision({ session, cfg, revisionesHoy, onGuardada, destino }),
  *          verRevision(r, { session, onCambio }), htmlRevision(r), cerrarHojaRevision()
  */
@@ -272,7 +274,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     if (!id) { ult = null; ultDe = ''; ultCarga = null; txt.textContent = ''; return null; }
     if (ultDe === id && ultCarga) return ultCarga;
     ultDe = id; txt.textContent = 'Buscando el último kilometraje…';
-    ultCarga = leerUltimoKm(d.areaKm, id).then(u => { if (ultDe === id) { ult = u; txt.textContent = textoUltimo(u); } return u; });
+    ultCarga = leerUltimoKm(id).then(u => { if (ultDe === id) { ult = u; txt.textContent = textoUltimo(u); } return u; });
     return ultCarga;
   };
   const revisarYa = () => {
@@ -362,7 +364,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     r.kmAnterior = ultimo && ultimo.km != null ? ultimo.km : null;
     const lote = db.batch();
     lote.set(ref, r);
-    lote.set(refKm(d.areaKm, st.vehiculoId), datosKm({ area: d.areaKm, vehiculoId: st.vehiculoId, vehiculo: st.vehiculo, km: r.kilometraje, fecha, revisionId: ref.id, session }));
+    lote.set(refKm(st.vehiculoId), datosKm({ area: d.areaKm, vehiculoId: st.vehiculoId, vehiculo: st.vehiculo, km: r.kilometraje, fecha, revisionId: ref.id, session }));
     lote.commit().catch(err => toast('No se pudo guardar la revisión: ' + (err.code === 'permission-denied' ? 'el kilometraje es menor al último registrado, ese vehículo ya se revisó hoy o falta el permiso' : err.message), 'error', 9000));
     try { localStorage.removeItem(BORR); } catch {}
     const fallas = fallasRevision(r), sinFirmar = faltanFirmas(r);

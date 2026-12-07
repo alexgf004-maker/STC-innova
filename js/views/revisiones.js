@@ -14,6 +14,8 @@
  * revisión del área (revisionActiva en su config). Desactivada, a los técnicos
  * no se les pide nada; lo ya guardado se sigue viendo aquí.
  * Mantenimiento conserva además su pestaña "Vehículos": son los mismos datos.
+ * La lista de vehículos y motos es UNA para toda la empresa (js/flota.js): se
+ * maneja en Ajustes (la misma en todas las áreas) y el kilometraje es por vehículo.
  * Factibilidades (tipo 'moto', por técnico): el checklist de motocicleta, con
  * su resultado (apta / requiere mantenimiento / no apta) y sus propios Ajustes
  * (motos con placa y modelo, elementos a revisar y EPP).
@@ -27,6 +29,7 @@ import { htmlRevision } from './mantenimiento_revision.js';
 import { htmlRevisionMoto } from './revision_moto.js';
 import { descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { COL_KM, refKm, textoKm } from '../kilometraje.js';
+import { suscribirFlota, guardarFlota, guardarFlotaInicial, idDeNombre, TIPOS } from '../flota.js';
 
 const CLAVE_AREA = 'rv_area';   // el área elegida, para volver a ella (solo comodidad)
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -40,6 +43,7 @@ const ICO = {
 
 let container_, session_, a_ = REVISIONES_OFICINA[0], tab_ = 'dia', dia_ = '';
 let revs_ = null, parejas_ = null, tecnicos_ = null, cfg_ = null, error_ = '';
+let flota_ = null, offFlota_ = null;   // la lista única de vehículos (no depende del área)
 let offArea_ = [], offDia_ = null;
 
 const leerArea = () => { try { return localStorage.getItem(CLAVE_AREA); } catch { return null; } };
@@ -52,6 +56,7 @@ function soltarArea() {
 }
 export function cleanup() {
   soltarArea();
+  if (offFlota_) { try { offFlota_(); } catch {} offFlota_ = null; }
   document.getElementById('rv-detalle')?.remove();
 }
 
@@ -82,6 +87,9 @@ export function init(container, session) {
       <div id="rv-cont"></div>
     </div>`;
   container.querySelectorAll('.rv-tab').forEach(t => t.onclick = () => setTab(t.dataset.tab));
+  // La lista única de vehículos; la primera vez se guarda juntando las de cada área
+  guardarFlotaInicial().catch(err => console.warn('[revisiones] lista de vehículos:', err.message));
+  offFlota_ = suscribirFlota(l => { flota_ = l; if (tab_ !== 'dia') pintar(); });
   container.querySelectorAll('.rv-area').forEach(b => b.onclick = () => {
     const x = REVISIONES_OFICINA.find(y => y.area === b.dataset.area);
     if (x && x !== a_) elegirArea(x);
@@ -93,7 +101,7 @@ export function init(container, session) {
 function elegirArea(x) {
   soltarArea();
   a_ = x; recordarArea(x.area);
-  revs_ = null; parejas_ = null; tecnicos_ = null; cfg_ = null; error_ = ''; km_ = null;
+  revs_ = null; parejas_ = null; tecnicos_ = null; cfg_ = null; error_ = '';
   container_.querySelectorAll('.rv-area').forEach(b => b.classList.toggle('on', b.dataset.area === x.area));
   container_.querySelector('.rv-area.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // con muchas áreas, que se vea la elegida
   container_.querySelector('#rv-sub').textContent = `${x.nombre} · una por ${x.por === 'pareja' ? 'pareja' : x.por === 'tecnico' ? 'técnico' : 'vehículo'} al día, antes de salir`;
@@ -213,11 +221,8 @@ function filasDia(lista) {
       ...lista.filter(r => !ps.some(p => r.id === idRevisionPareja(dia_, p.pareja))).map(r => ({ titulo: r.pareja || 'Pareja', nombres: [], r })),
     ];
   }
-  const vs = cfg_?.vehiculos || [];
-  return [
-    ...vs.map(v => ({ titulo: `Equipo ${v.nombre}`, nombres: [], r: lista.find(r => r.vehiculoId === v.id) })),
-    ...lista.filter(r => !vs.some(v => v.id === r.vehiculoId)).map(r => ({ titulo: `Equipo ${r.vehiculo || ''}`, nombres: [], r })),
-  ];
+  // Por vehículo: los revisados ese día (la lista de vehículos es de toda la empresa)
+  return lista.map(r => ({ titulo: `Equipo ${r.vehiculo || ''}`, nombres: [], r }));
 }
 
 function pintarDia() {
@@ -232,13 +237,13 @@ function pintarDia() {
   const sin = filas.filter(f => !f.r).length;
   const vacio = a_.por !== 'vehiculo'
     ? `<div class="dev-module"><div class="dev-title">Sin ${a_.por === 'pareja' ? 'parejas' : 'técnicos'}</div><p>No hay técnicos asignados hoy a ${esc(a_.nombre)}.</p></div>`
-    : '<div class="dev-module"><div class="dev-title">Sin vehículos</div><p>Carga los vehículos (equipo N°) en Ajustes. Las revisiones de este día aparecerán aquí.</p></div>';
+    : '<div class="dev-module"><div class="dev-title">Sin revisiones</div><p>Todavía no se ha revisado ningún vehículo este día.</p></div>';
   cont.innerHTML = `
     <input type="date" class="form-input" id="rv-dia" value="${esc(dia_)}" style="margin-bottom:10px"/>
     <div class="ds-mini" style="margin-bottom:14px">
       <div class="ds-m"><div class="ds-num-md">${revs_ ? lista.length : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Revisadas</div></div>
       <div class="ds-m"><div class="ds-num-md" style="color:${conFallas ? '#f87171' : 'inherit'}">${revs_ ? conFallas : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Con fallas</div></div>
-      <div class="ds-m"><div class="ds-num-md" style="color:${sin ? '#fbbf24' : 'inherit'}">${listo ? sin : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Sin revisar</div></div>
+      <div class="ds-m"><div class="ds-num-md" style="color:${sin ? '#fbbf24' : 'inherit'}">${listo && a_.por !== 'vehiculo' ? sin : '—'}</div><div class="ds-lbl-sm" style="margin-top:6px">Sin revisar</div></div>
     </div>
     ${error_ ? `<div class="dev-module"><div class="dev-title">No se pudieron cargar las revisiones</div><p>${esc(error_)}</p></div>` : ''}
     ${a_.por !== 'vehiculo' && dia_ !== claveDia() ? `<div class="mn-nota" style="margin:-4px 0 10px">${a_.por === 'pareja' ? 'Las parejas que se muestran son las asignadas' : 'Los técnicos que se muestran son los asignados'} hoy; las revisiones son del ${esc(dia_.split('-').reverse().join('/'))}.</div>` : ''}
@@ -269,20 +274,21 @@ function pintarDia() {
 const kmFila = r => (r.kilometraje == null ? '' : `${textoKm(r.kilometraje)}${r.kmAnterior != null ? ` (+${Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV')})` : ''}`);
 
 // ── Kilometraje por vehículo (últimos 30 días) ──
-let km_ = null;   // { area, revs, ultimos, error }
+// Es de TODOS los vehículos (la lista es una y el kilometraje es por vehículo):
+// junta las revisiones de las áreas que piden kilometraje.
+let km_ = null;   // { revs, ultimos, error }
 const DIAS_KM = 30;
-function cargarKm(x) {
-  km_ = { area: x.area, revs: null, ultimos: null, error: '' };
+function cargarKm() {
+  const yo = km_ = { revs: null, ultimos: null, error: '' };
   const desde = claveDia(new Date(Date.now() - (DIAS_KM - 1) * 86400000));
-  const fallo = err => { if (km_?.area !== x.area) return; km_.error = err.code === 'permission-denied' ? `Falta el permiso en las reglas de Firestore (${COL_KM}).` : err.message; km_.revs = km_.revs || []; km_.ultimos = km_.ultimos || []; pintar(); };
-  db.collection(x.col).where('fecha', '>=', desde).get().then(snap => {
-    if (km_?.area !== x.area) return;
-    km_.revs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.kilometraje != null);
-    pintar();
-  }).catch(fallo);
-  db.collection(COL_KM).where('area', '==', x.area).get().then(snap => {
-    if (km_?.area !== x.area) return;
-    km_.ultimos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const fallo = err => { if (km_ !== yo) return; yo.error = err.code === 'permission-denied' ? 'Falta el permiso en las reglas de Firestore.' : err.message; yo.revs = yo.revs || []; yo.ultimos = yo.ultimos || []; pintar(); };
+  Promise.all(REVISIONES_OFICINA.map(x => db.collection(x.col).where('fecha', '>=', desde).get()
+    .then(snap => snap.docs.map(d => ({ id: d.id, ...d.data(), _area: x.corto || x.nombre })))
+    .catch(() => [])))
+    .then(listas => { if (km_ !== yo) return; yo.revs = listas.flat().filter(r => r.kilometraje != null && r.vehiculoId); pintar(); });
+  db.collection(COL_KM).get().then(snap => {
+    if (km_ !== yo) return;
+    yo.ultimos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     pintar();
   }).catch(fallo);
 }
@@ -290,7 +296,7 @@ function cargarKm(x) {
 function pintarKm() {
   const cont = container_.querySelector('#rv-cont');
   if (!cont) return;
-  if (!km_ || km_.area !== a_.area) cargarKm(a_);
+  if (!km_) cargarKm();
   if (!km_.revs || !km_.ultimos) { cont.innerHTML = '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'; return; }
   const hoy = claveDia(), hace7 = claveDia(new Date(Date.now() - 6 * 86400000));
   const recorrido = (lista, desde) => lista.filter(r => r.fecha >= desde && r.kmAnterior != null).reduce((t, r) => t + Math.max(0, r.kilometraje - r.kmAnterior), 0);
@@ -299,12 +305,13 @@ function pintarKm() {
   const vehs = ids.map(id => {
     const revs = km_.revs.filter(r => r.vehiculoId === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
     const ult = km_.ultimos.find(u => u.vehiculoId === id) || null;
-    return { id, nombre: ult?.vehiculo || revs[0]?.vehiculo || id, ult, revs, r7: recorrido(revs, hace7), r30: recorrido(revs, '0000') };
+    const f = (flota_ || []).find(v => v.id === id);
+    return { id, nombre: f?.nombre || ult?.vehiculo || revs[0]?.vehiculo || id, tipo: f?.tipo, ult, revs, r7: recorrido(revs, hace7), r30: recorrido(revs, '0000') };
   }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   cont.innerHTML = `
     ${km_.error ? `<div class="dev-module"><div class="dev-title">No se pudo cargar todo</div><p>${esc(km_.error)}</p></div>` : ''}
     <div style="display:flex;gap:8px;margin-bottom:12px">
-      <div class="mn-nota" style="flex:1;margin:0">Últimos ${DIAS_KM} días. El kilometraje lo escriben en la revisión antes de salir y no puede bajar.</div>
+      <div class="mn-nota" style="flex:1;margin:0">Todos los vehículos de la empresa, de todas las áreas. Últimos ${DIAS_KM} días; el kilometraje lo escriben en la revisión antes de salir y no puede bajar.</div>
       <button class="btn-action ${a_.cls}" id="rvk-excel" style="width:auto;padding:0 14px;height:38px;font-size:12px;flex-shrink:0" ${km_.revs.length ? '' : 'disabled'}>Excel</button>
     </div>
     <div class="flex-col gap-8">
@@ -312,15 +319,15 @@ function pintarKm() {
         <div class="ds-card rv-km">
           <div style="display:flex;align-items:flex-start;gap:10px">
             <div style="flex:1;min-width:0">
-              <div style="font-size:15px;font-weight:700;color:#fff">${esc(v.nombre)}</div>
+              <div style="font-size:15px;font-weight:700;color:#fff">${esc(v.nombre)}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}</div>
               <div style="font-size:12px;color:var(--text-3);margin-top:2px">${v.ult ? `Último: <b style="color:#fff">${esc(textoKm(v.ult.km))}</b> · ${esc((v.ult.fecha || '').split('-').reverse().join('/'))} · ${esc(v.ult.nombre || '')}${v.ult.corregidoPorNombre ? ` · corregido por ${esc(v.ult.corregidoPorNombre)}` : ''}` : 'Sin último kilometraje guardado'}</div>
             </div>
             ${v.ult ? `<button class="btn-action outline" data-corregir="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Corregir</button>` : ''}
           </div>
           <div class="rv-km-tot"><span>7 días <b>${esc(textoKm(v.r7) || '0 km')}</b></span><span>${DIAS_KM} días <b>${esc(textoKm(v.r30) || '0 km')}</b></span></div>
-          ${v.revs.length ? `<div class="rv-km-lista">${v.revs.slice(0, 10).map(r => `<div><span>${esc(String(r.fecha).split('-').reverse().slice(0, 2).join('/'))}</span><b>${esc(textoKm(r.kilometraje))}</b><span>${r.kmAnterior != null ? `+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))}` : '—'}</span><span>${esc(r.revisadoPorNombre || '')}</span></div>`).join('')}</div>` : ''}
+          ${v.revs.length ? `<div class="rv-km-lista">${v.revs.slice(0, 10).map(r => `<div><span>${esc(String(r.fecha).split('-').reverse().slice(0, 2).join('/'))}</span><b>${esc(textoKm(r.kilometraje))}</b><span>${r.kmAnterior != null ? `+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))}` : '—'}</span><span>${esc(r.revisadoPorNombre || '')} · ${esc(r._area || '')}</span></div>`).join('')}</div>` : ''}
         </div>`).join('')
-        : `<div class="dev-module"><div class="dev-title">Todavía no hay kilometrajes</div><p>Aparecen cuando los técnicos de ${esc(a_.nombre)} hagan la revisión antes de salir.</p></div>`}
+        : '<div class="dev-module"><div class="dev-title">Todavía no hay kilometrajes</div><p>Aparecen cuando los técnicos hagan la revisión antes de salir.</p></div>'}
     </div>`;
   cont.querySelector('#rvk-excel').onclick = () => excelKm(vehs);
   cont.querySelectorAll('[data-corregir]').forEach(b => b.onclick = () => corregirKm(vehs.find(v => v.id === b.dataset.corregir)));
@@ -336,8 +343,8 @@ function corregirKm(v) {
   if (!limpio) { toast('Escribe solo el número', 'warn'); return; }
   const km = +limpio;
   if (!window.confirm(`¿Dejar ${v.nombre} en ${textoKm(km)}?`)) return;
-  refKm(a_.area, v.id).set({ km, corregidoPor: session_.uid, corregidoPorNombre: session_.displayName || '', corregidoEn: Date.now(), uid: session_.uid }, { merge: true })
-    .then(() => { toast('Kilometraje corregido', 'ok'); cargarKm(a_); pintar(); })
+  refKm(v.id).set({ km, corregidoPor: session_.uid, corregidoPorNombre: session_.displayName || '', corregidoEn: Date.now(), uid: session_.uid }, { merge: true })
+    .then(() => { toast('Kilometraje corregido', 'ok'); cargarKm(); pintar(); })
     .catch(err => toast('No se pudo corregir: ' + err.message, 'error'));
 }
 
@@ -346,12 +353,55 @@ function excelKm(vehs) {
   const filas = vehs.flatMap(v => v.revs.map(r => ({
     'Fecha': String(r.fecha).split('-').reverse().join('/'), 'Vehículo': v.nombre, 'Kilometraje': r.kilometraje,
     'Km anterior': r.kmAnterior ?? '', 'Recorrido (km)': r.kmAnterior != null ? r.kilometraje - r.kmAnterior : '',
-    'Revisó': r.revisadoPorNombre || '', ...(r.pareja ? { 'Pareja': r.pareja } : {}),
+    'Revisó': r.revisadoPorNombre || '', 'Área': r._area || '', 'Pareja': r.pareja || '',
   })));
   const ws = XLSX.utils.json_to_sheet(filas);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Kilometraje');
-  XLSX.writeFile(wb, `Kilometraje_${a_.nombre.replace(/[^\w]+/g, '_')}_${claveDia()}.xlsx`);
+  XLSX.writeFile(wb, `Kilometraje_vehiculos_${claveDia()}.xlsx`);
+}
+
+// ── Lista única de vehículos y motos (la misma en Ajustes de todas las áreas) ──
+let tipoNuevo_ = 'vehiculo';
+function tarjetaFlota() {
+  const l = flota_;
+  // Al entrar a un área, lo que se agrega es del tipo que usa (moto en Factibilidades)
+  if (tarjetaFlota._area !== a_.area) { tipoNuevo_ = a_.tipo === 'moto' ? 'moto' : 'vehiculo'; tarjetaFlota._area = a_.area; }
+  return `
+    <div class="ds-card" style="margin-bottom:14px">
+      <div class="mn-sec" style="margin-top:0">Vehículos y motos de la empresa</div>
+      <div class="mn-nota" style="margin-top:-6px;margin-bottom:8px">Es la MISMA lista para todas las áreas: un vehículo puede salir con cualquiera y su kilometraje se lleva igual. La revisión de vehículo usa los vehículos; el checklist de moto, las motos.</div>
+      <div class="mn-chips">${!l ? '<span class="mn-nota">Cargando…</span>' : l.map(v => `<span class="rv-chip">${esc(v.nombre)}${v.modelo ? ` · ${esc(v.modelo)}` : ''}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}<button data-quitar-flota="${esc(v.id)}" aria-label="Quitar">${svg(ICO.cerrar, 12)}</button></span>`).join('') || '<span class="mn-nota">Todavía no hay.</span>'}</div>
+      <div class="mn-chips" style="margin-top:10px">${TIPOS.map(t => `<button type="button" class="mn-chip-sel ${tipoNuevo_ === t.k ? 'on' : ''}" data-tipo="${t.k}">${t.txt}</button>`).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <input class="form-input" id="rvf-nombre" placeholder="Equipo N° o placa" style="flex:1;min-width:0"/>
+        <input class="form-input" id="rvf-modelo" placeholder="Modelo (opcional)" style="flex:1;min-width:0"/>
+      </div>
+      <button class="btn-action ${a_.cls}" id="rvf-ok" style="margin-top:8px">Agregar</button>
+    </div>`;
+}
+function conectarFlota(cont) {
+  cont.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => {
+    tipoNuevo_ = b.dataset.tipo;
+    cont.querySelectorAll('[data-tipo]').forEach(x => x.classList.toggle('on', x === b));
+  });
+  const agregar = () => {
+    const nombre = cont.querySelector('#rvf-nombre').value.trim(), modelo = cont.querySelector('#rvf-modelo').value.trim();
+    if (!nombre) { toast('Escribe el equipo N° o la placa', 'warn'); return; }
+    if (!flota_) return;
+    const id = idDeNombre(nombre);
+    if (flota_.some(v => v.id === id)) { toast('Ese ya está en la lista', 'warn'); return; }
+    guardarFlota([...flota_, { id, nombre, modelo, tipo: tipoNuevo_ }])
+      .then(() => toast(tipoNuevo_ === 'moto' ? 'Moto agregada' : 'Vehículo agregado', 'ok'))
+      .catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+  };
+  cont.querySelector('#rvf-ok').onclick = agregar;
+  cont.querySelector('#rvf-modelo').addEventListener('keydown', e => { if (e.key === 'Enter') agregar(); });
+  cont.querySelectorAll('[data-quitar-flota]').forEach(b => b.onclick = () => {
+    const v = (flota_ || []).find(y => y.id === b.dataset.quitarFlota);
+    if (!v || !window.confirm(`¿Quitar ${v.tipo === 'moto' ? 'la moto' : 'el vehículo'} ${v.nombre} de la lista de toda la empresa? Lo ya guardado (revisiones y kilometraje) no se toca.`)) return;
+    guardarFlota(flota_.filter(y => y.id !== v.id)).then(() => toast('Quitado de la lista', 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+  });
 }
 
 function detalle(r) {
@@ -407,22 +457,14 @@ function pintarAjustes() {
       </div>
       ${base ? `<button class="btn-action outline" id="rva-${k}-base" style="margin-top:10px;height:38px;font-size:12px">Restaurar la lista de la hoja</button>` : ''}
     </div>`;
-  const notaVeh = x.por === 'pareja'
-    ? 'Cada pareja elige con qué vehículo sale. Si no está en la lista, lo escriben con "Otro".'
-    : 'Cada día, antes de salir, se revisa cada vehículo; sin esa revisión no se inicia la jornada.';
   cont.innerHTML = (x.nota ? `<div class="mn-nota" style="margin:-2px 0 12px">${esc(x.nota)}</div>` : '')
-    + tarjeta('Vehículos (equipo N°)', notaVeh, 'veh', cfg.vehiculos, 'Número o placa', false)
+    + tarjetaFlota()
     + tarjeta('Revisión de vehículo: puntos', '', 'pto', cfg.puntosVehiculo, 'Nuevo punto a revisar', true)
     + tarjeta('Equipos y herramientas', '', 'her', cfg.herramientas, 'Nueva herramienta', true);
   // Solo se guarda el campo que cambia (merge): en Mantenimiento el documento tiene más cosas.
   const guardar = (cambios, msg) => x.config().set(cambios, { merge: true }).then(() => msg && toast(msg, 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
   const valor = k => cont.querySelector(`#rva-${k}`).value.trim();
-  cont.querySelector('#rva-veh-ok').onclick = () => {
-    const nombre = valor('veh'); if (!nombre) return;
-    const id = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (cfg.vehiculos.some(v => v.id === id)) { toast('Ese vehículo ya está', 'warn'); return; }
-    guardar({ vehiculos: [...cfg.vehiculos, { id, nombre }] }, 'Vehículo agregado');
-  };
+  conectarFlota(cont);
   const agregar = (k, campo, msg) => () => {
     const v = valor(k); if (!v) return;
     if (cfg[campo].some(y => y.toLowerCase() === v.toLowerCase())) { toast('Ya está en la lista', 'warn'); return; }
@@ -430,15 +472,11 @@ function pintarAjustes() {
   };
   cont.querySelector('#rva-pto-ok').onclick = agregar('pto', 'puntosVehiculo', 'Punto agregado');
   cont.querySelector('#rva-her-ok').onclick = agregar('her', 'herramientas', 'Herramienta agregada');
-  cont.querySelectorAll('[data-quitar-veh]').forEach(b => b.onclick = () => {
-    const v = cfg.vehiculos.find(y => y.id === b.dataset.quitarVeh);
-    if (v && window.confirm(`¿Quitar el equipo ${v.nombre}? Las revisiones ya hechas no se tocan.`)) guardar({ vehiculos: cfg.vehiculos.filter(y => y.id !== v.id) }, 'Vehículo quitado');
-  });
   cont.querySelectorAll('[data-quitar-pto]').forEach(b => b.onclick = () => guardar({ puntosVehiculo: cfg.puntosVehiculo.filter(y => y !== b.dataset.quitarPto) }));
   cont.querySelectorAll('[data-quitar-her]').forEach(b => b.onclick = () => guardar({ herramientas: cfg.herramientas.filter(y => y !== b.dataset.quitarHer) }));
   cont.querySelector('#rva-pto-base').onclick = () => { if (window.confirm('¿Volver a los puntos de la hoja de papel?')) guardar({ puntosVehiculo: [...PUNTOS_VEHICULO_DEFECTO] }, 'Lista restaurada'); };
   cont.querySelector('#rva-her-base').onclick = () => { if (window.confirm('¿Volver a las herramientas de la hoja de papel?')) guardar({ herramientas: [...x.herramientas] }, 'Lista restaurada'); };
-  ['veh', 'pto', 'her'].forEach(k => cont.querySelector(`#rva-${k}`).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(`#rva-${k}-ok`).click(); }));
+  ['pto', 'her'].forEach(k => cont.querySelector(`#rva-${k}`).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(`#rva-${k}-ok`).click(); }));
 }
 
 /** Ajustes del checklist de moto: motos (placa y modelo), elementos a revisar y EPP. */
@@ -456,34 +494,13 @@ function pintarAjustesMoto(cont) {
       <button class="btn-action outline" id="rva-${k}-base" style="margin-top:10px;height:38px;font-size:12px">Restaurar la lista de la hoja</button>
     </div>`;
   cont.innerHTML = `
-    <div class="ds-card" style="margin-bottom:14px">
-      <div class="mn-sec" style="margin-top:0">Motocicletas</div>
-      <div class="mn-nota" style="margin-top:-6px;margin-bottom:8px">Cada técnico elige su moto. Si no está en la lista, la escribe con "Otra".</div>
-      <div class="mn-chips">${chips(cfg.motos, 'moto') || '<span class="mn-nota">Todavía no hay.</span>'}</div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <input class="form-input" id="rva-placa" placeholder="Placa" style="flex:1;min-width:0"/>
-        <input class="form-input" id="rva-modelo" placeholder="Modelo" style="flex:1;min-width:0"/>
-      </div>
-      <button class="btn-action ${x.cls}" id="rva-moto-ok" style="margin-top:8px">Agregar moto</button>
-    </div>
+    ${tarjetaFlota()}
     ${lista('Inspección de la motocicleta: elementos', 'pto', cfg.puntosMoto, 'Nuevo elemento a revisar')}
     ${lista('EPP · Equipo de protección personal', 'epp', cfg.epp, 'Nuevo elemento de EPP')}`;
   // Solo se guarda el campo que cambia (merge)
   const guardar = (cambios, msg) => x.config().set(cambios, { merge: true }).then(() => msg && toast(msg, 'ok')).catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
   const valor = id => cont.querySelector(id).value.trim();
-  // Se guardan sin el "nombre" (se arma al leer: placa · modelo)
-  const motosGuardar = ms => ms.map(m => ({ id: m.id, placa: m.placa, modelo: m.modelo }));
-  cont.querySelector('#rva-moto-ok').onclick = () => {
-    const placa = valor('#rva-placa'), modelo = valor('#rva-modelo');
-    if (!placa) { toast('Escribe la placa', 'warn'); return; }
-    const id = placa.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (cfg.motos.some(m => m.id === id)) { toast('Esa moto ya está', 'warn'); return; }
-    guardar({ motos: motosGuardar([...cfg.motos, { id, placa, modelo }]) }, 'Moto agregada');
-  };
-  cont.querySelectorAll('[data-quitar-moto]').forEach(b => b.onclick = () => {
-    const m = cfg.motos.find(y => y.id === b.dataset.quitarMoto);
-    if (m && window.confirm(`¿Quitar la moto ${m.nombre}? Los checklists ya hechos no se tocan.`)) guardar({ motos: motosGuardar(cfg.motos.filter(y => y.id !== m.id)) }, 'Moto quitada');
-  });
+  conectarFlota(cont);
   const agregar = (k, campo, msg) => () => {
     const v = valor(`#rva-${k}`); if (!v) return;
     if (cfg[campo].some(y => y.toLowerCase() === v.toLowerCase())) { toast('Ya está en la lista', 'warn'); return; }
@@ -495,6 +512,6 @@ function pintarAjustesMoto(cont) {
   cont.querySelectorAll('[data-quitar-epp]').forEach(b => b.onclick = () => guardar({ epp: cfg.epp.filter(y => y !== b.dataset.quitarEpp) }));
   cont.querySelector('#rva-pto-base').onclick = () => { if (window.confirm('¿Volver a los elementos de la hoja de papel?')) guardar({ puntosMoto: [...PUNTOS_MOTO] }, 'Lista restaurada'); };
   cont.querySelector('#rva-epp-base').onclick = () => { if (window.confirm('¿Volver al EPP de la hoja de papel?')) guardar({ epp: [...EPP_MOTO] }, 'Lista restaurada'); };
-  [['#rva-pto', '#rva-pto-ok'], ['#rva-epp', '#rva-epp-ok'], ['#rva-modelo', '#rva-moto-ok']].forEach(([i, bt]) =>
+  [['#rva-pto', '#rva-pto-ok'], ['#rva-epp', '#rva-epp-ok']].forEach(([i, bt]) =>
     cont.querySelector(i).addEventListener('keydown', e => { if (e.key === 'Enter') cont.querySelector(bt).click(); }));
 }

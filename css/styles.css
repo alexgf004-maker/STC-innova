@@ -2938,3 +2938,5 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .rv-km-lista > div > b { color: #fff; font-weight: 600; }
 .rv-km-lista > div > span:nth-child(3) { color: #86efac; }
 .rv-km-lista > div > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-tipo { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; margin-left: 4px;
+  border-radius: 6px; color: #f9a8d4; background: rgba(236,72,153,.15); vertical-align: 1px; }

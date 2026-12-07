@@ -14,6 +14,7 @@ import { COL_JORNADAS, COL_FIRMAS, COL_REVISIONES, suscribirConfig, claveDia, fe
 import { iniciarCola, alCambiar, cuantasPendientes, ultimoError } from '../mantenimiento_fotos.js';
 import { abrirJornada, abrirParaFirmar, vincularTrabajo, cerrarHojaJornada } from './mantenimiento_jornada.js';
 import { abrirRevision, verRevision, cerrarHojaRevision } from './mantenimiento_revision.js';
+import { leerFlota, vehiculosDe } from '../flota.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
@@ -148,7 +149,8 @@ function renderTecnico(container, session, esInicio) {
     revisiones = (revisiones || []).some(x => x.id === r.id) ? revisiones.map(x => (x.id === r.id ? r : x)) : [...(revisiones || []), r];
     pintar();
   };
-  const revisar = () => abrirRevision({ session, cfg, revisionesHoy: revisiones || [], onGuardada: actualizarRevision });
+  // Los vehículos salen de la lista única de la empresa (js/flota.js)
+  const revisar = () => leerFlota().then(flota => abrirRevision({ session, cfg: { ...cfg, vehiculos: vehiculosDe(flota) }, revisionesHoy: revisiones || [], onGuardada: actualizarRevision }));
   const pintarRevision = () => {
     const el = container.querySelector('#mnt-revision');
     if (!el) return;

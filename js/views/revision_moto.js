@@ -192,7 +192,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     if (!id) { ultDe = ''; ultCarga = null; txt.textContent = ''; return Promise.resolve(null); }
     if (ultDe === id && ultCarga) return ultCarga;
     ultDe = id; txt.textContent = 'Buscando el último kilometraje…';
-    ultCarga = leerUltimoKm('Factibilidades', id).then(u => { if (ultDe === id) txt.textContent = textoUltimo(u); return u; });
+    ultCarga = leerUltimoKm(id).then(u => { if (ultDe === id) txt.textContent = textoUltimo(u); return u; });
     return ultCarga;
   };
   sel.onchange = () => {
@@ -277,7 +277,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     // El checklist y el último kilometraje de la moto, juntos (si uno no pasa, no se guarda ninguno)
     const lote = db.batch();
     lote.set(ref, r);
-    lote.set(refKm('Factibilidades', st.motoId), datosKm({ area: 'Factibilidades', vehiculoId: st.motoId, vehiculo: st.placa, km: r.kilometraje, fecha, revisionId: ref.id, session }));
+    lote.set(refKm(st.motoId), datosKm({ area: 'Factibilidades', vehiculoId: st.motoId, vehiculo: st.placa, km: r.kilometraje, fecha, revisionId: ref.id, session }));
     lote.commit().catch(err => toast('No se pudo guardar el checklist: ' + (err.code === 'permission-denied' ? 'el kilometraje es menor al último registrado, ya lo llenaste hoy o falta el permiso' : err.message), 'error', 9000));
     try { localStorage.removeItem(BORRADOR); } catch {}
     const res = resultadoMoto(r.resultado), fallas = fallasRevision(r);

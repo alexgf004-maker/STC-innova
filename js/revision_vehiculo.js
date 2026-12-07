@@ -34,6 +34,7 @@
 import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
 import { claveDia, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, COL_REVISIONES, faltanFirmas } from './mantenimiento_comun.js';
+import { leerFlota, vehiculosDe, motosDe } from './flota.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const ESPERA_MS = 4000;
@@ -232,15 +233,16 @@ export async function abrirRevisionPareja(session, onListo) {
   if (!area) return;
   const a = AREAS_REVISION[area];
   const alGuardar = r => { if (estadoDe(r, session) === 'lista') hechas_.add(claveHoy(session)); onListo?.(r); };
+  // Los vehículos y las motos salen de la lista única de la empresa (js/flota.js)
   if (a.tipo === 'moto') {
-    const [cfg, mod] = await Promise.all([leerConfig(area), import('./views/revision_moto.js')]);
-    mod.abrirRevisionMoto({ session, cfg, onGuardada: alGuardar });
+    const [cfg, mod, flota] = await Promise.all([leerConfig(area), import('./views/revision_moto.js'), leerFlota()]);
+    mod.abrirRevisionMoto({ session, cfg: { ...cfg, motos: motosDe(flota) }, onGuardada: alGuardar });
     return;
   }
   const destino = session.asignacionActual?.destino || '';
-  const [cfg, mod] = await Promise.all([leerConfig(area), import('./views/mantenimiento_revision.js')]);
+  const [cfg, mod, flota] = await Promise.all([leerConfig(area), import('./views/mantenimiento_revision.js'), leerFlota()]);
   mod.abrirRevision({
-    session, cfg, revisionesHoy: [],
+    session, cfg: { ...cfg, vehiculos: vehiculosDe(flota) }, revisionesHoy: [],
     destino: {
       col: a.col, porVehiculo: false, clave: area, areaKm: area,
       idDoc: () => idRevisionPareja(claveDia(), destino),
