@@ -22,6 +22,7 @@ import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
 import { mejorarSelects } from '../selector.js';
 import { abrirPad } from '../firma_pad.js';
+import { leerUltimoKm, validarKm, textoUltimo, datosKm, refKm } from '../kilometraje.js';
 import { claveDia, fechaLarga, fechaTexto, horaTexto, fallasRevision } from '../mantenimiento_comun.js';
 import { AREAS_REVISION, RESULTADOS_MOTO, resultadoMoto, idRevisionTecnico, admiteNoAplica } from '../revision_vehiculo.js';
 
@@ -81,7 +82,7 @@ export function htmlRevisionMoto(r) {
     <div class="mn-bloque">
       <div class="mn-fila"><span>Placa</span><b>${esc(r.placa)}</b></div>
       <div class="mn-fila"><span>Modelo</span><b>${esc(r.modelo) || '—'}</b></div>
-      <div class="mn-fila"><span>Kilometraje</span><b>${r.kilometraje != null ? esc(Number(r.kilometraje).toLocaleString('es-SV')) + ' km' : '—'}</b></div>
+      <div class="mn-fila"><span>Kilometraje</span><b>${r.kilometraje != null ? esc(Number(r.kilometraje).toLocaleString('es-SV')) + ' km' : '—'}${r.kilometraje != null && r.kmAnterior != null ? ` <span style="font-weight:500;color:var(--text-3)">(+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))})</span>` : ''}</b></div>
       <div class="mn-fila"><span>Conductor</span><b>${esc(r.revisadoPorNombre)}</b></div>
       <div class="mn-fila"><span>Fecha y hora</span><b>${esc(fechaTexto(r.fecha))}${r.revisadaEn ? ' · ' + esc(horaTexto(r.revisadaEn)) : ''}</b></div>
     </div>
@@ -143,6 +144,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
       </div>
       ${!cfg.motos.length ? '<div class="mn-nota">La oficina todavía no ha cargado las motos: escríbela con "Otra".</div>' : ''}
       <input class="form-input" id="mt-km" type="number" inputmode="numeric" min="0" placeholder="Kilometraje" value="${esc(st.kilometraje)}" style="margin-top:8px"/>
+      <div class="mn-nota" id="mt-km-ult" style="margin-top:6px"></div>
       <div class="mn-nota" style="margin-top:8px">Conductor: <b>${esc(session.displayName || '')}</b>. La hora se anota al guardar.</div>`, '', 'mt-b-moto')}
     ${bloque(2, 'Inspección de la motocicleta', st.puntos.map((p, i) => fila('p', i, p, 'OK', 'No OK', 'comentario', '¿Qué tiene? (comentario)')).join(''), '<span id="mt-n-p"></span>', 'mt-b-p')}
     ${bloque(3, 'EPP · Equipo de protección', st.epp.map((p, i) => fila('e', i, p, 'Sí', 'No', 'observacion', 'Observación')).join(''), '<span id="mt-n-e"></span>', 'mt-b-e')}
@@ -183,6 +185,16 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
 
   const sel = c.querySelector('#mt-moto'), otra = c.querySelector('#mt-otra');
   const placa = c.querySelector('#mt-placa'), modelo = c.querySelector('#mt-modelo');
+  // Último kilometraje de la moto elegida (el de hoy no puede ser menor)
+  let ultDe = '', ultCarga = null, ultTimer = null;
+  const cargarUltimo = () => {
+    const id = st.motoId, txt = c.querySelector('#mt-km-ult');
+    if (!id) { ultDe = ''; ultCarga = null; txt.textContent = ''; return Promise.resolve(null); }
+    if (ultDe === id && ultCarga) return ultCarga;
+    ultDe = id; txt.textContent = 'Buscando el último kilometraje…';
+    ultCarga = leerUltimoKm('Factibilidades', id).then(u => { if (ultDe === id) txt.textContent = textoUltimo(u); return u; });
+    return ultCarga;
+  };
   sel.onchange = () => {
     st.otra = sel.value === '__otra';
     otra.style.display = st.otra ? 'flex' : 'none';
@@ -190,9 +202,12 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     if (m) { st.motoId = m.id; st.placa = m.placa; st.modelo = m.modelo; }
     else if (st.otra) { st.placa = placa.value.trim(); st.modelo = modelo.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; placa.focus(); }
     else { st.motoId = ''; st.placa = ''; st.modelo = ''; }
-    guardarBorrador(); contar();
+    guardarBorrador(); contar(); cargarUltimo();
   };
-  const alEscribir = () => { st.placa = placa.value.trim(); st.modelo = modelo.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; guardarBorrador(); contar(); };
+  const alEscribir = () => {
+    st.placa = placa.value.trim(); st.modelo = modelo.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; guardarBorrador(); contar();
+    clearTimeout(ultTimer); ultTimer = setTimeout(cargarUltimo, 600);   // espera a que termine de escribir
+  };
   placa.oninput = alEscribir; modelo.oninput = alEscribir;
   c.querySelector('#mt-km').oninput = e => { st.kilometraje = e.target.value.replace(/[^\d]/g, ''); guardarBorrador(); contar(); };
   c.querySelectorAll('.mn-sn-par').forEach(par => par.querySelectorAll('.mn-sn').forEach(btn => btn.onclick = () => {
@@ -218,12 +233,15 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     c.querySelectorAll('[data-res]').forEach(x => x.classList.toggle('on', x === btn));
     guardarBorrador(); contar();
   });
-  pintarFirma(); contar();
+  pintarFirma(); contar(); cargarUltimo();
 
   c.querySelector('#mt-guardar').onclick = async () => {
     const ir = el => el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     if (!st.placa) { toast('Elige tu moto', 'warn'); ir(c.querySelector('#mt-b-moto')); return; }
-    if (st.kilometraje === '') { toast('Escribe el kilometraje', 'warn'); ir(c.querySelector('#mt-km')); return; }
+    const ultimo = await cargarUltimo();
+    const vk = validarKm(st.kilometraje, ultimo);
+    if (vk.error) { toast(vk.error, 'warn', 7000); ir(c.querySelector('#mt-km')); return; }
+    if (vk.confirmar && !window.confirm(vk.confirmar)) { ir(c.querySelector('#mt-km')); return; }
     const faltan = [];
     c.querySelectorAll('.mn-sn-par').forEach(par => {
       const x = (par.dataset.k === 'p' ? st.puntos : st.epp)[+par.dataset.i];
@@ -248,6 +266,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     const r = {
       area: 'Factibilidades', fecha,
       motoId: st.motoId, placa: st.placa, modelo: st.modelo, kilometraje: +st.kilometraje,
+      kmAnterior: ultimo && ultimo.km != null ? ultimo.km : null,
       vehiculoId: st.motoId, vehiculo: st.placa,   // como las otras revisiones (oficina y nombre del PDF)
       puntos: st.puntos.map(p => ({ nombre: p.nombre, ok: p.ok, comentario: p.ok === false ? p.comentario.trim() : '' })),
       epp: st.epp.map(p => ({ nombre: p.nombre, ok: p.ok, observacion: p.ok === false ? p.observacion.trim() : '' })),
@@ -255,7 +274,11 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
       revisadoPor: session.uid, revisadoPorNombre: session.displayName || '',
       revisadaEn: Date.now(),
     };
-    ref.set(r).catch(err => toast('No se pudo guardar el checklist: ' + (err.code === 'permission-denied' ? 'ya lo llenaste hoy o falta el permiso' : err.message), 'error', 7000));
+    // El checklist y el último kilometraje de la moto, juntos (si uno no pasa, no se guarda ninguno)
+    const lote = db.batch();
+    lote.set(ref, r);
+    lote.set(refKm('Factibilidades', st.motoId), datosKm({ area: 'Factibilidades', vehiculoId: st.motoId, vehiculo: st.placa, km: r.kilometraje, fecha, revisionId: ref.id, session }));
+    lote.commit().catch(err => toast('No se pudo guardar el checklist: ' + (err.code === 'permission-denied' ? 'el kilometraje es menor al último registrado, ya lo llenaste hoy o falta el permiso' : err.message), 'error', 9000));
     try { localStorage.removeItem(BORRADOR); } catch {}
     const res = resultadoMoto(r.resultado), fallas = fallasRevision(r);
     toast(r.resultado === 'apta' && !fallas.length ? 'Checklist guardado. Ya puedes ver tus órdenes.'

@@ -179,6 +179,20 @@ service cloud.firestore {
         && id == request.resource.data.fecha + "_" + request.auth.uid;
       allow update, delete: if isAdminOrAsistente();
     }
+    // Último kilometraje de cada vehículo (id area_vehiculo): lo guarda la
+    // revisión antes de salir y NUNCA puede bajar; la oficina lo corrige si
+    // alguien se equivocó.
+    match /vehiculos_km/{id} {
+      allow read: if isActive();
+      allow create: if isActive() && request.resource.data.km is number
+        && request.resource.data.km >= 0
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if isAdminOrAsistente()
+        || (isActive() && request.resource.data.km is number
+            && request.resource.data.km >= resource.data.km
+            && request.resource.data.uid == request.auth.uid);
+      allow delete: if isAdminOrAsistente();
+    }
     match /revision_config/{area} {
       allow read: if isActive();
       allow write: if isAdminOrAsistente();

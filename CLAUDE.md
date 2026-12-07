@@ -153,6 +153,14 @@ js/
                            documento de config, lista base de herramientas): para sumar un área a esa página, agregar
                            su entrada ahí. Mantenimiento conserva su pestaña "Vehículos" (mismos datos y misma config
                            mantenimiento_config/general; los Ajustes guardan con merge solo el campo que cambia).
+  kilometraje.js           kilometraje en la revisión antes de salir (Cambios, Mantenimiento y la moto de Factibilidades).
+                           Último por vehículo en vehiculos_km/{area}_{vehiculoId} { km, fecha, uid, nombre, … }: el
+                           nuevo NO puede ser menor (validarKm en la app + regla de Firestore); si sube más de
+                           SALTO_GRANDE (1000 km) se pide confirmar. Revisión y último km se guardan en un batch (si la
+                           regla rechaza el km, tampoco se guarda la revisión). La revisión guarda kilometraje y
+                           kmAnterior (lo recorrido = kilometraje - kmAnterior). Oficina: Revisión de vehículos,
+                           pestaña Kilometraje (por vehículo, 7 y 30 días, Excel) y "Corregir" el último si alguien se
+                           equivocó (si no, el vehículo queda trabado).
   firma_pad.js             recuadro para firmar con el dedo (abrirPad): firmas de la jornada de Mantenimiento y del
                            checklist de moto de Factibilidades
   selector.js              selector con diseño de la app en lugar de la lista nativa del teléfono (el recuadro gris de

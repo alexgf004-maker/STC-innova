@@ -242,7 +242,7 @@ export async function abrirRevisionPareja(session, onListo) {
   mod.abrirRevision({
     session, cfg, revisionesHoy: [],
     destino: {
-      col: a.col, porVehiculo: false, clave: area,
+      col: a.col, porVehiculo: false, clave: area, areaKm: area,
       idDoc: () => idRevisionPareja(claveDia(), destino),
       extra: { area, pareja: destino },
       integrantes: () => integrantesPareja(area, destino),

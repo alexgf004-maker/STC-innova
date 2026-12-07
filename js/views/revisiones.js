@@ -6,6 +6,9 @@
  *   Revisiones  por día: cada pareja asignada (o cada vehículo, según el área)
  *               con su revisión (todo bien, fallas en rojo) o "sin revisar";
  *               detalle, PDF y borrar para que la repitan.
+ *   Kilometraje cada vehículo del área con su último kilometraje, lo recorrido
+ *               en 7 y 30 días y día a día; Excel; corregir el último (si alguien
+ *               se equivocó, para no dejar el vehículo trabado). Ver js/kilometraje.js.
  *   Ajustes     vehículos (equipo N°), puntos del vehículo y herramientas del área.
  * Interruptor (solo admin), debajo del selector: activar o desactivar la
  * revisión del área (revisionActiva en su config). Desactivada, a los técnicos
@@ -23,6 +26,7 @@ import { REVISIONES_OFICINA, normalizarConfig, idRevisionPareja, idRevisionTecni
 import { htmlRevision } from './mantenimiento_revision.js';
 import { htmlRevisionMoto } from './revision_moto.js';
 import { descargarRevisionPdf } from '../mantenimiento_pdf.js';
+import { COL_KM, refKm, textoKm } from '../kilometraje.js';
 
 const CLAVE_AREA = 'rv_area';   // el área elegida, para volver a ella (solo comodidad)
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -72,6 +76,7 @@ export function init(container, session) {
       <div id="rv-activa"></div>
       <div class="area-tabs" style="margin-bottom:14px">
         <button class="area-tab rv-tab" data-tab="dia">Revisiones</button>
+        <button class="area-tab rv-tab" data-tab="km">Kilometraje</button>
         <button class="area-tab rv-tab" data-tab="ajustes">Ajustes</button>
       </div>
       <div id="rv-cont"></div>
@@ -88,7 +93,7 @@ export function init(container, session) {
 function elegirArea(x) {
   soltarArea();
   a_ = x; recordarArea(x.area);
-  revs_ = null; parejas_ = null; tecnicos_ = null; cfg_ = null; error_ = '';
+  revs_ = null; parejas_ = null; tecnicos_ = null; cfg_ = null; error_ = ''; km_ = null;
   container_.querySelectorAll('.rv-area').forEach(b => b.classList.toggle('on', b.dataset.area === x.area));
   container_.querySelector('.rv-area.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // con muchas áreas, que se vea la elegida
   container_.querySelector('#rv-sub').textContent = `${x.nombre} · una por ${x.por === 'pareja' ? 'pareja' : x.por === 'tecnico' ? 'técnico' : 'vehículo'} al día, antes de salir`;
@@ -145,7 +150,7 @@ function setTab(t) {
 function pintar() {
   if (!container_?.isConnected) return;
   pintarInterruptor();
-  if (tab_ === 'ajustes') pintarAjustes(); else pintarDia();
+  if (tab_ === 'ajustes') pintarAjustes(); else if (tab_ === 'km') pintarKm(); else pintarDia();
 }
 
 // Activar o desactivar la revisión del área: solo el admin la cambia
@@ -246,8 +251,8 @@ function pintarDia() {
           return `<div class="orden-card" ${r ? `data-rev="${esc(r.id)}"` : ''} style="align-items:center;${r ? '' : 'cursor:default'}">
             <div style="flex:1;min-width:0">
               <div style="font-size:14px;font-weight:700;color:#fff">${esc(titulo)}${equipo}</div>
-              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? (moto ? [r.modelo, r.kilometraje != null ? `${Number(r.kilometraje).toLocaleString('es-SV')} km` : '', horaTexto(r.revisadaEn)].filter(Boolean).map(esc).join(' · ')
-                : `${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}`) : esc(nombres.join(', ') || 'Sin revisión')}</div>
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? [moto ? r.modelo : r.revisadoPorNombre, kmFila(r), horaTexto(r.revisadaEn)].filter(Boolean).map(esc).join(' · ')
+                : esc(nombres.join(', ') || 'Sin revisión')}</div>
               ${f.length ? `<div style="font-size:11.5px;color:#fca5a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No: ${f.map(esc).join(', ')}</div>` : ''}
             </div>
             ${!r ? '<span class="estado-badge warn">Sin revisar</span>' : faltanFirmas(r).length ? `<span class="estado-badge warn" title="Falta: ${esc(faltanFirmas(r).map(p => p.nombre).join(', '))}">Faltan firmas</span>` : res ? `<span class="estado-badge ${res.cls}">${esc(res.corto)}</span>` : f.length ? `<span class="estado-badge crit">${f.length} falla${f.length !== 1 ? 's' : ''}</span>` : '<span class="estado-badge ok">Todo bien</span>'}
@@ -258,6 +263,95 @@ function pintarDia() {
     </div>`;
   cont.querySelector('#rv-dia').onchange = e => { if (e.target.value) { dia_ = e.target.value; escucharDia(); pintar(); } };
   cont.querySelectorAll('[data-rev]').forEach(c => c.onclick = () => { const r = lista.find(x => x.id === c.dataset.rev); if (r) detalle(r); });
+}
+
+// "48,215 km (+120)": el kilometraje y lo recorrido desde la revisión anterior
+const kmFila = r => (r.kilometraje == null ? '' : `${textoKm(r.kilometraje)}${r.kmAnterior != null ? ` (+${Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV')})` : ''}`);
+
+// ── Kilometraje por vehículo (últimos 30 días) ──
+let km_ = null;   // { area, revs, ultimos, error }
+const DIAS_KM = 30;
+function cargarKm(x) {
+  km_ = { area: x.area, revs: null, ultimos: null, error: '' };
+  const desde = claveDia(new Date(Date.now() - (DIAS_KM - 1) * 86400000));
+  const fallo = err => { if (km_?.area !== x.area) return; km_.error = err.code === 'permission-denied' ? `Falta el permiso en las reglas de Firestore (${COL_KM}).` : err.message; km_.revs = km_.revs || []; km_.ultimos = km_.ultimos || []; pintar(); };
+  db.collection(x.col).where('fecha', '>=', desde).get().then(snap => {
+    if (km_?.area !== x.area) return;
+    km_.revs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.kilometraje != null);
+    pintar();
+  }).catch(fallo);
+  db.collection(COL_KM).where('area', '==', x.area).get().then(snap => {
+    if (km_?.area !== x.area) return;
+    km_.ultimos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    pintar();
+  }).catch(fallo);
+}
+
+function pintarKm() {
+  const cont = container_.querySelector('#rv-cont');
+  if (!cont) return;
+  if (!km_ || km_.area !== a_.area) cargarKm(a_);
+  if (!km_.revs || !km_.ultimos) { cont.innerHTML = '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'; return; }
+  const hoy = claveDia(), hace7 = claveDia(new Date(Date.now() - 6 * 86400000));
+  const recorrido = (lista, desde) => lista.filter(r => r.fecha >= desde && r.kmAnterior != null).reduce((t, r) => t + Math.max(0, r.kilometraje - r.kmAnterior), 0);
+  // Cada vehículo: su último kilometraje (vehiculos_km) y sus revisiones de los últimos 30 días
+  const ids = [...new Set([...km_.ultimos.map(u => u.vehiculoId), ...km_.revs.map(r => r.vehiculoId)])].filter(Boolean);
+  const vehs = ids.map(id => {
+    const revs = km_.revs.filter(r => r.vehiculoId === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const ult = km_.ultimos.find(u => u.vehiculoId === id) || null;
+    return { id, nombre: ult?.vehiculo || revs[0]?.vehiculo || id, ult, revs, r7: recorrido(revs, hace7), r30: recorrido(revs, '0000') };
+  }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  cont.innerHTML = `
+    ${km_.error ? `<div class="dev-module"><div class="dev-title">No se pudo cargar todo</div><p>${esc(km_.error)}</p></div>` : ''}
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <div class="mn-nota" style="flex:1;margin:0">Últimos ${DIAS_KM} días. El kilometraje lo escriben en la revisión antes de salir y no puede bajar.</div>
+      <button class="btn-action ${a_.cls}" id="rvk-excel" style="width:auto;padding:0 14px;height:38px;font-size:12px;flex-shrink:0" ${km_.revs.length ? '' : 'disabled'}>Excel</button>
+    </div>
+    <div class="flex-col gap-8">
+      ${vehs.length ? vehs.map(v => `
+        <div class="ds-card rv-km">
+          <div style="display:flex;align-items:flex-start;gap:10px">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:15px;font-weight:700;color:#fff">${esc(v.nombre)}</div>
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${v.ult ? `Último: <b style="color:#fff">${esc(textoKm(v.ult.km))}</b> · ${esc((v.ult.fecha || '').split('-').reverse().join('/'))} · ${esc(v.ult.nombre || '')}${v.ult.corregidoPorNombre ? ` · corregido por ${esc(v.ult.corregidoPorNombre)}` : ''}` : 'Sin último kilometraje guardado'}</div>
+            </div>
+            ${v.ult ? `<button class="btn-action outline" data-corregir="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Corregir</button>` : ''}
+          </div>
+          <div class="rv-km-tot"><span>7 días <b>${esc(textoKm(v.r7) || '0 km')}</b></span><span>${DIAS_KM} días <b>${esc(textoKm(v.r30) || '0 km')}</b></span></div>
+          ${v.revs.length ? `<div class="rv-km-lista">${v.revs.slice(0, 10).map(r => `<div><span>${esc(String(r.fecha).split('-').reverse().slice(0, 2).join('/'))}</span><b>${esc(textoKm(r.kilometraje))}</b><span>${r.kmAnterior != null ? `+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))}` : '—'}</span><span>${esc(r.revisadoPorNombre || '')}</span></div>`).join('')}</div>` : ''}
+        </div>`).join('')
+        : `<div class="dev-module"><div class="dev-title">Todavía no hay kilometrajes</div><p>Aparecen cuando los técnicos de ${esc(a_.nombre)} hagan la revisión antes de salir.</p></div>`}
+    </div>`;
+  cont.querySelector('#rvk-excel').onclick = () => excelKm(vehs);
+  cont.querySelectorAll('[data-corregir]').forEach(b => b.onclick = () => corregirKm(vehs.find(v => v.id === b.dataset.corregir)));
+}
+
+// Si alguien escribió un número mal (por ejemplo, un cero de más), el vehículo
+// queda trabado: nadie puede poner uno menor. La oficina lo corrige aquí.
+function corregirKm(v) {
+  if (!v?.ult) return;
+  const txt = window.prompt(`Kilometraje correcto de ${v.nombre} (ahora: ${textoKm(v.ult.km)}). El próximo que escriban no podrá ser menor a este.`, String(v.ult.km));
+  if (txt == null) return;
+  const limpio = String(txt).replace(/[^\d]/g, '');
+  if (!limpio) { toast('Escribe solo el número', 'warn'); return; }
+  const km = +limpio;
+  if (!window.confirm(`¿Dejar ${v.nombre} en ${textoKm(km)}?`)) return;
+  refKm(a_.area, v.id).set({ km, corregidoPor: session_.uid, corregidoPorNombre: session_.displayName || '', corregidoEn: Date.now(), uid: session_.uid }, { merge: true })
+    .then(() => { toast('Kilometraje corregido', 'ok'); cargarKm(a_); pintar(); })
+    .catch(err => toast('No se pudo corregir: ' + err.message, 'error'));
+}
+
+function excelKm(vehs) {
+  if (!window.XLSX) { toast('No se cargó el generador de Excel (revisa la señal)', 'error'); return; }
+  const filas = vehs.flatMap(v => v.revs.map(r => ({
+    'Fecha': String(r.fecha).split('-').reverse().join('/'), 'Vehículo': v.nombre, 'Kilometraje': r.kilometraje,
+    'Km anterior': r.kmAnterior ?? '', 'Recorrido (km)': r.kmAnterior != null ? r.kilometraje - r.kmAnterior : '',
+    'Revisó': r.revisadoPorNombre || '', ...(r.pareja ? { 'Pareja': r.pareja } : {}),
+  })));
+  const ws = XLSX.utils.json_to_sheet(filas);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Kilometraje');
+  XLSX.writeFile(wb, `Kilometraje_${a_.nombre.replace(/[^\w]+/g, '_')}_${claveDia()}.xlsx`);
 }
 
 function detalle(r) {

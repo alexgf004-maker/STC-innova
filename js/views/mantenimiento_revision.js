@@ -21,6 +21,10 @@
  * imagen, firmadoEn } }. Mientras falte una firma no se ven las órdenes
  * (Cambios) ni se inicia la jornada (Mantenimiento): ver faltanFirmas.
  *
+ * Kilometraje: se pide junto al vehículo y no puede ser menor al último de ese
+ * vehículo (js/kilometraje.js); se guarda en la revisión (kilometraje,
+ * kmAnterior) y como último del vehículo (vehiculos_km), en el mismo batch.
+ *
  * Exporta: abrirRevision({ session, cfg, revisionesHoy, onGuardada, destino }),
  *          verRevision(r, { session, onCambio }), htmlRevision(r), cerrarHojaRevision()
  */
@@ -28,6 +32,7 @@ import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
 import { mejorarSelects } from '../selector.js';
 import { abrirPad } from '../firma_pad.js';
+import { leerUltimoKm, validarKm, textoUltimo, datosKm, refKm, textoKm } from '../kilometraje.js';
 import { COL_REVISIONES, idRevision, claveDia, fechaLarga, horaTexto, fallasRevision, faltanFirmas, personalAsignado } from '../mantenimiento_comun.js';
 
 const ID = 'mn-hoja-revision';
@@ -83,6 +88,7 @@ export function htmlRevision(r) {
   return `
     <div class="mn-bloque">
       <div class="mn-fila"><span>Equipo N°</span><b>${esc(r.vehiculo)}</b></div>
+      ${r.kilometraje != null ? `<div class="mn-fila"><span>Kilometraje</span><b>${esc(textoKm(r.kilometraje))}${r.kmAnterior != null ? ` <span style="font-weight:500;color:var(--text-3)">(+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))})</span>` : ''}</b></div>` : ''}
       ${r.pareja ? `<div class="mn-fila"><span>Pareja</span><b>${esc(r.pareja)}</b></div>` : ''}
       <div class="mn-fila"><span>Revisado por</span><b>${esc(r.revisadoPorNombre)}${r.revisadaEn ? ' · ' + esc(horaTexto(r.revisadaEn)) : ''}</b></div>
     </div>
@@ -147,7 +153,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
   const fecha = claveDia();
   // Dónde se guarda: por defecto Mantenimiento (una por vehículo al día)
   const d = destino || {
-    col: COL_REVISIONES, porVehiculo: true, extra: {}, clave: 'mant',
+    col: COL_REVISIONES, porVehiculo: true, extra: {}, clave: 'mant', areaKm: 'Mantenimiento',
     idDoc: st => idRevision(fecha, st.vehiculoId), listo: 'Ya puedes iniciar la jornada.',
   };
   const BORR = d.clave === 'mant' ? BORRADOR : `${BORRADOR}_${d.clave}`;
@@ -156,7 +162,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
   if (!b || b.fecha !== fecha) b = null;
   const yo = { uid: session.uid, nombre: session.displayName || '' };
   const st = {
-    vehiculoId: b?.vehiculoId || '', vehiculo: b?.vehiculo || '',
+    vehiculoId: b?.vehiculoId || '', vehiculo: b?.vehiculo || '', km: b?.km || '',
     // Quiénes van (firman todos) y la firma de quien la llena
     van: Array.isArray(b?.van) && b.van.length ? b.van : [yo.uid], firma: b?.firma || '',
     puntos: cfg.puntosVehiculo.map(n => ({ nombre: n, ok: b?.puntos?.find(x => x.nombre === n)?.ok ?? null })),
@@ -183,6 +189,10 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
       </select>
       <input class="form-input" id="mnr-veh-otro" placeholder="Número o placa del vehículo" value="${st.vehiculo && !enLista ? esc(st.vehiculo) : ''}" style="margin-top:8px;${st.vehiculo && !enLista ? '' : 'display:none'}"/>
       ${!cfg.vehiculos.length ? '<div class="mn-nota">La oficina todavía no ha cargado los vehículos: escríbelo con "Otro".</div>' : ''}
+      <div id="mnr-km-caja">
+        <input class="form-input" id="mnr-km" type="number" inputmode="numeric" min="0" placeholder="Kilometraje" value="${esc(st.km)}" style="margin-top:8px"/>
+        <div class="mn-nota" id="mnr-km-ult" style="margin-top:6px"></div>
+      </div>
       <div id="mnr-ya"></div>`, '', 'mnr-b-veh')}
     <div id="mnr-form">
       ${bloque(2, 'Revisión de vehículo', st.puntos.map((p, i) => `<div class="mn-ck ${estado(p.ok)}"><div class="mn-ck-txt">${esc(p.nombre)}</div>${sn('p', i, p.ok)}</div>`).join(''), '<span id="mnr-n-p"></span>', 'mnr-b-p')}
@@ -248,19 +258,31 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     c.querySelector('#mnr-n-h').textContent = `${nh} de ${st.herramientas.length}`;
     c.querySelector('#mnr-b-p').classList.toggle('listo', np === st.puntos.length);
     c.querySelector('#mnr-b-h').classList.toggle('listo', nh === st.herramientas.length);
-    c.querySelector('#mnr-b-veh').classList.toggle('listo', !!st.vehiculoId);
+    c.querySelector('#mnr-b-veh').classList.toggle('listo', !!st.vehiculoId && st.km !== '');
     c.querySelector('#mnr-prog-txt').textContent = `Marcados ${hechos} de ${tot}`;
     c.querySelector('#mnr-prog-bar').style.width = `${tot ? Math.round(hechos * 100 / tot) : 0}%`;
     c.querySelector('#mnr-prog').classList.toggle('completo', hechos === tot);
   };
 
   const veh = c.querySelector('#mnr-veh'), otro = c.querySelector('#mnr-veh-otro');
+  // Último kilometraje del vehículo elegido (para no dejar bajar el número)
+  let ult = null, ultDe = '', ultCarga = null, ultTimer = null;
+  const cargarUltimo = () => {
+    const id = st.vehiculoId, txt = c.querySelector('#mnr-km-ult');
+    if (!id) { ult = null; ultDe = ''; ultCarga = null; txt.textContent = ''; return null; }
+    if (ultDe === id && ultCarga) return ultCarga;
+    ultDe = id; txt.textContent = 'Buscando el último kilometraje…';
+    ultCarga = leerUltimoKm(d.areaKm, id).then(u => { if (ultDe === id) { ult = u; txt.textContent = textoUltimo(u); } return u; });
+    return ultCarga;
+  };
   const revisarYa = () => {
     const r = st.vehiculoId && yaHecha(st.vehiculoId);
     c.querySelector('#mnr-ya').innerHTML = r
       ? `<div class="mn-firmado" style="margin-top:10px">${svg(ICO.check, 18)}<div><b>Este vehículo ya se revisó hoy</b><div style="font-size:12px;opacity:.85">Lo revisó ${esc(r.revisadoPorNombre)} a las ${esc(horaTexto(r.revisadaEn))}. No hace falta repetirla.</div>
           <button type="button" class="btn-action outline" id="mnr-ver" style="margin-top:8px;height:34px;font-size:12px">Ver la revisión</button></div></div>` : '';
     c.querySelector('#mnr-form').style.display = r ? 'none' : '';
+    c.querySelector('#mnr-km-caja').style.display = r ? 'none' : '';
+    if (!r) cargarUltimo();
     c.querySelector('#mnr-ver')?.addEventListener('click', () => verRevision(r, { session }));
     contar();
   };
@@ -272,7 +294,11 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     if (veh.value === '__otro') otro.focus();
     guardarBorrador(); revisarYa();
   };
-  otro.oninput = () => { st.vehiculo = otro.value.trim(); st.vehiculoId = st.vehiculo ? idVehiculo(st.vehiculo) : ''; guardarBorrador(); revisarYa(); };
+  otro.oninput = () => {
+    st.vehiculo = otro.value.trim(); st.vehiculoId = st.vehiculo ? idVehiculo(st.vehiculo) : ''; guardarBorrador();
+    clearTimeout(ultTimer); ultTimer = setTimeout(revisarYa, 600);   // espera a que termine de escribir
+  };
+  c.querySelector('#mnr-km').oninput = e => { st.km = e.target.value.replace(/[^\d]/g, ''); guardarBorrador(); contar(); };
   c.querySelectorAll('.mn-sn-par').forEach(par => par.querySelectorAll('.mn-sn').forEach(btn => btn.onclick = () => {
     const lista = par.dataset.k === 'p' ? st.puntos : st.herramientas;
     const ok = btn.dataset.v === '1';
@@ -290,6 +316,10 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
   c.querySelector('#mnr-guardar').onclick = async () => {
     if (!st.vehiculoId) { toast('Elige el vehículo', 'warn'); veh.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     if (yaHecha(st.vehiculoId)) { toast('Ese vehículo ya se revisó hoy', 'warn'); return; }
+    const ultimo = await cargarUltimo();
+    const vk = validarKm(st.km, ultimo);
+    if (vk.error) { toast(vk.error, 'warn', 7000); c.querySelector('#mnr-km').focus(); return; }
+    if (vk.confirmar && !window.confirm(vk.confirmar)) { c.querySelector('#mnr-km').focus(); return; }
     const faltan = [];
     c.querySelectorAll('.mn-sn-par').forEach(par => {
       const x = (par.dataset.k === 'p' ? st.puntos : st.herramientas)[+par.dataset.i];
@@ -327,7 +357,13 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     r.personal = van.map(p => ({ uid: p.uid, nombre: p.nombre }));
     r.personalUids = r.personal.map(p => p.uid);
     r.firmas = { [yo.uid]: { nombre: yo.nombre, imagen: st.firma, firmadoEn: Date.now() } };
-    ref.set(r).catch(err => toast('No se pudo guardar la revisión: ' + (err.code === 'permission-denied' ? 'ese vehículo ya se revisó hoy o falta el permiso' : err.message), 'error', 7000));
+    // Kilometraje: en la revisión y como último del vehículo, juntos (si uno no pasa, no se guarda ninguno)
+    r.kilometraje = +st.km;
+    r.kmAnterior = ultimo && ultimo.km != null ? ultimo.km : null;
+    const lote = db.batch();
+    lote.set(ref, r);
+    lote.set(refKm(d.areaKm, st.vehiculoId), datosKm({ area: d.areaKm, vehiculoId: st.vehiculoId, vehiculo: st.vehiculo, km: r.kilometraje, fecha, revisionId: ref.id, session }));
+    lote.commit().catch(err => toast('No se pudo guardar la revisión: ' + (err.code === 'permission-denied' ? 'el kilometraje es menor al último registrado, ese vehículo ya se revisó hoy o falta el permiso' : err.message), 'error', 9000));
     try { localStorage.removeItem(BORR); } catch {}
     const fallas = fallasRevision(r), sinFirmar = faltanFirmas(r);
     toast(sinFirmar.length ? `Revisión guardada. Falta la firma de ${sinFirmar.map(p => p.nombre).join(', ')} desde su teléfono.`

@@ -344,9 +344,10 @@ export function descargarRevisionPdf(r, { abrir = false, ventana = null } = {}) 
   let y = P.portada(['Revisión de vehículo']);
   P.panel(y - 5.5, 14.5);
   y = P.datos([
-    ['Fecha', fechaTexto(r.fecha), 0.25],
-    ['Equipo N°', r.vehiculo, 0.30],
-    ['Revisado por', r.revisadoPorNombre, 0.45],
+    ['Fecha', fechaTexto(r.fecha), 0.2],
+    ['Equipo N°', r.vehiculo, 0.2],
+    ['Kilometraje', r.kilometraje != null ? `${Number(r.kilometraje).toLocaleString('es-SV')} km` : '', 0.24],
+    ['Revisado por', r.revisadoPorNombre, 0.36],
   ], y, { conLinea: false, inset: 5 });
 
   // Sí en negro, No en rojo; sin marcar, vacío
