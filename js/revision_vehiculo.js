@@ -85,6 +85,9 @@ export const admiteNoAplica = nombre => /si aplica/i.test(nombre) || /^otros?$/i
 //   por 'tecnico': una por técnico al día (cada uno con su moto)
 export const AREAS_REVISION = {
   CAMBIOS: { col: 'cambios_revisiones', nombre: 'Cambio de medidores', por: 'pareja', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['cambios', 'mapa'] },
+  // Caracterización y Reclamos: la misma revisión de Cambios (hoja de parejas), cada una con su colección y sus Ajustes
+  Caracterizacion: { col: 'caracterizacion_revisiones', nombre: 'Caracterización', por: 'pareja', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['caracterizacion', 'caracterizacion_mapa'] },
+  Reclamos: { col: 'reclamos_revisiones', nombre: 'Reclamos SIGET', por: 'pareja', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['reclamos'] },
   Factibilidades: { col: 'factibilidades_revisiones', nombre: 'Factibilidades', por: 'tecnico', tipo: 'moto', tabs: ['factibilidades', 'factibilidades_mapa'] },
 };
 
@@ -108,6 +111,12 @@ export const REVISIONES_OFICINA = [
   { area: 'CAMBIOS', nombre: 'Cambio de medidores', cls: 'cm', color: '#2dd4bf', col: 'cambios_revisiones', por: 'pareja',
     config: () => refConfig('CAMBIOS'), herramientas: HERRAMIENTAS_PAREJAS,
     alBorrar: 'La pareja tendrá que hacerla de nuevo para ver sus órdenes y el mapa.' },
+  { area: 'Caracterizacion', nombre: 'Caracterización', cls: 'cr', color: '#f87171', col: 'caracterizacion_revisiones', por: 'pareja',
+    config: () => refConfig('Caracterizacion'), herramientas: HERRAMIENTAS_PAREJAS,
+    alBorrar: 'La pareja tendrá que hacerla de nuevo para ver sus órdenes y el mapa.' },
+  { area: 'Reclamos', nombre: 'Reclamos SIGET', corto: 'Reclamos', cls: 'rc', color: '#fbbf24', col: 'reclamos_revisiones', por: 'pareja',
+    config: () => refConfig('Reclamos'), herramientas: HERRAMIENTAS_PAREJAS,
+    alBorrar: 'La pareja tendrá que hacerla de nuevo para ver sus reclamos.' },
   { area: 'Factibilidades', nombre: 'Factibilidades', cls: 'fb', color: '#f472b6', col: 'factibilidades_revisiones', por: 'tecnico', tipo: 'moto',
     config: () => refConfig('Factibilidades'),
     alBorrar: 'El técnico tendrá que llenarlo de nuevo para ver sus órdenes y el mapa.' },
@@ -288,7 +297,7 @@ export function pantallaPendiente(container, session, onListo) {
     const t = est === 'sin'
       ? (moto
         ? { tit: 'Primero, el checklist de la moto', txt: 'Antes de salir, revisa tu motocicleta y tu equipo de protección. Sin el checklist no se ven las órdenes ni el mapa.', btn: 'Llenar el checklist', id: 'rv-ir', pie: 'una por técnico al día' }
-        : { tit: 'Primero, la revisión del vehículo', txt: `Antes de salir, revisa el vehículo y las herramientas de la pareja (${esc(session.asignacionActual?.destino || '')}). Sin ella no se ven las órdenes ni el mapa. La llena cualquiera de los dos y firman los dos.`, btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una por pareja al día' })
+        : { tit: 'Primero, la revisión del vehículo', txt: `Antes de salir, revisa el vehículo y las herramientas de la pareja (${esc(session.asignacionActual?.destino || '')}). Sin ella no se ${area === 'Reclamos' ? 'ven los reclamos' : 'ven las órdenes ni el mapa'}. La llena cualquiera de los dos y firman los dos.`, btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una por pareja al día' })
       : est === 'firmar'
         ? { tit: 'Falta tu firma', txt: `${esc(r.revisadoPorNombre || 'Tu compañero')} ya hizo la revisión del vehículo. Revísala y fírmala para ver tus órdenes y el mapa.`, btn: 'Ver y firmar', id: 'rv-firmar', pie: 'firman los dos de la pareja' }
         : { tit: 'Esperando la otra firma', txt: `Falta la firma de ${esc(nombres(faltan))} desde su teléfono. Cuando firme, se abren tus órdenes solas.`, btn: 'Ver la revisión', id: 'rv-ver', pie: 'firman los dos de la pareja' };

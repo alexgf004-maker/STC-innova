@@ -155,7 +155,7 @@ export async function navigateTo(tabId, _esRegreso) {
   currentTab = tabId;
   window.__router.currentTab = tabId;
 
-  // Revisión de vehículo del día (Cambios y la moto de Factibilidades: Órdenes y Mapa). Sin ella se
+  // Revisión de vehículo del día (Cambios, Caracterización, Reclamos y la moto de Factibilidades). Sin ella se
   // muestra la revisión en lugar de la pantalla. Si no se puede comprobar
   // (sin señal, sin permiso), NO bloquea: ver js/revision_vehiculo.js.
   if (currentSession?.role === 'tecnico' && TABS_CON_REVISION.includes(tabId)) {
@@ -262,7 +262,7 @@ const AREA_POR_TAB = {
   revisiones: 'cm',
 };
 // Pantallas que piden la revisión de vehículo del día (según el área, ver revision_vehiculo.js)
-const TABS_CON_REVISION = ['cambios', 'mapa', 'factibilidades', 'factibilidades_mapa'];
+const TABS_CON_REVISION = ['cambios', 'mapa', 'caracterizacion', 'caracterizacion_mapa', 'reclamos', 'factibilidades', 'factibilidades_mapa'];
 const AREA_TECNICO = { CAMBIOS: 'cm', Caracterizacion: 'cr', AMI: 'am', Reclamos: 'rc', Factibilidades: 'fb', Mantenimiento: 'mn' };
 
 function aplicarTemaArea(tabId) {

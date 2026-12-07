@@ -25,8 +25,9 @@ export async function init(container, session) {
     else {
       renderHomeTecnico(container, session, area, destino);
       if (area !== 'Reclamos') cargarDatosTecnico(session, area, destino);
-      // Revisión de vehículo pendiente (Cambios): aviso arriba del Inicio
-      if (area === 'CAMBIOS') import('../revision_vehiculo.js').then(m => m.avisoInicio(container, session)).catch(() => {});
+      // Revisión de vehículo pendiente (Cambios, Caracterización, Reclamos): aviso arriba del Inicio
+      // (avisoInicio no hace nada en las áreas sin revisión)
+      import('../revision_vehiculo.js').then(m => m.avisoInicio(container, session)).catch(() => {});
     }
     cargarDespachosPendientesTecnico(session);
     return;

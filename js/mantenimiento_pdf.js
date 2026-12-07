@@ -43,7 +43,10 @@ const C = {
   linea: [229, 229, 229], lineaSuave: [239, 239, 239], fondoFoto: [246, 246, 246], rojo: [217, 68, 58],
 };
 // La línea de color de cada área
-const ACENTO = { 'Mantenimiento no eléctrico': [194, 80, 42], 'Cambio de medidores': [13, 148, 136], Factibilidades: [219, 39, 119] };
+const ACENTO = { 'Mantenimiento no eléctrico': [194, 80, 42], 'Cambio de medidores': [13, 148, 136], Factibilidades: [219, 39, 119],
+  'Caracterización': [220, 38, 38], 'Reclamos SIGET': [217, 119, 6] };
+// Título del PDF de la revisión de vehículo según el área (sin área: Mantenimiento)
+const AREA_PDF = { CAMBIOS: 'Cambio de medidores', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET' };
 
 const nombreArchivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Subestacion';
 
@@ -338,7 +341,7 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
  */
 export function descargarRevisionPdf(r, { abrir = false, ventana = null } = {}) {
   if (r.area === 'Factibilidades') return descargarChecklistMotoPdf(r, { abrir, ventana });
-  const P = crearDoc(r.area === 'CAMBIOS' ? 'Cambio de medidores' : 'Mantenimiento no eléctrico');
+  const P = crearDoc(AREA_PDF[r.area] || 'Mantenimiento no eléctrico');
   const { doc, fuente } = P;
 
   let y = P.portada(['Revisión de vehículo']);

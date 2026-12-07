@@ -168,6 +168,31 @@ service cloud.firestore {
             && soloMiFirma());
       allow delete: if isAdminOrAsistente();
     }
+    // Caracterización y Reclamos: la misma revisión de Cambios (una por pareja al día)
+    match /caracterizacion_revisiones/{id} {
+      allow read: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "Caracterizacion");
+      allow create: if isActive() && miAsignacion().get("area", "") == "Caracterizacion"
+        && request.resource.data.revisadoPor == request.auth.uid
+        && request.resource.data.pareja == miAsignacion().get("destino", "");
+      allow update: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "Caracterizacion"
+            && resource.data.pareja == miAsignacion().get("destino", "")
+            && soloMiFirma());
+      allow delete: if isAdminOrAsistente();
+    }
+    match /reclamos_revisiones/{id} {
+      allow read: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "Reclamos");
+      allow create: if isActive() && miAsignacion().get("area", "") == "Reclamos"
+        && request.resource.data.revisadoPor == request.auth.uid
+        && request.resource.data.pareja == miAsignacion().get("destino", "");
+      allow update: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "Reclamos"
+            && resource.data.pareja == miAsignacion().get("destino", "")
+            && soloMiFirma());
+      allow delete: if isAdminOrAsistente();
+    }
     // Checklist de motocicleta de Factibilidades (antes de salir): uno por
     // técnico al día (id fecha_uid); lo crea el propio técnico y no se
     // sobrescribe. La oficina lo ve y lo borra.

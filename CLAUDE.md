@@ -116,9 +116,12 @@ js/
                            se carga solo aquí. Se borran solas a los 45 días (DIAS_FOTOS = regla del bucket,
                            workflow storage-mantenimiento.yml, que también pone el CORS para el ZIP)
     bodega.js, usuarios.js, areas.js
-  revision_vehiculo.js     revisión de vehículo antes de salir de las parejas (por ahora Cambios, hoja "Check list
+  revision_vehiculo.js     revisión de vehículo antes de salir de las parejas (Cambios, Caracterización y Reclamos, hoja "Check list
                            Parejas": 9 puntos + 57 herramientas, sin materiales). Una por pareja al día
                            (cambios_revisiones/{fecha}_{pareja}); config de la oficina en revision_config/{AREA}.
+                           Caracterización y Reclamos usan LA MISMA (AREAS_REVISION.Caracterizacion / .Reclamos):
+                           caracterizacion_revisiones (bloquea caracterizacion y caracterizacion_mapa) y reclamos_revisiones
+                           (bloquea reclamos), cada una con su config/interruptor (revision_config/Caracterizacion, /Reclamos).
                            El router no deja entrar a Órdenes ni Mapa sin ella (TABS_CON_REVISION), pero si no se puede
                            comprobar (sin señal, sin permiso, >4 s) NO bloquea. Formulario: views/mantenimiento_revision.js
                            con `destino`.
@@ -147,8 +150,8 @@ js/
                            "No aplica" (ok: 'na', no es falla) solo en los elementos "(si aplica)" y "Otros" (admiteNoAplica).
                            Config: revision_config/Factibilidades { motos: [{ id, placa, modelo }], puntosMoto, epp }.
                            Oficina: views/revisiones.js (Inicio de oficina, Gestión, "Revisión de vehículos") junta las
-                           revisiones de TODAS las áreas con un selector de área arriba (Cambios, Factibilidades y
-                           Mantenimiento).
+                           revisiones de TODAS las áreas con un selector de área arriba (Cambios, Caracterización,
+                           Reclamos, Factibilidades y Mantenimiento).
                            Las áreas salen de REVISIONES_OFICINA en este archivo (colección, 'pareja', 'tecnico' o 'vehiculo',
                            documento de config, lista base de herramientas): para sumar un área a esa página, agregar
                            su entrada ahí. Mantenimiento conserva su pestaña "Vehículos" (mismos datos y misma config

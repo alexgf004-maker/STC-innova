@@ -10,7 +10,7 @@
  * si es un error de dedo. La oficina puede corregirlo (Revisión de vehículos,
  * pestaña Kilometraje). Cada revisión guarda además kilometraje y kmAnterior,
  * para ver lo recorrido día a día.
- * Áreas que lo piden: 'CAMBIOS', 'Mantenimiento', 'Factibilidades' (motos).
+ * Áreas que lo piden: 'CAMBIOS', 'Caracterizacion', 'Reclamos', 'Mantenimiento', 'Factibilidades' (motos).
  */
 import { db } from './firebase.js';
 

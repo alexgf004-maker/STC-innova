@@ -1226,6 +1226,8 @@ textarea.form-input {
 .btn-action.cm      { color: var(--cm-light);    border-color: var(--cm-border);    background: var(--cm-glass); }
 .btn-action.am      { color: var(--am-light);    border-color: var(--am-border);    background: var(--am-glass); }
 .btn-action.fb      { color: var(--fb-light);    border-color: var(--fb-border);    background: var(--fb-glass); }
+.btn-action.cr      { color: var(--cr-light);    border-color: var(--cr-border);    background: var(--cr-glass); }
+.btn-action.rc      { color: var(--rc-light);    border-color: var(--rc-border);    background: var(--rc-glass); }
 .btn-action.outline { color: var(--text-2);       border-color: var(--border);       background: var(--glass); }
 .btn-action.warn    { color: var(--warn-light);   border-color: rgba(245,158,11,.3); background: rgba(245,158,11,.08); }
 .btn-action.danger  { color: var(--crit-light);   border-color: rgba(239,68,68,.3);  background: rgba(239,68,68,.08); }
