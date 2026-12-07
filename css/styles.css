@@ -2885,7 +2885,8 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .rv-chip button { border: none; background: transparent; color: inherit; cursor: pointer; display: flex; padding: 2px; }
 
 /* Revisión de vehículos (oficina): selector de área. Cada botón trae su color en --c. */
-.rv-areas { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; scrollbar-width: none; }
+/* En varias filas (no deslizable): con 5 áreas o más, que se vean todas sin deslizar */
+.rv-areas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .rv-areas::-webkit-scrollbar { display: none; }
 .rv-area { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px; border-radius: 999px;
   border: 1px solid var(--border-md); background: var(--glass); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600;
