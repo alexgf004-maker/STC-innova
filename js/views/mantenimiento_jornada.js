@@ -12,7 +12,8 @@
  * "en curso", y la jornada sabe qué día es ("Día 2"). Al cerrar, el encargado
  * dice si el trabajo sigue o quedó terminado.
  *
- * Firmas: el personal son los usuarios asignados hoy a Mantenimiento; cada
+ * Firmas: el personal son los usuarios asignados hoy a Mantenimiento (la
+ * jornada nueva los trae marcados; no se cierra hasta que firmen todos); cada
  * uno firma desde SU teléfono (abrirParaFirmar, desde su inicio). El encargado
  * firma aquí mismo. Quien no tiene usuario va en "Otros", sin firma.
  *
@@ -108,7 +109,17 @@ export function abrirJornada({ session, cfg, id = null, datos = null }) {
   st_.offs.push(alCambiar(() => refrescarFotos()));
   refrescarFotos();
   const s = st_;
-  personalAsignado().then(l => { if (st_ === s) { s.elegibles = l; pintarPersonal(); } })
+  personalAsignado().then(l => {
+    if (st_ !== s) return;
+    s.elegibles = l;
+    // Jornada nueva: vienen marcados todos los asignados hoy (se desmarca a quien no vino)
+    if (!id && !s.tocoPersonal) {
+      s.j.personal = [yo, ...l.filter(u => u.uid !== yo.uid).map(u => ({ uid: u.uid, nombre: u.nombre }))];
+      s.j.personalUids = uidsDe(s.j.personal);
+      if (s.creada) guardar(true);
+    }
+    pintarPersonal();
+  })
     .catch(err => { if (st_ === s) { s.elegibles = []; s.errorPersonal = err.message; pintarPersonal(); } });
 }
 
@@ -189,7 +200,7 @@ function pintar() {
       <textarea class="form-input" id="mnj-obs" rows="3" placeholder="Ej: Se trabajó con normalidad según indicaciones" style="resize:vertical" ${dis}>${esc(j.observaciones)}</textarea>`)}
 
     ${bloque(5, 'Personal y firmas', `
-      <div class="mn-nota" style="margin:-6px 0 10px">Marca a quienes vinieron hoy. Cada uno firma desde su teléfono (le aparece en su Inicio).</div>
+      <div class="mn-nota" style="margin:-6px 0 10px">Vienen marcados todos los asignados hoy: desmarca a quien no vino. Todos los marcados tienen que firmar antes de cerrar; cada uno firma desde su teléfono (le aparece en su Inicio).</div>
       <div id="mnj-personal-lista"></div>
       ${ed ? `<div style="display:flex;gap:8px;margin-top:8px">
         <input class="form-input" id="mnj-otro" placeholder="Otra persona sin usuario en la app" style="flex:1"/>
@@ -277,6 +288,7 @@ function pintarPersonal() {
     const k = b.dataset.presente;
     const p = k.startsWith('n:') ? { nombre: k.slice(2) } : usuarios.find(u => u.uid === k);
     if (!p) return;
+    s.tocoPersonal = true;
     s.j.personal = esta(p) ? presentes.filter(x => (p.uid ? x.uid !== p.uid : x.uid || x.nombre !== p.nombre))
       : [...presentes, p.uid ? { uid: p.uid, nombre: p.nombre } : { nombre: p.nombre, sinUsuario: true }];
     s.j.personalUids = uidsDe(s.j.personal);
@@ -348,6 +360,7 @@ function ligar() {
   c.querySelector('#mnj-otro-ok').onclick = () => {
     const i = c.querySelector('#mnj-otro'), n = i.value.trim();
     if (!n) return;
+    s.tocoPersonal = true;
     if (!(s.j.personal || []).some(p => !p.uid && p.nombre === n)) s.j.personal = [...(s.j.personal || []), { nombre: n, sinUsuario: true }];
     i.value = ''; pintarPersonal(); guardar(true);
   };
@@ -599,10 +612,15 @@ async function cerrarJornada() {
   if (!j.subestacion) { toast('Elige la subestación', 'warn'); return; }
   if (!(j.actividades || []).length && !String(j.otrasActividades || '').trim()) { toast('Marca o escribe al menos una actividad', 'warn'); return; }
   if (!j.trabajoEstado) { toast('Indica si el trabajo sigue el próximo día o quedó terminado', 'warn'); document.getElementById('mnj-trabajo-estado')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
-  const avisos = [];
+  // Firmas: tienen que firmar todos los marcados (los que no tienen usuario no firman)
+  const irPersonal = () => { guardarYa(); document.getElementById('mnj-b-per')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  if (!(j.personal || []).length) { toast('Marca al personal que vino hoy', 'warn'); irPersonal(); return; }
   const sinFirma = (j.personal || []).filter(p => p.uid && !s.firmas[p.uid]).map(p => p.uid === s.session.uid ? 'tú' : p.nombre);
-  if (!(j.personal || []).length) avisos.push('no marcaste a nadie del personal');
-  else if (sinFirma.length) avisos.push(`aún no firma: ${sinFirma.join(', ')} (pueden firmar desde su teléfono después de cerrar)`);
+  if (sinFirma.length) {
+    toast(`Falta la firma de: ${sinFirma.join(', ')}. Cada uno firma desde su teléfono; si alguien no vino, desmárcalo.`, 'warn', 8000);
+    irPersonal(); return;
+  }
+  const avisos = [];
   if (!(j.fotos || []).length && !s.pendientes.length) avisos.push('no hay fotos');
   if (avisos.length && !window.confirm(`Antes de cerrar: ${avisos.join('; ')}.\n\n¿Cerrar la jornada de todos modos?`)) return;
   if (!j.salida) j.salida = ahoraHHMM();
