@@ -167,7 +167,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
   const st = {
     vehiculoId: b?.vehiculoId || '', vehiculo: b?.vehiculo || '', km: b?.km || '',
     // Quiénes van (firman todos) y la firma de quien la llena
-    van: Array.isArray(b?.van) && b.van.length ? b.van : [yo.uid], firma: b?.firma || '',
+    van: Array.isArray(b?.van) && b.van.length ? b.van : [yo.uid], vanTocado: !!b?.vanTocado, firma: b?.firma || '',
     puntos: cfg.puntosVehiculo.map(n => ({ nombre: n, ok: b?.puntos?.find(x => x.nombre === n)?.ok ?? null })),
     herramientas: cfg.herramientas.map(n => { const x = b?.herramientas?.find(y => y.nombre === n); return { nombre: n, cantidad: x?.cantidad || '', ok: x?.ok ?? null }; }),
     comentarios: b?.comentarios || '',
@@ -207,7 +207,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
           ${sn('h', i, h.ok)}</div>`).join(''), '<span id="mnr-n-h"></span>', 'mnr-b-h')}
       ${bloque(5, d.porVehiculo ? 'Quiénes van y firmas' : 'Firmas', `
         <div id="mnr-gente"><div class="mn-nota">Cargando…</div></div>
-        <div class="mn-nota" style="margin:8px 0 10px">${d.porVehiculo ? 'Marca a todos los que van en el vehículo.' : 'Firman los dos de la pareja.'} Tú firmas ahora; los demás, desde su teléfono. Mientras falte una firma, ${d.porVehiculo ? 'no se puede iniciar la jornada' : 'no se ven las órdenes ni el mapa'}.</div>
+        <div class="mn-nota" style="margin:8px 0 10px">${d.porVehiculo ? 'Vienen marcados los asignados hoy: desmarca a quien no va en este vehículo.' : 'Firman los dos de la pareja.'} Tú firmas ahora; los demás, desde su teléfono. Mientras falte una firma, ${d.porVehiculo ? 'no se puede iniciar la jornada' : 'no se ven las órdenes ni el mapa'}.</div>
         <div id="mnr-mifirma"></div>`, '', 'mnr-b-firma')}
       <div class="mn-pie">
         <div class="mn-progreso" id="mnr-prog"><span id="mnr-prog-txt"></span><div class="mn-progreso-bar"><i id="mnr-prog-bar"></i></div></div>
@@ -225,6 +225,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
       el.querySelectorAll('[data-van]').forEach(bt => bt.onclick = () => {
         const u = bt.dataset.van;
         st.van = st.van.includes(u) ? st.van.filter(x => x !== u) : [...st.van, u];
+        st.vanTocado = true;
         bt.classList.toggle('on', st.van.includes(u));
         guardarBorrador();
       });
@@ -246,6 +247,12 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
       const m = new Map([[yo.uid, yo], ...lista.filter(p => p.uid).map(p => [p.uid, { uid: p.uid, nombre: p.nombre }])]);
       gente = [...m.values()].sort((a, z) => (a.uid === yo.uid ? -1 : z.uid === yo.uid ? 1 : a.nombre.localeCompare(z.nombre, 'es')));
       st.van = st.van.filter(u => m.has(u));
+      // Mantenimiento: vienen marcados todos los asignados hoy, menos los que ya
+      // van en otro vehículo revisado hoy (quien la llena desmarca a quien no va)
+      if (d.porVehiculo && !st.vanTocado) {
+        const enOtro = new Set(revisionesHoy.flatMap(r => r.personalUids || []));
+        st.van = gente.map(p => p.uid).filter(u => u === yo.uid || !enOtro.has(u));
+      }
       if (!st.van.includes(yo.uid)) st.van.unshift(yo.uid);
       pintarGente();
     })
