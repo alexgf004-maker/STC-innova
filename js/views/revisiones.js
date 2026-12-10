@@ -29,7 +29,7 @@ import { htmlRevision } from './mantenimiento_revision.js';
 import { htmlRevisionMoto } from './revision_moto.js';
 import { descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { COL_KM, refKm, textoKm } from '../kilometraje.js';
-import { suscribirFlota, guardarFlota, guardarFlotaInicial, idDeNombre, TIPOS } from '../flota.js';
+import { suscribirFlota, guardarFlota, guardarFlotaInicial, idDeNombre, TIPOS, normalizarMant, estadoMant, AVISO_MANT_KM } from '../flota.js';
 
 const CLAVE_AREA = 'rv_area';   // el área elegida, para volver a ella (solo comodidad)
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -58,6 +58,7 @@ export function cleanup() {
   soltarArea();
   if (offFlota_) { try { offFlota_(); } catch {} offFlota_ = null; }
   document.getElementById('rv-detalle')?.remove();
+  document.getElementById('rv-mant-hoja')?.remove();
 }
 
 export function init(container, session) {
@@ -277,6 +278,7 @@ const kmFila = r => (r.kilometraje == null ? '' : `${textoKm(r.kilometraje)}${r.
 // Es de TODOS los vehículos (la lista es una y el kilometraje es por vehículo):
 // junta las revisiones de las áreas que piden kilometraje.
 let km_ = null;   // { revs, ultimos, error }
+let kmVehs_ = [];  // lo pintado (para la hoja de mantenimiento)
 const DIAS_KM = 30;
 function cargarKm() {
   const yo = km_ = { revs: null, ultimos: null, error: '' };
@@ -300,20 +302,28 @@ function pintarKm() {
   if (!km_.revs || !km_.ultimos) { cont.innerHTML = '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'; return; }
   const hoy = claveDia(), hace7 = claveDia(new Date(Date.now() - 6 * 86400000));
   const recorrido = (lista, desde) => lista.filter(r => r.fecha >= desde && r.kmAnterior != null).reduce((t, r) => t + Math.max(0, r.kilometraje - r.kmAnterior), 0);
-  // Cada vehículo: su último kilometraje (vehiculos_km) y sus revisiones de los últimos 30 días
-  const ids = [...new Set([...km_.ultimos.map(u => u.vehiculoId), ...km_.revs.map(r => r.vehiculoId)])].filter(Boolean);
+  // Cada vehículo (los de la lista y los que tienen kilometraje): su último
+  // kilometraje (vehiculos_km), sus revisiones de los últimos 30 días y su mantenimiento
+  const ids = [...new Set([...(flota_ || []).map(v => v.id), ...km_.ultimos.map(u => u.vehiculoId), ...km_.revs.map(r => r.vehiculoId)])].filter(Boolean);
+  const URGENCIA = { vencido: 0, proximo: 1 };
   const vehs = ids.map(id => {
     const revs = km_.revs.filter(r => r.vehiculoId === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
     const ult = km_.ultimos.find(u => u.vehiculoId === id) || null;
     const f = (flota_ || []).find(v => v.id === id);
-    return { id, nombre: f?.nombre || ult?.vehiculo || revs[0]?.vehiculo || id, tipo: f?.tipo, ult, revs, r7: recorrido(revs, hace7), r30: recorrido(revs, '0000') };
-  }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+    const kmAct = ult?.km ?? revs[0]?.kilometraje ?? null;
+    return { id, nombre: f?.nombre || ult?.vehiculo || revs[0]?.vehiculo || id, tipo: f?.tipo, enLista: !!f, mant: f?.mant || null, kmAct, em: estadoMant(f?.mant, kmAct),
+      ult, revs, r7: recorrido(revs, hace7), r30: recorrido(revs, '0000') };
+  }).sort((a, b) => (URGENCIA[a.em.nivel] ?? 2) - (URGENCIA[b.em.nivel] ?? 2) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  kmVehs_ = vehs;
+  const nVenc = vehs.filter(v => v.em.nivel === 'vencido').length, nProx = vehs.filter(v => v.em.nivel === 'proximo').length;
+  const BADGE = { vencido: '<span class="estado-badge crit">Vencido</span>', proximo: '<span class="estado-badge warn">Próximo</span>', ok: '<span class="estado-badge ok">Al día</span>', sin: '' };
   cont.innerHTML = `
     ${km_.error ? `<div class="dev-module"><div class="dev-title">No se pudo cargar todo</div><p>${esc(km_.error)}</p></div>` : ''}
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <div class="mn-nota" style="flex:1;margin:0">Todos los vehículos de la empresa, de todas las áreas. Últimos ${DIAS_KM} días; el kilometraje lo escriben en la revisión antes de salir y no puede bajar.</div>
-      <button class="btn-action ${a_.cls}" id="rvk-excel" style="width:auto;padding:0 14px;height:38px;font-size:12px;flex-shrink:0" ${km_.revs.length ? '' : 'disabled'}>Excel</button>
+      <button class="btn-action ${a_.cls}" id="rvk-excel" style="width:auto;padding:0 14px;height:38px;font-size:12px;flex-shrink:0" ${vehs.length ? '' : 'disabled'}>Excel</button>
     </div>
+    ${nVenc || nProx ? `<div class="rv-mant-res ${nVenc ? 'vencido' : 'proximo'}">Mantenimiento: ${[nVenc && `<b>${nVenc} vencido${nVenc !== 1 ? 's' : ''}</b>`, nProx && `<b>${nProx} próximo${nProx !== 1 ? 's' : ''}</b> (faltan ${esc(textoKm(AVISO_MANT_KM))} o menos)`].filter(Boolean).join(' · ')}. Van primero en la lista.</div>` : ''}
     <div class="flex-col gap-8">
       ${vehs.length ? vehs.map(v => `
         <div class="ds-card rv-km">
@@ -324,12 +334,20 @@ function pintarKm() {
             </div>
             ${v.ult ? `<button class="btn-action outline" data-corregir="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Corregir</button>` : ''}
           </div>
+          <div class="rv-mant ${v.em.nivel}">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:11px;color:var(--text-4);text-transform:uppercase;letter-spacing:.04em">Mantenimiento ${BADGE[v.em.nivel]}</div>
+              <div style="font-size:12.5px;color:${v.em.nivel === 'sin' ? 'var(--text-3)' : '#fff'};margin-top:3px">${esc(v.em.texto)}</div>
+            </div>
+            ${v.enLista ? `<button class="btn-action ${v.em.nivel === 'sin' ? a_.cls : 'outline'}" data-mant="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">${v.em.nivel === 'sin' ? 'Programar' : 'Editar'}</button>` : ''}
+          </div>
           <div class="rv-km-tot"><span>7 días <b>${esc(textoKm(v.r7) || '0 km')}</b></span><span>${DIAS_KM} días <b>${esc(textoKm(v.r30) || '0 km')}</b></span></div>
           ${v.revs.length ? `<div class="rv-km-lista">${v.revs.slice(0, 10).map(r => `<div><span>${esc(String(r.fecha).split('-').reverse().slice(0, 2).join('/'))}</span><b>${esc(textoKm(r.kilometraje))}</b><span>${r.kmAnterior != null ? `+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))}` : '—'}</span><span>${esc(r.revisadoPorNombre || '')} · ${esc(r._area || '')}</span></div>`).join('')}</div>` : ''}
         </div>`).join('')
-        : '<div class="dev-module"><div class="dev-title">Todavía no hay kilometrajes</div><p>Aparecen cuando los técnicos hagan la revisión antes de salir.</p></div>'}
+        : '<div class="dev-module"><div class="dev-title">Todavía no hay vehículos</div><p>Agrégalos en Ajustes; el kilometraje aparece cuando los técnicos hagan la revisión antes de salir.</p></div>'}
     </div>`;
   cont.querySelector('#rvk-excel').onclick = () => excelKm(vehs);
+  cont.querySelectorAll('[data-mant]').forEach(b => b.onclick = () => abrirMant(b.dataset.mant));
   cont.querySelectorAll('[data-corregir]').forEach(b => b.onclick = () => corregirKm(vehs.find(v => v.id === b.dataset.corregir)));
 }
 
@@ -355,10 +373,91 @@ function excelKm(vehs) {
     'Km anterior': r.kmAnterior ?? '', 'Recorrido (km)': r.kmAnterior != null ? r.kilometraje - r.kmAnterior : '',
     'Revisó': r.revisadoPorNombre || '', 'Área': r._area || '', 'Pareja': r.pareja || '',
   })));
-  const ws = XLSX.utils.json_to_sheet(filas);
+  const ws = XLSX.utils.json_to_sheet(filas.length ? filas : [{ 'Fecha': '', 'Vehículo': '', 'Kilometraje': '' }]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Kilometraje');
+  // Hoja del mantenimiento de cada vehículo
+  const ESTADO = { vencido: 'Vencido', proximo: 'Próximo', ok: 'Al día', sin: 'Sin programar' };
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vehs.map(v => ({
+    'Vehículo': v.nombre, 'Tipo': v.tipo === 'moto' ? 'Moto' : 'Vehículo', 'Km actual': v.kmAct ?? '',
+    'Cada (km)': v.mant?.cada ?? '', 'Próximo a los (km)': v.mant?.proximoKm ?? '', 'Faltan (km)': v.em.faltan ?? '',
+    'Estado': ESTADO[v.em.nivel], 'Último mantenimiento (km)': v.mant?.ultimoKm ?? '',
+    'Fecha del último': v.mant?.ultimaFecha ? v.mant.ultimaFecha.split('-').reverse().join('/') : '',
+  }))), 'Mantenimiento');
   XLSX.writeFile(wb, `Kilometraje_vehiculos_${claveDia()}.xlsx`);
+}
+
+// ── Mantenimiento por kilometraje de un vehículo (lo lleva la oficina) ──
+// Se guarda en la lista única (revision_config/flota, js/flota.js).
+function abrirMant(id) {
+  const v = kmVehs_.find(x => x.id === id);
+  if (!v || !flota_?.some(f => f.id === id)) return;
+  const m = v.mant || {};
+  const fecha = f => String(f || '').split('-').reverse().join('/');
+  document.getElementById('rv-mant-hoja')?.remove();
+  const el = document.createElement('div');
+  el.id = 'rv-mant-hoja';
+  el.className = 'sheet-backdrop open';
+  el.innerHTML = `
+    <div class="sheet" style="max-height:94vh">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title" style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1;min-width:0"><div>Mantenimiento</div>
+          <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(v.nombre)} · ${v.kmAct != null ? `ahora ${esc(textoKm(v.kmAct))}` : 'todavía sin kilometraje'}</div></div>
+        <button class="mn-icono" id="rvm-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
+      </div>
+      <div class="sheet-body">
+        <div class="mn-sec" style="margin-top:0">Cada cuántos km le toca</div>
+        <input class="form-input" id="rvm-cada" type="number" inputmode="numeric" min="1" placeholder="Ej: 5000" value="${m.cada ?? ''}"/>
+        <div class="mn-sec">Próximo mantenimiento a los (km)</div>
+        <input class="form-input" id="rvm-prox" type="number" inputmode="numeric" min="0" placeholder="Ej: 50000" value="${m.proximoKm ?? ''}"/>
+        <div class="mn-nota" id="rvm-prox-nota" style="margin-top:6px"></div>
+        <button class="btn-primary full" id="rvm-guardar" style="margin-top:12px">Guardar</button>
+
+        <div class="mn-sec" style="margin-top:22px">Ya se le hizo el mantenimiento</div>
+        <div class="mn-nota" style="margin:-4px 0 8px">${m.ultimoKm != null ? `Último: ${esc(textoKm(m.ultimoKm))}${m.ultimaFecha ? ' · ' + esc(fecha(m.ultimaFecha)) : ''}${m.ultimoPor ? ' · registró ' + esc(m.ultimoPor) : ''}.` : 'Todavía no se ha registrado ninguno.'} Escribe el kilometraje que tenía al hacerlo: el próximo queda en ese + cada cuántos km.</div>
+        <input class="form-input" id="rvm-hecho" type="number" inputmode="numeric" min="0" placeholder="Kilometraje al hacerlo" value="${v.kmAct ?? ''}"/>
+        <button class="btn-action ${a_.cls}" id="rvm-hecho-ok" style="margin-top:8px">Registrar mantenimiento hecho</button>
+        ${(m.historial || []).length ? `<div class="mn-sec" style="margin-top:22px">Historial</div>
+          <div class="rv-km-lista" style="margin-top:0">${m.historial.map(h => `<div><span>${esc(fecha(h.fecha).slice(0, 5))}</span><b>${esc(textoKm(h.km))}</b><span></span><span>${esc(h.por)}</span></div>`).join('')}</div>` : ''}
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  const cerrar = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el) cerrar(); });
+  el.querySelector('#rvm-x').onclick = cerrar;
+  const iCada = el.querySelector('#rvm-cada'), iProx = el.querySelector('#rvm-prox'), nota = el.querySelector('#rvm-prox-nota');
+  const num = i => (/^\d+$/.test(i.value.trim()) ? +i.value.trim() : null);
+  // Con un mantenimiento ya registrado, el próximo se calcula solo (último + cada) mientras no lo escriban
+  let proxTocado = m.proximoKm != null && !(m.ultimoKm != null && m.cada && m.proximoKm === m.ultimoKm + m.cada);
+  const notaProx = () => {
+    const p = num(iProx);
+    nota.textContent = p == null ? (m.ultimoKm != null ? 'Escribe cada cuántos km y se calcula solo.' : 'Escribe a los cuántos km le toca.')
+      : v.kmAct == null ? '' : p < v.kmAct ? `Ya se pasó: lleva ${textoKm(v.kmAct)}.` : `Faltan ${textoKm(p - v.kmAct)}.`;
+  };
+  iCada.oninput = () => { if (!proxTocado && m.ultimoKm != null && num(iCada)) iProx.value = m.ultimoKm + num(iCada); notaProx(); };
+  iProx.oninput = () => { proxTocado = true; notaProx(); };
+  notaProx();
+  const guardar = (nuevo, msj) => guardarFlota(flota_.map(f => (f.id === id ? { ...f, mant: normalizarMant(nuevo) } : f)))
+    .then(() => { toast(msj, 'ok'); cerrar(); })
+    .catch(err => toast('No se pudo guardar: ' + (err.code === 'permission-denied' ? 'falta el permiso' : err.message), 'error', 7000));
+  el.querySelector('#rvm-guardar').onclick = () => {
+    const cada = num(iCada), prox = num(iProx);
+    if (iCada.value.trim() && !cada) { toast('Cada cuántos km: escribe solo el número', 'warn'); return; }
+    if (prox == null) { toast('Escribe a los cuántos km le toca el próximo', 'warn'); iProx.focus(); return; }
+    guardar({ ...m, cada, proximoKm: prox }, `${v.nombre}: mantenimiento a los ${textoKm(prox)}`);
+  };
+  el.querySelector('#rvm-hecho-ok').onclick = () => {
+    const hecho = num(el.querySelector('#rvm-hecho')), cada = num(iCada) || m.cada || null;
+    if (hecho == null) { toast('Escribe el kilometraje que tenía al hacerle el mantenimiento', 'warn'); return; }
+    if (!cada) { toast('Escribe primero cada cuántos km le toca, para calcular el próximo', 'warn'); iCada.focus(); return; }
+    if (v.kmAct != null && hecho > v.kmAct + 5000 && !window.confirm(`Ese kilometraje es mucho mayor al último registrado (${textoKm(v.kmAct)}). ¿Está bien?`)) return;
+    const prox = hecho + cada;
+    if (!window.confirm(`¿Registrar el mantenimiento de ${v.nombre} a los ${textoKm(hecho)}? El próximo queda a los ${textoKm(prox)}.`)) return;
+    const por = session_.displayName || '';
+    guardar({ ...m, cada, proximoKm: prox, ultimoKm: hecho, ultimaFecha: claveDia(), ultimoPor: por,
+      historial: [{ km: hecho, fecha: claveDia(), por }, ...(m.historial || [])] }, `Mantenimiento registrado. Próximo a los ${textoKm(prox)}`);
+  };
 }
 
 // ── Lista única de vehículos y motos (la misma en Ajustes de todas las áreas) ──

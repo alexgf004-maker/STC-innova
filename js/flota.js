@@ -10,23 +10,64 @@
  * elige de los 'vehiculo'; el checklist de moto (Factibilidades), de las 'moto'.
  * El kilometraje es por vehículo, no por área (js/kilometraje.js).
  *
+ * Mantenimiento por kilometraje (lo lleva la oficina, pestaña Kilometraje):
+ *   mant = { cada, proximoKm, ultimoKm, ultimaFecha, ultimoPor, historial: [{ km, fecha, por }] }
+ * "cada": cada cuántos km le toca; "proximoKm": a los cuántos le toca el próximo.
+ * Al registrar uno hecho, el próximo = km al hacerlo + cada. Va aquí (y no en
+ * vehiculos_km) porque esa la reescriben los técnicos en cada revisión.
+ *
  * Antes cada área tenía su lista (revision_config/CAMBIOS.vehiculos,
  * mantenimiento_config/general.vehiculos, revision_config/Factibilidades.motos):
  * mientras no exista la lista única se arma juntándolas (sin repetir), y la
  * oficina la guarda así la primera vez que abre la página (guardarFlotaInicial).
  */
 import { db } from './firebase.js';
+import { textoKm } from './kilometraje.js';
 
 export const refFlota = () => db.collection('revision_config').doc('flota');
 export const TIPOS = [{ k: 'vehiculo', txt: 'Vehículo' }, { k: 'moto', txt: 'Moto' }];
 export const idDeNombre = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-/** Lista limpia y ordenada: [{ id, nombre, tipo, modelo }]. */
+// ── Mantenimiento por kilometraje ──
+export const AVISO_MANT_KM = 500;   // faltando esto o menos, sale "Próximo"
+const MAX_HISTORIAL = 20;
+const kmNum = n => (n === '' || n == null || !Number.isFinite(+n) || +n < 0 ? null : Math.round(+n));
+
+/** El control de mantenimiento limpio, o null si no tiene nada. */
+export function normalizarMant(m) {
+  if (!m || typeof m !== 'object') return null;
+  const historial = (Array.isArray(m.historial) ? m.historial : [])
+    .filter(h => h && kmNum(h.km) != null)
+    .map(h => ({ km: kmNum(h.km), fecha: String(h.fecha || ''), por: String(h.por || '') }))
+    .slice(0, MAX_HISTORIAL);
+  const x = { cada: kmNum(m.cada), proximoKm: kmNum(m.proximoKm), ultimoKm: kmNum(m.ultimoKm), ultimaFecha: String(m.ultimaFecha || ''), ultimoPor: String(m.ultimoPor || ''), historial };
+  return x.cada == null && x.proximoKm == null && x.ultimoKm == null && !historial.length ? null : x;
+}
+
+/**
+ * Cómo va el mantenimiento con el kilometraje actual:
+ * { nivel: 'sin' | 'ok' | 'proximo' | 'vencido', faltan, texto }.
+ */
+export function estadoMant(mant, km) {
+  if (!mant || mant.proximoKm == null) return { nivel: 'sin', faltan: null, texto: 'Sin programar' };
+  const cada = mant.cada ? ` · cada ${textoKm(mant.cada)}` : '';
+  if (km == null) return { nivel: 'ok', faltan: null, texto: `A los ${textoKm(mant.proximoKm)} · todavía sin kilometraje${cada}` };
+  const faltan = mant.proximoKm - km;
+  if (faltan < 0) return { nivel: 'vencido', faltan, texto: `Tocaba a los ${textoKm(mant.proximoKm)} · pasado por ${textoKm(-faltan)}${cada}` };
+  return { nivel: faltan <= AVISO_MANT_KM ? 'proximo' : 'ok', faltan, texto: `A los ${textoKm(mant.proximoKm)} · faltan ${textoKm(faltan)}${cada}` };
+}
+
+/** Lista limpia y ordenada: [{ id, nombre, tipo, modelo, mant? }]. */
 export function normalizarFlota(lista) {
   const vistos = new Set();
   return (Array.isArray(lista) ? lista : [])
     .filter(v => v && v.nombre)
-    .map(v => ({ id: String(v.id || idDeNombre(v.nombre)), nombre: String(v.nombre), tipo: v.tipo === 'moto' ? 'moto' : 'vehiculo', modelo: v.tipo === 'moto' ? '' : String(v.modelo || '') }))
+    .map(v => {
+      const x = { id: String(v.id || idDeNombre(v.nombre)), nombre: String(v.nombre), tipo: v.tipo === 'moto' ? 'moto' : 'vehiculo', modelo: v.tipo === 'moto' ? '' : String(v.modelo || '') };
+      const mant = normalizarMant(v.mant);
+      if (mant) x.mant = mant;
+      return x;
+    })
     .filter(v => (vistos.has(v.id) ? false : vistos.add(v.id)))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
 }

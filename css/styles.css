@@ -2934,6 +2934,14 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .rv-switch.on i { transform: translateX(20px); }
 /* Revisión de vehículos (oficina): kilometraje por vehículo */
 .rv-km-tot { display: flex; gap: 8px; margin-top: 10px; }
+.rv-mant { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
+.rv-mant .estado-badge { margin-left: 6px; text-transform: none; letter-spacing: 0; }
+.rv-mant.proximo { background: rgba(245,158,11,.08); border-color: rgba(245,158,11,.3); }
+.rv-mant.vencido { background: rgba(239,68,68,.08); border-color: rgba(239,68,68,.35); }
+.rv-mant-res { font-size: 12.5px; color: var(--text-2, #e2e8f0); padding: 10px 12px; border-radius: 12px; margin-bottom: 12px; }
+.rv-mant-res.proximo { background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.3); }
+.rv-mant-res.vencido { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.35); }
+.rv-mant-res b { color: #fff; }
 .rv-km-tot span { flex: 1; font-size: 11.5px; color: var(--text-3); padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); }
 .rv-km-tot b { display: block; font-size: 14px; color: #fff; margin-top: 2px; }
 .rv-km-lista { margin-top: 10px; border-top: 1px solid var(--border); }
