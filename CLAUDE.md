@@ -163,6 +163,10 @@ js/
                            Revisión de vehículos, Ajustes (la misma tarjeta en todas las áreas).
                            Mientras no exista se arma juntando las listas viejas de cada área; la oficina la guarda así
                            al abrir la página (guardarFlotaInicial). Las listas viejas ya no se usan.
+                           Mantenimiento por km (oficina, pestaña Kilometraje): cada vehículo puede llevar
+                           mant { cada, proximoKm, ultimoKm, ultimaFecha, ultimoPor, historial } en esa misma lista
+                           (NO en vehiculos_km: los técnicos la reescriben). estadoMant: vencido / próximo
+                           (faltan AVISO_MANT_KM=500 o menos) / al día. Registrar uno hecho: próximo = km + cada.
   kilometraje.js           kilometraje en la revisión antes de salir (Cambios, Mantenimiento y la moto de Factibilidades).
                            Último por VEHÍCULO (no por área) en vehiculos_km/{vehiculoId} { km, area, fecha, uid, … }: el
                            nuevo NO puede ser menor (validarKm en la app + regla de Firestore); si sube más de
