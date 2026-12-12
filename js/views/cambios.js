@@ -13,6 +13,7 @@ import { leer, suscribir, tecnicosActivos } from '../vivo.js';
 import { toast, escapeHtml } from '../ui.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
+import { etiquetaOrden, textoEspecial } from '../especiales.js';
 
 // ── Caché ─────────────────────────────────────────
 const cache = {
@@ -392,6 +393,7 @@ function renderShell() {
         <div class="sheet-body">
           <div class="flex-col gap-8">
             ${accionCm('openImport', ICO_CM.subir, 'Subir mapa nuevo', 'Reemplaza el mapa; lo ya hecho se conserva')}
+            ${accionCm('openImportEspecial', ICO_CM.subir, 'Subir ruta especial', 'Excel de medidores especiales (240V / 120V)')}
             ${accionCm('ubicarSinCoordenadas', ICO_CM.pin, 'Ubicar órdenes sin coordenadas', 'Por dirección, con Google (aproximado)')}
             ${accionCm('openNuevaUrgente', ICO_CM.alerta, 'Nueva orden urgente', 'Una WO a mano', 'danger')}
             ${accionCm('openUrgentesImport', ICO_CM.subir, 'Órdenes urgentes', 'Varias WO desde Excel', 'danger')}
@@ -500,7 +502,7 @@ function renderShell() {
   });
   document.getElementById('btn-confirmar-urgente')?.addEventListener('click', confirmarNuevaUrgente);
 
-  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar };
+  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar };
 }
 
 // ── Cargar datos ──────────────────────────────────
@@ -862,7 +864,8 @@ function renderConfirmar() {
               <div class="cm-verif">
                 <div style="flex:1;min-width:0;cursor:pointer" onclick="window.__cambios.verDesdeConfirmar('${o.id}')">
                   <div style="display:flex;align-items:center;gap:6px">
-                    <span class="cm-wo">WO ${esc(o.wo || '—')}</span>
+                    <span class="cm-wo">${esc(etiquetaOrden(o))}</span>
+                    ${o.especial ? `<span class="cm-pill esp">${esc(textoEspecial(o))}</span>` : ''}
                     ${!confPareja_ && o.pareja ? `<span class="cm-pareja" style="color:${c.accent};border-color:${c.border};background:${c.glass}">${esc(o.pareja.replace('Pareja ', 'P'))}</span>` : ''}
                   </div>
                   <div class="cm-cli">${esc(o.cliente || '—')}</div>
@@ -981,7 +984,7 @@ function renderOrdenVerificacion(o, c) {
   return `
     <div class="cm-verif" id="verif-${o.id}">
       <div style="flex:1;min-width:0;cursor:pointer" onclick="window.__cambios.verOrden('${o.id}')">
-        <div class="cm-wo">WO ${esc(o.wo || '—')}</div>
+        <div class="cm-wo">${esc(etiquetaOrden(o))}</div>
         <div class="cm-cli">${esc(o.cliente || '—')}</div>
         <div class="cm-meta">${esc(o.hechaPor || '')}</div>
       </div>
@@ -995,7 +998,7 @@ function renderOrdenVisitaPanel(o) {
     <div class="orden-visita-panel" onclick="window.__cambios.verOrden('${o.id}')">
       <div class="status-dot" style="background:#94a3b8;flex-shrink:0"></div>
       <div style="flex:1;min-width:0">
-        <div style="font-size:12px;font-weight:700">WO ${esc(o.wo || '—')}</div>
+        <div style="font-size:12px;font-weight:700">${esc(etiquetaOrden(o))}</div>
         <div style="font-size:10px;color:var(--text-3)">${o.motivoVisita ? escapeHtml(o.motivoVisita) : 'Sin motivo registrado'}</div>
       </div>
     </div>
@@ -1256,7 +1259,8 @@ function tarjetaOrden(o, { mostrarEstado = false, compacta = false } = {}) {
       <div style="display:flex;align-items:flex-start;gap:10px">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span class="cm-wo">WO ${esc(o.wo || '—')}</span>
+            <span class="cm-wo">${esc(etiquetaOrden(o))}</span>
+            ${o.especial ? `<span class="cm-pill esp">${esc(textoEspecial(o))}</span>` : ''}
             ${o.urgente && !o.estadoCampo ? '<span class="cm-pill crit">Urgente</span>' : ''}
             ${mostrarEstado || compacta ? `<span class="cm-pill ${est.c}">${est.t}</span>` : ''}
           </div>
@@ -1287,7 +1291,7 @@ function verOrden(id) {
   const isTecnico = role_ === 'tecnico';
   const c         = PAREJA_COLORS[o.pareja] || PAREJA_COLORS['Pareja 1'];
 
-  document.getElementById('sheet-orden-title').textContent = `WO ${o.wo || '—'}`;
+  document.getElementById('sheet-orden-title').textContent = etiquetaOrden(o);
 
   document.getElementById('sheet-orden-body').innerHTML = `
     <div class="flex-col gap-12">
@@ -1570,7 +1574,7 @@ function openYaCambiadas() {
       <div style="padding:14px;background:var(--glass);border:1px solid rgba(249,115,22,.25);border-radius:14px" class="flex-col gap-8">
         <div style="display:flex;justify-content:space-between;align-items:flex-start">
           <div>
-            <div style="font-size:13px;font-weight:700">WO ${esc(o.wo || '—')}</div>
+            <div style="font-size:13px;font-weight:700">${esc(etiquetaOrden(o))}</div>
             <div style="font-size:11px;color:var(--text-3)">${esc(o.cliente || '—')}</div>
           </div>
           <div style="font-size:10px;color:var(--text-4);text-align:right">${fechaStr}<br>${esc(o.yaCambiadoPor || '—')}</div>
@@ -1602,7 +1606,7 @@ function openMalUbicadas() {
       <div style="padding:14px;background:var(--glass);border:1px solid rgba(139,92,246,.25);border-radius:14px" class="flex-col gap-8">
         <div style="display:flex;justify-content:space-between;align-items:flex-start">
           <div>
-            <div style="font-size:13px;font-weight:700">WO ${esc(o.wo || '—')}</div>
+            <div style="font-size:13px;font-weight:700">${esc(etiquetaOrden(o))}</div>
             <div style="font-size:11px;color:var(--text-3)">${esc(o.cliente || '—')}</div>
             <div style="font-size:11px;color:var(--text-4)">${esc(o.direccion || '—')}</div>
           </div>
@@ -1697,7 +1701,7 @@ function onBuscarInput(e) {
     return `<div onclick="window.__cambios.verOrdenDesdeBuscar('${o.id}')"
       style="padding:12px 14px;background:var(--glass);border:1px solid var(--border);border-radius:12px;cursor:pointer;active:opacity:.7">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-        <div style="font-size:13px;font-weight:700">WO ${esc(o.wo || '—')}</div>
+        <div style="font-size:13px;font-weight:700">${esc(etiquetaOrden(o))}</div>
         <div style="font-size:10px;font-weight:600;color:${color}">${estado}</div>
       </div>
       <div style="font-size:11px;color:var(--text-3)">${esc(o.cliente || '—')}</div>
@@ -1709,7 +1713,7 @@ function onBuscarInput(e) {
 async function eliminarOrden(id) {
   const o = ordenes.find(x => x.id === id);
   if (!o) return;
-  if (!confirm(`¿Eliminar WO ${o.wo || id}?\nEsta acción no se puede deshacer.`)) return;
+  if (!confirm(`¿Eliminar ${o.wo ? 'WO ' + o.wo : etiquetaOrden(o)}?\nEsta acción no se puede deshacer.`)) return;
   try {
     await db.collection('cambios_ordenes').doc(id).delete();
     ordenes = ordenes.filter(x => x.id !== id);
@@ -1742,7 +1746,7 @@ function renderSinActualizarItems(items) {
     return `
       <div style="padding:12px 14px;background:var(--glass);border:1px solid rgba(248,113,113,.2);border-radius:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-          <div style="font-size:13px;font-weight:700">WO ${escapeHtml(o.wo || '—')}</div>
+          <div style="font-size:13px;font-weight:700">${escapeHtml(etiquetaOrden(o))}</div>
           <div style="font-size:10px;color:var(--text-4)">${fechaStr} · ${escapeHtml(o.hechaPor || o.parejaDelDia || '—')}</div>
         </div>
         <div style="font-size:11px;color:var(--text-3);margin-bottom:8px">${escapeHtml(o.cliente || '—')}</div>
@@ -2132,6 +2136,14 @@ function mapearOrdenesExcel(rows) {
     esFactibilidades: idx.poblacion >= 0 && (idx.aviso >= 0 || col('TEXTO CABECERA DE LA ORDEN') >= 0 || col('CLASE DE ACTIVIDAD PM') >= 0) };
 }
 
+// Ruta especial (Excel distinto, sin WO ni coordenadas): js/views/cambios_especial.js
+function openImportEspecial() {
+  import('./cambios_especial.js').then(m => m.abrirImportEspecial({
+    session: session_,
+    alTerminar: async () => { invalidateOrdenes(); await loadOrdenes(); renderTab(); },
+  })).catch(err => toast('No se pudo abrir: ' + err.message, 'error'));
+}
+
 function openImport() {
   // Empezar limpio: permite volver a elegir el mismo archivo.
   importData = []; importPlan_ = null;
@@ -2220,7 +2232,7 @@ async function analizarImport(filas) {
     const wo = String(o.wo ?? '').trim();
     if (wo) porWo.set(wo, o);
     const nc = String(o.nc ?? '').trim();
-    if (nc && HECHAS_.has(o.estadoCampo)) hechasPorNc.set(nc, o);
+    if (nc && HECHAS_.has(o.estadoCampo) && !o.especial) hechasPorNc.set(nc, o);
   });
   const plan = { nuevas: [], actualizar: [], sinCambios: 0, yaHechas: 0, yaHechasNc: 0, quitar: [], conservadas: 0, repetidas: 0 };
   const enArchivo = new Set();
@@ -2251,7 +2263,7 @@ async function analizarImport(filas) {
   try { plan.hayClave = !!(await leerClave()); } catch { plan.hayClave = false; }
   existentes.forEach(o => {
     if (HECHAS_.has(o.estadoCampo) || enArchivo.has(String(o.wo ?? '').trim())) return;
-    if (o.urgente || o.generadaEnCampo) { plan.conservadas++; return; }
+    if (o.urgente || o.generadaEnCampo || o.especial) { plan.conservadas++; return; }
     plan.quitar.push(o);
   });
   return plan;
@@ -2278,7 +2290,7 @@ function pintarPlanImport() {
     ${fila(p.actualizar.length, 'Se actualizan', `Siguen en el mapa con datos o ubicación distintos${p.sinCambios ? ` · ${p.sinCambios.toLocaleString('es-SV')} siguen igual` : ''}`, '#60a5fa', !reemplazar)}
     ${fila(p.yaHechas + p.yaHechasNc, 'Ya las hicimos', `Se quedan como están${p.yaHechasNc ? ` · ${p.yaHechasNc} reconocidas por el NC (vienen con otra WO)` : ''}`, '#22c55e')}
     ${fila(p.quitar.length, 'Pendientes que ya no vienen', reemplazar ? `Se quitan del mapa${asignadas ? ` · ${asignadas} estaban asignadas a una pareja` : ''}${conVisita ? ` · ${conVisita} con visita o reporte` : ''}` : 'Con "Solo agregar" se quedan', '#f87171', !reemplazar)}
-    ${p.conservadas ? fila(p.conservadas, 'Urgentes o de campo fuera del mapa', 'Se conservan', 'var(--text-3)') : ''}
+    ${p.conservadas ? fila(p.conservadas, 'Urgentes, de campo o de la ruta especial', 'Se conservan', 'var(--text-3)') : ''}
     ${p.sinCoord ? fila(p.sinCoord, 'Nuevas sin coordenadas', p.hayClave
       ? 'Se ubican por dirección con Google (aproximado)'
       : 'Sin clave de Google no se pueden ubicar: entran sin punto en el mapa. <a href="#" id="imp-clave" style="color:#60a5fa">Poner clave</a>', '#fbbf24') : ''}
@@ -2438,6 +2450,8 @@ function generarExcelOrdenes(lista, nombreArchivo) {
       const fHechaStr = fHecha ? fHecha.toLocaleString('es-SV', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
       return {
         'WO':                o.wo            || '—',
+        'NC':                o.nc            || '—',
+        'Ruta':              o.especial ? textoEspecial(o) : 'Normal',
         'Cliente':           o.cliente       || '—',
         'Dirección':         o.direccion     || '—',
         'MRU':               o.unidadLectura || '—',

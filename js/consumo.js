@@ -96,7 +96,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
   let cantidades = {}; // itemId -> cantidad usada
 
   function render() {
-    const woLabel = safeStr(orden.wo || orden.WO);
+    const woLabel = safeStr(orden.wo || orden.WO || (orden.especial ? `${orden.nc} (NC, ruta especial)` : ''));
     const totalMat = Object.values(cantidades).reduce((s,v) => s + v, 0);
     const listo = (!preguntaDelsur || actualizadoDelsur !== null)
       && (!necMedidor || serialSeleccionado)

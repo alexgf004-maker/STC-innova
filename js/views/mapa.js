@@ -15,6 +15,7 @@ import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { ponerEtiquetas } from './etiquetas_mapa.js';
 import { fichaBloqueada } from './ficha_bloqueada.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
+import { etiquetaOrden, textoEspecial, iconoEspecial } from '../especiales.js';
 
 const PAREJA_COLORS = {
   'Pareja 1': '#2dd4bf',
@@ -227,6 +228,7 @@ function renderShell(container) {
           <div class="leyenda-dot" style="background:#8b5cf6;border-radius:4px"></div>
           <span>Mal ubicado</span>
         </div>
+        <div id="leyenda-esp"></div>
       </div>
 
       <!-- Panel inferior (detalle orden) -->
@@ -602,7 +604,8 @@ function plotMarkers() {
   const mostrarLabels = z >= 16;
   const vista = mostrarLabels ? map_.getBounds().pad(0.2) : null;
   const etiquetas = [], puntos = [];
-  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
+  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada' && pasaFiltroEsp(o));
+  pintarFiltroEsp();
 
   visibles.forEach(orden => {
     if (!orden.latitud || !orden.longitud) return;
@@ -619,7 +622,13 @@ function plotMarkers() {
     if (!isFinite(latlng[0]) || !isFinite(latlng[1])) return;
     let marker;
 
-    if (esUrgente || yaCambiado || esMalUbicado) {
+    if (orden.especial && !esUrgente && !yaCambiado && !esMalUbicado) {
+      const hecha = orden.estadoCampo === 'hecha', visita = orden.estadoCampo === 'visita';
+      const color = bloqueada ? '#64748b' : marcadoAzul ? '#3b82f6' : visita ? '#111827'
+        : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
+      const ic = iconoEspecial({ color, voltaje: orden.voltaje, cerca, tenue: hecha || bloqueada, oscuro: visita || bloqueada || marcadoAzul || !orden.pareja });
+      marker = L.marker(latlng, { icon: L.divIcon({ className: '', html: ic.html, iconSize: [ic.t, ic.t], iconAnchor: [ic.t / 2, ic.t / 2] }), zIndexOffset: hecha ? 100 : 400 });
+    } else if (esUrgente || yaCambiado || esMalUbicado) {
       const t = cerca ? 20 : 14;
       const html = esUrgente ? `
         <div style="position:relative;width:${t}px;height:${t}px">
@@ -661,16 +670,43 @@ function plotMarkers() {
 
     // Etiqueta con el WO de cerca (solo lo que está en pantalla); se ponen
     // después, sin encimarse (ver etiquetas_mapa.js).
-    if (mostrarLabels && orden.wo && !bloqueada && vista.contains(latlng)) {
-      etiquetas.push({ latlng, texto: orden.wo, prioridad: orden.estadoCampo ? 1 : 0 });
+    const textoEtiq = orden.wo || (orden.especial ? orden.nc : '');
+    if (mostrarLabels && textoEtiq && !bloqueada && vista.contains(latlng)) {
+      etiquetas.push({ latlng, texto: textoEtiq, prioridad: orden.estadoCampo ? 1 : 0 });
     }
-    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, radio: marker instanceof L.CircleMarker ? r + 2 : 11 });
+    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, radio: marker instanceof L.CircleMarker ? r + 2 : orden.especial ? 15 : 11 });
   });
   if (etiquetas.length) markers_.push(...ponerEtiquetas(map_, etiquetas, puntos, r));
 
   // Si el mapa pierde layers offline, re-añadir marcadores al recuperarse
   map_.once('layeradd', () => {
     markers_.forEach(m => { if (!map_.hasLayer(m)) m.addTo(map_); });
+  });
+}
+
+// Filtro de la ruta especial, en la leyenda: todas / solo especiales / 240 / 120 / sin especiales
+let filtroEsp_ = 'todas';
+const FILTROS_ESP = [['todas', 'Todas'], ['esp', 'Solo especiales'], ['240', '240V'], ['120', '120V'], ['normales', 'Sin especiales']];
+function pasaFiltroEsp(o) {
+  if (filtroEsp_ === 'todas') return true;
+  if (filtroEsp_ === 'normales') return !o.especial;
+  if (filtroEsp_ === 'esp') return !!o.especial;
+  return !!o.especial && String(o.voltaje) === filtroEsp_;
+}
+function pintarFiltroEsp() {
+  const el = document.getElementById('leyenda-esp');
+  if (!el) return;
+  const hay = ordenes_.some(o => o.especial && o.estadoCampo !== 'aprobada');
+  if (!hay) { el.innerHTML = ''; if (filtroEsp_ !== 'todas') filtroEsp_ = 'todas'; return; }
+  if (el.dataset.f === filtroEsp_ && el.innerHTML) return;
+  el.dataset.f = filtroEsp_;
+  el.innerHTML = `
+    <div class="leyenda-item"><div class="leyenda-rombo"></div><span>Ruta especial (240 / 120)</span></div>
+    <div class="leyenda-esp-f">${FILTROS_ESP.map(([k, t]) => `<button type="button" data-fesp="${k}" class="${k === filtroEsp_ ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  el.querySelectorAll('[data-fesp]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    filtroEsp_ = b.dataset.fesp;
+    plotMarkers();
   });
 }
 
@@ -733,8 +769,9 @@ function verOrden(id) {
     <div class="panel-scroll-info">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:11px">
       <div style="flex:1;min-width:0">
-        <div style="font-size:17px;font-weight:800;color:#fff;letter-spacing:-.01em">WO ${escapeHtml(o.wo || '—')}</div>
+        <div style="font-size:17px;font-weight:800;color:#fff;letter-spacing:-.01em">${escapeHtml(etiquetaOrden(o))}</div>
         <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.85);margin-top:2px">${escapeHtml(o.cliente || '—')}</div>
+        ${o.especial ? `<div class="mapa-esp-chip"><span class="leyenda-rombo"></span>Ruta especial · ${escapeHtml(o.voltaje ? o.voltaje + 'V' : 'medidor especial')}</div>` : ''}
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
         ${o.pareja ? `<div class="pareja-chip" style="color:${c};border-color:${c}33;background:${c}15">${o.pareja}</div>` : ''}
@@ -880,7 +917,7 @@ function buscarOrden(texto) {
 
   cont.innerHTML = coincidencias.map(o => `
     <div style="padding:12px;background:var(--glass);border:1px solid var(--border);border-radius:9px;margin-bottom:8px">
-      <div style="font-size:13px;font-weight:800;color:#f1f5f9">WO ${escapeHtml(o.wo || '—')}</div>
+      <div style="font-size:13px;font-weight:800;color:#f1f5f9">${escapeHtml(etiquetaOrden(o))}</div>
       <div style="font-size:11px;color:#94a3b8;margin:2px 0 6px">${escapeHtml(o.cliente || '—')} · ${escapeHtml(o.pareja || 'Sin asignar')} · ${estadoTxt(o)}</div>
       <button class="btn-ir-orden" data-id="${o.id}" style="width:100%;padding:8px;border-radius:9px;border:1px solid rgba(45,212,191,.4);background:rgba(45,212,191,.14);color:var(--cm-light);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Ver en el mapa</button>
     </div>`).join('');
@@ -901,7 +938,7 @@ function buscarOrden(texto) {
 // El onSnapshot re-renderiza ordenes_ y los pines automáticamente.
 async function eliminarOrden(id) {
   const o = ordenes_.find(x => x.id === id);
-  const ref = `WO ${o?.wo || '—'}${o?.cliente ? ' · ' + o.cliente : ''}`;
+  const ref = `${etiquetaOrden(o)}${o?.cliente ? ' · ' + o.cliente : ''}`;
   if (!confirm(`¿Eliminar esta orden?\n\n${ref}\n\nSe borra de forma permanente y desaparece del mapa. Esta acción no se puede deshacer.`)) return;
   try {
     await db.collection('cambios_ordenes').doc(id).delete();
@@ -1035,7 +1072,7 @@ function mostrarAlertaUrgente(urgentes) {
       <div style="width:8px;height:8px;background:#ef4444;border-radius:50%;flex-shrink:0"></div>
       <div style="font-size:13px;font-weight:700;color:#ef4444">${urgentes.length} orden${urgentes.length > 1 ? 'es urgentes' : ' urgente'}</div>
     </div>
-    ${urgentes.map(o => `<div style="font-size:12px;color:#e2e8f0;margin-bottom:2px">· WO ${escapeHtml(o.wo || '—')} — ${escapeHtml(o.cliente || '—')}</div>`).join('')}
+    ${urgentes.map(o => `<div style="font-size:12px;color:#e2e8f0;margin-bottom:2px">· ${escapeHtml(etiquetaOrden(o))} — ${escapeHtml(o.cliente || '—')}</div>`).join('')}
     <div style="font-size:11px;color:#64748b;margin-top:8px">Toca para cerrar</div>
   `;
   div.addEventListener('click', () => div.remove());
@@ -1366,7 +1403,7 @@ function asignarIndividual(id) {
     c.classList.toggle('active', c.dataset.val === (o.pareja || 'null'));
   });
   document.getElementById('indiv-error').style.display = 'none';
-  document.getElementById('sheet-indiv-title').textContent = `Asignar: WO ${o.wo || '—'}`;
+  document.getElementById('sheet-indiv-title').textContent = `Asignar: ${etiquetaOrden(o)}`;
   openSheet('sheet-asignar-individual');
 }
 

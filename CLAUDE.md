@@ -65,6 +65,11 @@ js/
   views/
     home.js                dashboards (técnico / admin / asistente / Reclamos)
     cambios.js + mapa.js           área Cambios (identificador: WO)
+    cambios_especial.js            Cambios: subir la RUTA ESPECIAL (Excel FORMATO_1, hojas 240V/120V, sin WO ni
+                                   coordenadas). Órdenes en cambios_ordenes con especial:true, voltaje, wo:'' (se
+                                   identifican por NC: etiquetaOrden en js/especiales.js). Se ubican por padrón
+                                   (NC/medidor) y si no por dirección. En el mapa: ROMBO con el voltaje + filtro en la
+                                   leyenda. "Subir mapa nuevo" NO las quita. Mismo flujo y cuentan para la meta.
     caracterizacion.js + caracterizacion_mapa.js   instalación + retiro (titular/suplentes)
     ami.js + ami_mapa.js           área AMI (identificador: NC, NO tiene WO)
                                    ruta con "F. Lectura" / "R.Lec": la orden guarda fechaLectura y se

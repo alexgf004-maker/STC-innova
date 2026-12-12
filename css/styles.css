@@ -2315,6 +2315,24 @@ textarea.form-input {
 .cm-pill.muted  { color: var(--text-2); background: rgba(255,255,255,.06); border-color: var(--border); }
 .cm-verif { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--border); }
 .cm-wo { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.cm-pill.esp { color: #f5d0fe; border-color: rgba(232,121,249,.45); background: rgba(232,121,249,.14); }
+/* Ruta especial en el mapa: rombo con el voltaje (js/especiales.js) */
+.mk-esp { position: relative; display: flex; align-items: center; justify-content: center; }
+.mk-esp-rombo { position: absolute; inset: 15%; transform: rotate(45deg); border: 2px solid #fff; border-radius: 3px;
+  box-shadow: 0 0 0 2px #e879f9, 0 2px 8px rgba(0,0,0,.55); }
+.mk-esp:not(.cerca) .mk-esp-rombo { border-width: 1.5px; box-shadow: 0 0 0 1.5px #e879f9, 0 1px 4px rgba(0,0,0,.5); }
+.mk-esp.tenue { opacity: .65; }
+.mk-esp span { position: relative; font: 800 9.5px/1 'Outfit', sans-serif; letter-spacing: -.02em; }
+.leyenda-rombo { display: inline-block; width: 9px; height: 9px; transform: rotate(45deg); background: #6b7280; border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1.5px #e879f9; border-radius: 2px; margin: 0 3px; flex-shrink: 0; }
+.leyenda-esp-f { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.leyenda-esp-f button { font: 600 10.5px 'Outfit', sans-serif; color: var(--text-3); background: rgba(255,255,255,.05); border: 1px solid var(--border);
+  border-radius: 999px; padding: 3px 8px; cursor: pointer; }
+.mapa-leyenda.plegada .leyenda-esp-f button:not(.on), .mapa-leyenda.plegada .leyenda-esp-f button[data-fesp="todas"] { display: none; }
+.mapa-leyenda.plegada .leyenda-esp-f:not(:has(button.on:not([data-fesp="todas"]))) { display: none; }
+.leyenda-esp-f button.on { color: #fff; border-color: rgba(232,121,249,.6); background: rgba(232,121,249,.2); }
+.mapa-esp-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #f5d0fe;
+  padding: 3px 9px 3px 6px; border-radius: 999px; border: 1px solid rgba(232,121,249,.45); background: rgba(232,121,249,.14); }
 .cm-cli { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
 .cm-meta { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
 .cm-btn {
