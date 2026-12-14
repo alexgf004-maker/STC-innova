@@ -70,6 +70,9 @@ js/
                                    identifican por NC: etiquetaOrden en js/especiales.js). Se ubican por padrón
                                    (NC/medidor) y si no por dirección. En el mapa: ROMBO con el voltaje + filtro en la
                                    leyenda. "Subir mapa nuevo" NO las quita. Mismo flujo y cuentan para la meta.
+                                   Acciones → "Ruta especial" descarga su mismo Excel (hojas 240V/120V, en el orden
+                                   del archivo por filaEspecial) con MED INSTALADO / LECTURA RETITO / COMENTARIO vacías
+                                   para la oficina y, a la derecha, el estado de la app (libroEspecial en especiales.js).
     caracterizacion.js + caracterizacion_mapa.js   instalación + retiro (titular/suplentes)
     ami.js + ami_mapa.js           área AMI (identificador: NC, NO tiene WO)
                                    ruta con "F. Lectura" / "R.Lec": la orden guarda fechaLectura y se

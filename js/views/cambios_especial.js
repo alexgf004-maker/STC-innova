@@ -4,10 +4,11 @@
  * js/especiales.js). Muestra qué entra, ubica cada medidor (padrones por NC o
  * medidor; si no, por dirección con Google) y crea las órdenes sin asignar.
  * Las que ya estaban (mismo NC en otra ruta especial) no se repiten.
+ * También la descarga en su mismo formato (descargarEspecial).
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
-import { leerExcelEspecial } from '../especiales.js';
+import { leerExcelEspecial, libroEspecial } from '../especiales.js';
 import { cargarIndiceUbicaciones, ubicarPorCodigos } from '../ubicaciones.js';
 import { geocodificar, leerClave } from '../geocodificar.js';
 
@@ -143,4 +144,20 @@ export function abrirImportEspecial({ session, alTerminar }) {
       btn.disabled = false; lbl.textContent = 'Reintentar';
     }
   };
+}
+
+/** Descarga la ruta especial en su mismo Excel (hojas 240V / 120V) con el estado de cada medidor. */
+export async function descargarEspecial() {
+  try {
+    const snap = await db.collection('cambios_ordenes').where('especial', '==', true).get();
+    const ordenes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!ordenes.length) { toast('No hay ruta especial subida', 'warn'); return; }
+    const hoy = new Date().toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+    window.XLSX.writeFile(libroEspecial(ordenes, window.XLSX), `Ruta_especial_${hoy}.xlsx`);
+    const hechas = ordenes.filter(o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada').length;
+    toast(`Descargando ${ordenes.length} medidores (${hechas} realizados)`, 'ok');
+  } catch (err) {
+    console.error('[especial] descargar:', err);
+    toast('No se pudo descargar: ' + err.message, 'error');
+  }
 }

@@ -403,6 +403,7 @@ function renderShell() {
             <div class="cm-acc-sep">Reportes</div>
             ${accionCm('descargarHoy', ICO_CM.bajar, 'Reporte de hoy', 'Excel con lo realizado hoy')}
             ${accionCm('descargarMensual', ICO_CM.bajar, 'Reporte del mes', 'Excel con lo realizado este mes')}
+            ${accionCm('descargarEspecial', ICO_CM.bajar, 'Ruta especial', 'Su mismo Excel (240V / 120V) con el estado de cada medidor')}
           </div>
         </div>
       </div>
@@ -502,7 +503,7 @@ function renderShell() {
   });
   document.getElementById('btn-confirmar-urgente')?.addEventListener('click', confirmarNuevaUrgente);
 
-  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar };
+  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar };
 }
 
 // ── Cargar datos ──────────────────────────────────
@@ -2143,6 +2144,11 @@ function openImportEspecial() {
     session: session_,
     alTerminar: async () => { invalidateOrdenes(); await loadOrdenes(); renderTab(); },
   })).catch(err => toast('No se pudo abrir: ' + err.message, 'error'));
+}
+
+function descargarEspecial() {
+  import('./cambios_especial.js').then(m => m.descargarEspecial())
+    .catch(err => toast('No se pudo descargar: ' + err.message, 'error'));
 }
 
 function openImport() {
