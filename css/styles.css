@@ -2308,6 +2308,7 @@ textarea.form-input {
 .cm-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
 .cm-pill.ok     { color: #22c55e; background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.22); }
 .cm-pill.warn   { color: #fbbf24; background: rgba(251,191,36,.13); border-color: rgba(251,191,36,.25); }
+.cm-pill.bloq   { display: inline-flex; align-items: center; gap: 4px; color: #e2e8f0; background: rgba(100,116,139,.3); border-color: rgba(203,213,225,.45); }
 .cm-pill.crit   { color: #f87171; background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.3); }
 .cm-pill.orange { color: #fb923c; background: rgba(249,115,22,.13); border-color: rgba(249,115,22,.28); }
 .cm-pill.violet { color: #a78bfa; background: rgba(139,92,246,.14); border-color: rgba(139,92,246,.3); }
@@ -2316,6 +2317,14 @@ textarea.form-input {
 .cm-verif { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--border); }
 .cm-wo { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
 .cm-pill.esp { color: #f5d0fe; border-color: rgba(232,121,249,.45); background: rgba(232,121,249,.14); }
+/* Orden bloqueada por lectura en el mapa de Cambios: candado */
+.mk-lock { display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: #334155; color: #fff;
+  border: 1.5px solid #cbd5e1; border-radius: 5px; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
+.mk-lock.cerca { border-width: 2px; border-radius: 6px; }
+.mk-lock svg { width: 68%; height: 68%; }
+.mk-lock.esp { box-shadow: 0 0 0 2px #e879f9, 0 1px 4px rgba(0,0,0,.55); }
+.mk-lock.urg { border-color: #ef4444; }
+.mk-lock.leyenda-lock { width: 13px; height: 13px; border-width: 1px; border-radius: 3px; flex-shrink: 0; }
 /* Ruta especial en el mapa: rombo con el voltaje (js/especiales.js) */
 .mk-esp { position: relative; display: flex; align-items: center; justify-content: center; }
 .mk-esp-rombo { position: absolute; inset: 15%; transform: rotate(45deg); border: 2px solid #fff; border-radius: 3px;

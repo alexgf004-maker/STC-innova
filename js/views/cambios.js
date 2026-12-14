@@ -1261,6 +1261,7 @@ function tarjetaOrden(o, { mostrarEstado = false, compacta = false } = {}) {
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span class="cm-wo">${esc(etiquetaOrden(o))}</span>
             ${o.especial ? `<span class="cm-pill esp">${esc(textoEspecial(o))}</span>` : ''}
+            ${bloqueada ? `<span class="cm-pill bloq">${svgCm(ICO_CM.lock, 11)}Bloqueada</span>` : ''}
             ${o.urgente && !o.estadoCampo ? '<span class="cm-pill crit">Urgente</span>' : ''}
             ${mostrarEstado || compacta ? `<span class="cm-pill ${est.c}">${est.t}</span>` : ''}
           </div>

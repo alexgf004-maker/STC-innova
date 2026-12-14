@@ -228,6 +228,10 @@ function renderShell(container) {
           <div class="leyenda-dot" style="background:#8b5cf6;border-radius:4px"></div>
           <span>Mal ubicado</span>
         </div>
+        <div class="leyenda-item">
+          <div class="mk-lock leyenda-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div>
+          <span>Bloqueada por lectura</span>
+        </div>
         <div id="leyenda-esp"></div>
       </div>
 
@@ -622,7 +626,13 @@ function plotMarkers() {
     if (!isFinite(latlng[0]) || !isFinite(latlng[1])) return;
     let marker;
 
-    if (orden.especial && !esUrgente && !yaCambiado && !esMalUbicado) {
+    if (bloqueada) {
+      // Bloqueada por lectura: CANDADO (antes era un punto gris que no se distinguía)
+      const t = cerca ? 22 : 15;
+      const html = `<div class="mk-lock${cerca ? ' cerca' : ''}${orden.especial ? ' esp' : ''}${orden.urgente ? ' urg' : ''}" style="width:${t}px;height:${t}px">`
+        + `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div>`;
+      marker = L.marker(latlng, { icon: L.divIcon({ className: '', html, iconSize: [t, t], iconAnchor: [t / 2, t / 2] }), zIndexOffset: -200 });
+    } else if (orden.especial && !esUrgente && !yaCambiado && !esMalUbicado) {
       const hecha = orden.estadoCampo === 'hecha', visita = orden.estadoCampo === 'visita';
       const color = bloqueada ? '#64748b' : marcadoAzul ? '#3b82f6' : visita ? '#111827'
         : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
