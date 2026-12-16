@@ -197,6 +197,12 @@ js/
                            mant { cada, proximoKm, ultimoKm, ultimaFecha, ultimoPor, historial } en esa misma lista
                            (NO en vehiculos_km: los técnicos la reescriben). estadoMant: vencido / próximo
                            (faltan AVISO_MANT_KM=500 o menos) / al día. Registrar uno hecho: próximo = km + cada.
+                           Escritos a mano ("Otro"/"Otra" en la revisión): claveVehiculo compara sin espacios,
+                           guiones ni mayúsculas ("P 123-456" = "p123456"). La revisión y el checklist de moto
+                           los guardan con el id del de la lista si coincide (buscarEnLista); Kilometraje junta
+                           las variantes (vale el último más reciente; Corregir toca ese documento) y a los que
+                           no están en la lista les da "Agregar a la lista" (con el MISMO id de su kilometraje);
+                           Ajustes no deja repetir con otra escritura y reusa el id del kilometraje que exista.
   kilometraje.js           kilometraje en la revisión antes de salir (Cambios, Mantenimiento y la moto de Factibilidades).
                            Último por VEHÍCULO (no por área) en vehiculos_km/{vehiculoId} { km, area, fecha, uid, … }: el
                            nuevo NO puede ser menor (validarKm en la app + regla de Firestore); si sube más de

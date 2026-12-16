@@ -27,6 +27,15 @@ import { textoKm } from './kilometraje.js';
 export const refFlota = () => db.collection('revision_config').doc('flota');
 export const TIPOS = [{ k: 'vehiculo', txt: 'Vehículo' }, { k: 'moto', txt: 'Moto' }];
 export const idDeNombre = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Para comparar placas o números sin que importen espacios, guiones ni
+// mayúsculas: "P 123-456", "p123456" y "P-123 456" son el mismo vehículo.
+export const claveVehiculo = t => idDeNombre(t).replace(/-/g, '');
+/** El de la lista que es el mismo que `texto` (por nombre o id), o null. */
+export function buscarEnLista(lista, texto) {
+  const k = claveVehiculo(texto);
+  if (!k) return null;
+  return (lista || []).find(v => claveVehiculo(v.nombre) === k || claveVehiculo(v.id) === k) || null;
+}
 
 // ── Mantenimiento por kilometraje ──
 export const AVISO_MANT_KM = 500;   // faltando esto o menos, sale "Próximo"

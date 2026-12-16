@@ -35,6 +35,7 @@ import { toast, escapeHtml } from '../ui.js';
 import { mejorarSelects } from '../selector.js';
 import { abrirPad } from '../firma_pad.js';
 import { leerUltimoKm, validarKm, textoUltimo, datosKm, refKm, textoKm } from '../kilometraje.js';
+import { buscarEnLista } from '../flota.js';
 import { COL_REVISIONES, idRevision, claveDia, fechaLarga, horaTexto, fallasRevision, faltanFirmas, personalAsignado } from '../mantenimiento_comun.js';
 
 const ID = 'mn-hoja-revision';
@@ -191,6 +192,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
         <option value="__otro" ${st.vehiculo && !enLista ? 'selected' : ''}>Otro (escribirlo)</option>
       </select>
       <input class="form-input" id="mnr-veh-otro" placeholder="Número o placa del vehículo" value="${st.vehiculo && !enLista ? esc(st.vehiculo) : ''}" style="margin-top:8px;${st.vehiculo && !enLista ? '' : 'display:none'}"/>
+      <div class="mn-nota" id="mnr-veh-igual" style="margin-top:6px;display:none"></div>
       ${!cfg.vehiculos.length ? '<div class="mn-nota">La oficina todavía no ha cargado los vehículos: escríbelo con "Otro".</div>' : ''}
       <div id="mnr-km-caja">
         <input class="form-input" id="mnr-km" type="number" inputmode="numeric" min="0" placeholder="Kilometraje" value="${esc(st.km)}" style="margin-top:8px"/>
@@ -296,16 +298,25 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     c.querySelector('#mnr-ver')?.addEventListener('click', () => verRevision(r, { session }));
     contar();
   };
+  // Escrito con "Otro": si es uno de la lista (aunque lleve otros espacios o
+  // guiones), se guarda como ese para no partir su kilometraje en dos.
+  const igual = c.querySelector('#mnr-veh-igual');
+  const deOtro = () => {
+    const txt = otro.value.trim(), m = txt ? buscarEnLista(cfg.vehiculos, txt) : null;
+    st.vehiculo = m ? m.nombre : txt;
+    st.vehiculoId = m ? m.id : txt ? idVehiculo(txt) : '';
+    igual.textContent = m ? `Es el ${m.nombre} de la lista: se guarda como ese.` : '';
+    igual.style.display = m ? '' : 'none';
+  };
   veh.onchange = () => {
     otro.style.display = veh.value === '__otro' ? '' : 'none';
     const v = cfg.vehiculos.find(x => x.id === veh.value);
-    st.vehiculoId = v ? v.id : veh.value === '__otro' && otro.value.trim() ? idVehiculo(otro.value) : '';
-    st.vehiculo = v ? v.nombre : veh.value === '__otro' ? otro.value.trim() : '';
-    if (veh.value === '__otro') otro.focus();
+    if (veh.value === '__otro') { deOtro(); otro.focus(); }
+    else { st.vehiculoId = v ? v.id : ''; st.vehiculo = v ? v.nombre : ''; igual.style.display = 'none'; }
     guardarBorrador(); revisarYa();
   };
   otro.oninput = () => {
-    st.vehiculo = otro.value.trim(); st.vehiculoId = st.vehiculo ? idVehiculo(st.vehiculo) : ''; guardarBorrador();
+    deOtro(); guardarBorrador();
     clearTimeout(ultTimer); ultTimer = setTimeout(revisarYa, 600);   // espera a que termine de escribir
   };
   c.querySelector('#mnr-km').oninput = e => { st.km = e.target.value.replace(/[^\d]/g, ''); guardarBorrador(); contar(); };

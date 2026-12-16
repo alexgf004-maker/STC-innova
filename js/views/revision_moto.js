@@ -23,6 +23,7 @@ import { toast, escapeHtml } from '../ui.js';
 import { mejorarSelects } from '../selector.js';
 import { abrirPad } from '../firma_pad.js';
 import { leerUltimoKm, validarKm, textoUltimo, datosKm, refKm } from '../kilometraje.js';
+import { buscarEnLista } from '../flota.js';
 import { claveDia, fechaLarga, fechaTexto, horaTexto, fallasRevision } from '../mantenimiento_comun.js';
 import { AREAS_REVISION, RESULTADOS_MOTO, resultadoMoto, idRevisionTecnico, admiteNoAplica } from '../revision_vehiculo.js';
 
@@ -141,6 +142,7 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
       <div id="mt-otra" style="display:${st.otra ? 'flex' : 'none'};gap:8px;margin-top:8px">
         <input class="form-input" id="mt-placa" placeholder="Placa" value="${st.otra ? esc(st.placa) : ''}" style="flex:1"/>
       </div>
+      <div class="mn-nota" id="mt-placa-igual" style="margin-top:6px;display:none"></div>
       ${!cfg.motos.length ? '<div class="mn-nota">La oficina todavía no ha cargado las motos: escríbela con "Otra".</div>' : ''}
       <input class="form-input" id="mt-km" type="number" inputmode="numeric" min="0" placeholder="Kilometraje" value="${esc(st.kilometraje)}" style="margin-top:8px"/>
       <div class="mn-nota" id="mt-km-ult" style="margin-top:6px"></div>
@@ -194,17 +196,28 @@ export function abrirRevisionMoto({ session, cfg, onGuardada }) {
     ultCarga = leerUltimoKm(id).then(u => { if (ultDe === id) txt.textContent = textoUltimo(u); return u; });
     return ultCarga;
   };
+  // Escrita con "Otra": si es una de la lista (aunque lleve otros espacios o
+  // guiones), se guarda como esa para no partir su kilometraje en dos.
+  const igual = c.querySelector('#mt-placa-igual');
+  const dePlaca = () => {
+    const txt = placa.value.trim(), m = txt ? buscarEnLista(cfg.motos, txt) : null;
+    st.placa = m ? m.placa : txt;
+    st.motoId = m ? m.id : txt ? idPlaca(txt) : '';
+    igual.textContent = m ? `Es la ${m.nombre} de la lista: se guarda como esa.` : '';
+    igual.style.display = m ? '' : 'none';
+  };
   sel.onchange = () => {
     st.otra = sel.value === '__otra';
     otra.style.display = st.otra ? 'flex' : 'none';
     const m = cfg.motos.find(x => x.id === sel.value);
     if (m) { st.motoId = m.id; st.placa = m.placa; }
-    else if (st.otra) { st.placa = placa.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; placa.focus(); }
+    else if (st.otra) { dePlaca(); placa.focus(); }
     else { st.motoId = ''; st.placa = ''; }
+    if (!st.otra) igual.style.display = 'none';
     guardarBorrador(); contar(); cargarUltimo();
   };
   const alEscribir = () => {
-    st.placa = placa.value.trim(); st.motoId = st.placa ? idPlaca(st.placa) : ''; guardarBorrador(); contar();
+    dePlaca(); guardarBorrador(); contar();
     clearTimeout(ultTimer); ultTimer = setTimeout(cargarUltimo, 600);   // espera a que termine de escribir
   };
   placa.oninput = alEscribir;

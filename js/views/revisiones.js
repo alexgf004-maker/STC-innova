@@ -29,7 +29,7 @@ import { htmlRevision } from './mantenimiento_revision.js';
 import { htmlRevisionMoto } from './revision_moto.js';
 import { descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { COL_KM, refKm, textoKm } from '../kilometraje.js';
-import { suscribirFlota, guardarFlota, guardarFlotaInicial, idDeNombre, TIPOS, normalizarMant, estadoMant, AVISO_MANT_KM } from '../flota.js';
+import { suscribirFlota, guardarFlota, guardarFlotaInicial, idDeNombre, TIPOS, normalizarMant, estadoMant, AVISO_MANT_KM, claveVehiculo, buscarEnLista } from '../flota.js';
 
 const CLAVE_AREA = 'rv_area';   // el área elegida, para volver a ella (solo comodidad)
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -304,15 +304,31 @@ function pintarKm() {
   const recorrido = (lista, desde) => lista.filter(r => r.fecha >= desde && r.kmAnterior != null).reduce((t, r) => t + Math.max(0, r.kilometraje - r.kmAnterior), 0);
   // Cada vehículo (los de la lista y los que tienen kilometraje): su último
   // kilometraje (vehiculos_km), sus revisiones de los últimos 30 días y su mantenimiento
-  const ids = [...new Set([...(flota_ || []).map(v => v.id), ...km_.ultimos.map(u => u.vehiculoId), ...km_.revs.map(r => r.vehiculoId)])].filter(Boolean);
+  // El mismo vehículo escrito con otros espacios o guiones ("P123456" y
+  // "P 123-456") se junta en uno: con el de la lista si está, si no con el primero.
+  const porClave = new Map(), canon = new Map();
+  (flota_ || []).forEach(v => { canon.set(v.id, v.id); [v.nombre, v.id].forEach(t => { const k = claveVehiculo(t); if (k && !porClave.has(k)) porClave.set(k, v.id); }); });
+  [...km_.ultimos.map(u => u.id), ...km_.revs.map(r => r.vehiculoId)].filter(Boolean).forEach(id => {
+    if (canon.has(id)) return;
+    const k = claveVehiculo(id);
+    if (k && !porClave.has(k)) porClave.set(k, id);
+    canon.set(id, (k && porClave.get(k)) || id);
+  });
+  const ids = [...new Set(canon.values())];
   const URGENCIA = { vencido: 0, proximo: 1 };
   const vehs = ids.map(id => {
-    const revs = km_.revs.filter(r => r.vehiculoId === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-    const ult = km_.ultimos.find(u => u.vehiculoId === id) || null;
+    const revs = km_.revs.filter(r => canon.get(r.vehiculoId) === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    // Si quedó guardado en dos (escrito distinto), vale el más reciente
+    const ults = km_.ultimos.filter(u => canon.get(u.id) === id)
+      .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || (b.km || 0) - (a.km || 0));
+    const ult = ults[0] || null;
     const f = (flota_ || []).find(v => v.id === id);
+    const nombre = f?.nombre || ult?.vehiculo || revs[0]?.vehiculo || id;
+    const otrosNombres = [...new Set([...ults.map(u => u.vehiculo), ...revs.map(r => r.vehiculo)].filter(n => n && claveVehiculo(n) && n !== nombre))];
     const kmAct = ult?.km ?? revs[0]?.kilometraje ?? null;
-    return { id, nombre: f?.nombre || ult?.vehiculo || revs[0]?.vehiculo || id, tipo: f?.tipo, enLista: !!f, mant: f?.mant || null, kmAct, em: estadoMant(f?.mant, kmAct),
-      ult, revs, r7: recorrido(revs, hace7), r30: recorrido(revs, '0000') };
+    const esMoto = f ? f.tipo === 'moto' : ults.some(u => u.area === 'Factibilidades') || revs.some(r => r._area === 'Factibilidades');
+    return { id, nombre, tipo: f?.tipo || (esMoto ? 'moto' : 'vehiculo'), enLista: !!f, mant: f?.mant || null, kmAct, em: estadoMant(f?.mant, kmAct),
+      ult, otrosNombres, revs, r7: recorrido(revs, hace7), r30: recorrido(revs, '0000') };
   }).sort((a, b) => (URGENCIA[a.em.nivel] ?? 2) - (URGENCIA[b.em.nivel] ?? 2) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   kmVehs_ = vehs;
   const nVenc = vehs.filter(v => v.em.nivel === 'vencido').length, nProx = vehs.filter(v => v.em.nivel === 'proximo').length;
@@ -330,6 +346,8 @@ function pintarKm() {
           <div style="display:flex;align-items:flex-start;gap:10px">
             <div style="flex:1;min-width:0">
               <div style="font-size:15px;font-weight:700;color:#fff">${esc(v.nombre)}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}</div>
+              ${v.otrosNombres.length ? `<div style="font-size:11.5px;color:var(--text-4);margin-top:2px">También escrito como: ${esc(v.otrosNombres.join(', '))}</div>` : ''}
+              ${v.enLista ? '' : '<div style="font-size:11.5px;color:#fbbf24;margin-top:2px">No está en la lista de vehículos (lo escribieron a mano)</div>'}
               <div style="font-size:12px;color:var(--text-3);margin-top:2px">${v.ult ? `Último: <b style="color:#fff">${esc(textoKm(v.ult.km))}</b> · ${esc((v.ult.fecha || '').split('-').reverse().join('/'))} · ${esc(v.ult.nombre || '')}${v.ult.corregidoPorNombre ? ` · corregido por ${esc(v.ult.corregidoPorNombre)}` : ''}` : 'Sin último kilometraje guardado'}</div>
             </div>
             ${v.ult ? `<button class="btn-action outline" data-corregir="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Corregir</button>` : ''}
@@ -339,7 +357,8 @@ function pintarKm() {
               <div style="font-size:11px;color:var(--text-4);text-transform:uppercase;letter-spacing:.04em">Mantenimiento ${BADGE[v.em.nivel]}</div>
               <div style="font-size:12.5px;color:${v.em.nivel === 'sin' ? 'var(--text-3)' : '#fff'};margin-top:3px">${esc(v.em.texto)}</div>
             </div>
-            ${v.enLista ? `<button class="btn-action ${v.em.nivel === 'sin' ? a_.cls : 'outline'}" data-mant="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">${v.em.nivel === 'sin' ? 'Programar' : 'Editar'}</button>` : ''}
+            ${v.enLista ? `<button class="btn-action ${v.em.nivel === 'sin' ? a_.cls : 'outline'}" data-mant="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">${v.em.nivel === 'sin' ? 'Programar' : 'Editar'}</button>`
+              : `<button class="btn-action ${a_.cls}" data-agregar="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Agregar a la lista</button>`}
           </div>
           <div class="rv-km-tot"><span>7 días <b>${esc(textoKm(v.r7) || '0 km')}</b></span><span>${DIAS_KM} días <b>${esc(textoKm(v.r30) || '0 km')}</b></span></div>
           ${v.revs.length ? `<div class="rv-km-lista">${v.revs.slice(0, 10).map(r => `<div><span>${esc(String(r.fecha).split('-').reverse().slice(0, 2).join('/'))}</span><b>${esc(textoKm(r.kilometraje))}</b><span>${r.kmAnterior != null ? `+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))}` : '—'}</span><span>${esc(r.revisadoPorNombre || '')} · ${esc(r._area || '')}</span></div>`).join('')}</div>` : ''}
@@ -349,6 +368,26 @@ function pintarKm() {
   cont.querySelector('#rvk-excel').onclick = () => excelKm(vehs);
   cont.querySelectorAll('[data-mant]').forEach(b => b.onclick = () => abrirMant(b.dataset.mant));
   cont.querySelectorAll('[data-corregir]').forEach(b => b.onclick = () => corregirKm(vehs.find(v => v.id === b.dataset.corregir)));
+  cont.querySelectorAll('[data-agregar]').forEach(b => b.onclick = () => agregarALista(vehs.find(v => v.id === b.dataset.agregar)));
+}
+
+// Un vehículo que escribieron a mano ("Otro") pasa a la lista de la empresa con
+// el mismo id de su kilometraje, para que no se parta y se le pueda programar
+// el mantenimiento.
+function agregarALista(v) {
+  if (!v || !flota_) return;
+  const que = v.tipo === 'moto' ? 'la moto' : 'el vehículo';
+  const ya = buscarEnLista(flota_, v.nombre);
+  if (ya) { toast(`Ya está en la lista como ${ya.nombre}`, 'warn'); return; }
+  const txt = window.prompt(`Agregar ${que} a la lista de toda la empresa (así se le programa el mantenimiento y sale para elegirlo en la revisión).\n\n${v.tipo === 'moto' ? 'Placa' : 'Equipo N° o placa'}:`, String(v.nombre).toUpperCase());
+  if (txt == null) return;
+  const nombre = txt.trim();
+  if (!nombre) { toast('Escribe el nombre', 'warn'); return; }
+  const otro = buscarEnLista(flota_, nombre);
+  if (otro) { toast(`Ya está en la lista como ${otro.nombre}`, 'warn'); return; }
+  guardarFlota([...flota_, { id: v.id, nombre, modelo: '', tipo: v.tipo === 'moto' ? 'moto' : 'vehiculo' }])
+    .then(() => toast(v.tipo === 'moto' ? 'Moto agregada a la lista' : 'Vehículo agregado a la lista', 'ok'))
+    .catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
 }
 
 // Si alguien escribió un número mal (por ejemplo, un cero de más), el vehículo
@@ -361,7 +400,7 @@ function corregirKm(v) {
   if (!limpio) { toast('Escribe solo el número', 'warn'); return; }
   const km = +limpio;
   if (!window.confirm(`¿Dejar ${v.nombre} en ${textoKm(km)}?`)) return;
-  refKm(v.id).set({ km, corregidoPor: session_.uid, corregidoPorNombre: session_.displayName || '', corregidoEn: Date.now(), uid: session_.uid }, { merge: true })
+  refKm(v.ult.id).set({ km, corregidoPor: session_.uid, corregidoPorNombre: session_.displayName || '', corregidoEn: Date.now(), uid: session_.uid }, { merge: true })
     .then(() => { toast('Kilometraje corregido', 'ok'); cargarKm(); pintar(); })
     .catch(err => toast('No se pudo corregir: ' + err.message, 'error'));
 }
@@ -491,10 +530,21 @@ function conectarFlota(cont) {
     const nombre = cont.querySelector('#rvf-nombre').value.trim(), modelo = tipoNuevo_ === 'moto' ? '' : cont.querySelector('#rvf-modelo').value.trim();
     if (!nombre) { toast(tipoNuevo_ === 'moto' ? 'Escribe la placa' : 'Escribe el equipo N° o la placa', 'warn'); return; }
     if (!flota_) return;
-    const id = idDeNombre(nombre);
-    if (flota_.some(v => v.id === id)) { toast('Ese ya está en la lista', 'warn'); return; }
-    guardarFlota([...flota_, { id, nombre, modelo, tipo: tipoNuevo_ }])
-      .then(() => toast(tipoNuevo_ === 'moto' ? 'Moto agregada' : 'Vehículo agregado', 'ok'))
+    const ya = buscarEnLista(flota_, nombre);
+    if (ya || flota_.some(v => v.id === idDeNombre(nombre))) { toast(ya ? `Ya está en la lista como ${ya.nombre}` : 'Ese ya está en la lista', 'warn'); return; }
+    const tipo = tipoNuevo_;
+    // Si ya tiene kilometraje (lo escribieron a mano en la revisión, aunque sea
+    // con otros espacios o guiones), se agrega con ese mismo id para no partirlo.
+    const ultimos = km_?.ultimos
+      ? Promise.resolve(km_.ultimos)
+      : db.collection(COL_KM).get().then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
+    ultimos.then(lista => {
+      const k = claveVehiculo(nombre);
+      const previo = lista.filter(u => claveVehiculo(u.id) === k)
+        .sort((x, y) => String(y.fecha || '').localeCompare(String(x.fecha || '')))[0];
+      return guardarFlota([...flota_, { id: previo ? previo.id : idDeNombre(nombre), nombre, modelo, tipo }]);
+    })
+      .then(() => toast(tipo === 'moto' ? 'Moto agregada' : 'Vehículo agregado', 'ok'))
       .catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
   };
   cont.querySelector('#rvf-ok').onclick = agregar;
