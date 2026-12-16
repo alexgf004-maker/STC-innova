@@ -13,7 +13,8 @@ const AREAS    = ['CAMBIOS', 'Caracterizacion', 'Reclamos', 'AMI', 'Factibilidad
 const SIN_PAREJA = { Factibilidades: 'Individual', Mantenimiento: 'Individual' };
 const DESTINOS = {
   CAMBIOS: ['Pareja 1', 'Pareja 2', 'Pareja 3', 'Pareja 4'],
-  Caracterizacion: ['Pareja 1', 'Pareja 2', 'Pareja 3', 'Pareja 4'],
+  // 'Consulta transformadores': solo la consulta de ubicación (descarga de medidores), ver js/transformadores.js
+  Caracterizacion: ['Pareja 1', 'Pareja 2', 'Pareja 3', 'Pareja 4', 'Consulta transformadores'],
   Reclamos: ['Pareja 1', 'Pareja 2'],
   AMI: ['Pareja 1', 'Pareja 2', 'Pareja 3', 'Pareja 4', 'Pareja 5', 'Pareja 6'],
   OTC:     ['NALVAR', 'RGONZA', 'JPEREZ'],

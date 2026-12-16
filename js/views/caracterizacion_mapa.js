@@ -13,6 +13,7 @@
 
 import { db } from '../firebase.js';
 import { suscribir as suscribirVivo, tecnicosActivos } from '../vivo.js';
+import { esConsultaTransformadores, DESTINO_CONSULTA } from '../transformadores.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 
 let map_ = null;
@@ -41,6 +42,8 @@ const RETIRO_COLOR = '#f59e0b';  // ámbar: retiros (cuadrado)
 
 export async function init(container, session) {
   cleanup();
+  // El técnico de consulta de transformadores no tiene mapa de órdenes
+  if (esConsultaTransformadores(session)) { setTimeout(() => window.__router?.navigateTo('caracterizacion'), 0); return; }
   container_ = container;
   session_ = session;
   role_ = session.role;
@@ -203,6 +206,7 @@ async function cargarParejasActivas() {
         .where('active', '==', true).get();
       us.docs.forEach(d => { const p = d.data().asignacionActual?.destino; if (p) set.add(p); });
     }
+    set.delete(DESTINO_CONSULTA);   // no es una pareja: no se le asignan puntos
     parejasActivas_ = [...set];
   } catch { parejasActivas_ = []; }
 }

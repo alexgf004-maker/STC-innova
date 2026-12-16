@@ -9,6 +9,7 @@ import { initRouter, navigateTo, goBack, canGoBack } from './router.js';
 import { toast as __appToast } from './ui.js';
 import { PADRONES, infoPadron, subirPadron } from './padrones.js';
 import { leerPadronUbicaciones, olvidarIndiceUbicaciones } from './ubicaciones.js';
+import { leerPadronTransformadores, olvidarTransformadores } from './transformadores.js';
 import { iniciarAvisoMaterial } from './aviso_material.js';
 import { iniciarAvisoVencimientos } from './aviso_vencimientos.js';
 import { iniciarAvisoConexion } from './conexion.js';
@@ -171,7 +172,7 @@ function abrirPadrones() {
         <button class="cm-btn marca pad-archivo">Subir archivo ${def.excel ? 'Excel' : '.json'}</button>
         <input type="file" accept="${def.excel ? '.xlsx,.xls,.csv' : '.json,application/json'}" style="display:none"/>
       </div>
-      ${def.excel ? `<div style="font-size:11.5px;color:var(--text-3);line-height:1.5;margin-top:8px">Columnas: NC (o Contrato) y/o Medidor, opcional DS, y Latitud y Longitud (o una columna Coordenadas). Se toman todas las hojas que tengan esas columnas.</div>` : ''}
+      ${def.excel ? `<div style="font-size:11.5px;color:var(--text-3);line-height:1.5;margin-top:8px">${def.ayuda || 'Columnas: NC (o Contrato) y/o Medidor, opcional DS, y Latitud y Longitud (o una columna Coordenadas). Se toman todas las hojas que tengan esas columnas.'}</div>` : ''}
       <div class="pad-prog" style="font-size:12px;color:var(--text-2);margin-top:8px"></div>`;
     card.firstElementChild.textContent = def.titulo;
     lista.appendChild(card);
@@ -200,7 +201,8 @@ function abrirPadrones() {
         const datos = await obtener();
         const resumen = datos._resumen || '';
         const n = await subirPadron(nombre, datos.filas || datos, session.displayName, (i, t) => { prog.textContent = `Subiendo parte ${i} de ${t}…`; });
-        if (def.excel) olvidarIndiceUbicaciones();
+        if (nombre === 'transformadores') olvidarTransformadores();
+        else if (def.excel) olvidarIndiceUbicaciones();
         prog.textContent = `Listo: ${n} parte${n > 1 ? 's' : ''}.` + (resumen ? ' ' + resumen : '');
         await pintarEstado();
       } catch (e) {
@@ -221,6 +223,16 @@ function abrirPadrones() {
         // español), "13,7" no debe leerse como 137 (ubicaciones.js lo convierte).
         const csv = /\.csv$/i.test(f.name);
         const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', raw: csv });
+        if (nombre === 'transformadores') {
+          const t = leerPadronTransformadores(wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' })));
+          if (t.error) throw new Error(t.error);
+          return {
+            filas: t.filas,
+            _resumen: `${t.filas.length.toLocaleString('es-SV')} transformadores con coordenadas`
+              + (t.descartadas ? ` · ${t.descartadas.toLocaleString('es-SV')} descartados (sin coordenadas válidas)` : '')
+              + (t.repetidas ? ` · ${t.repetidas.toLocaleString('es-SV')} códigos repetidos (se tomó el primero)` : ''),
+          };
+        }
         const r = leerPadronUbicaciones(wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' })));
         if (r.error) throw new Error(r.error);
         return {

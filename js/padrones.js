@@ -22,6 +22,9 @@ export const PADRONES = {
   contiguos:       { titulo: 'Contiguos (Cambios y AMI)' },
   // Se sube en Excel (NC / medidor / DS + coordenadas), ver ubicaciones.js.
   ubicaciones:     { titulo: 'Ubicaciones por NC y medidor (Factibilidades)', excel: true },
+  // Consulta de transformadores en Caracterización (ver transformadores.js)
+  transformadores: { titulo: 'Transformadores (consulta en Caracterización)', excel: true,
+    ayuda: 'Columnas: CODIGO (CT… o DS…), Latitude y Longitude; DESCRIPCION y las demás columnas se muestran en la consulta. Se toma la hoja que tenga esas columnas.' },
 };
 
 const MAX_BYTES = 800 * 1024;   // margen bajo el límite de 1 MiB por documento

@@ -5,6 +5,7 @@
  */
 
 import { getNavIcon, activarPestanasAnimadas } from './ui.js';
+import { esConsultaTransformadores } from './transformadores.js';
 
 const NAV_CONFIGS = {
   admin: [
@@ -30,6 +31,11 @@ const NAV_CONFIGS = {
     { id: 'caracterizacion',     label: 'Órdenes', icon: 'list', color: 'cr' },
     { id: 'caracterizacion_mapa',label: 'Mapa',    icon: 'map',  color: 'cr' },
     { id: 'bodega',              label: 'Bodega',  icon: 'box', color: 'bod' },
+  ],
+  // Caracterización, solo consulta de transformadores (ver js/transformadores.js)
+  tecnico_transformadores: [
+    { id: 'home',            label: 'Inicio',   icon: 'home' },
+    { id: 'caracterizacion', label: 'Consulta', icon: 'map', color: 'cr' },
   ],
   tecnico_reclamos: [
     { id: 'home',     label: 'Inicio',  icon: 'home' },
@@ -286,7 +292,8 @@ function buildNavbar(session) {
 
   let configKey = role;
   if (role === 'tecnico') {
-    configKey = area === 'CAMBIOS' ? 'tecnico_cambios'
+    configKey = esConsultaTransformadores(session) ? 'tecnico_transformadores'
+              : area === 'CAMBIOS' ? 'tecnico_cambios'
               : area === 'Caracterizacion' ? 'tecnico_caracterizacion'
               : area === 'Reclamos' ? 'tecnico_reclamos'
               : area === 'AMI' ? 'tecnico_ami'

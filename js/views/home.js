@@ -9,6 +9,7 @@ import { leer, actual, tecnicosActivos } from '../vivo.js';
 import { leerStats, recalcularStats } from '../stats.js';
 import { toast, escapeHtml } from '../ui.js';
 import { META_CARACT, instalacionLograda } from '../metas.js';
+import { DESTINO_CONSULTA } from '../transformadores.js';
 
 const META_DIARIA = 15;
 
@@ -22,6 +23,10 @@ export async function init(container, session) {
     if (!area) { renderNoAsignacion(container, session); }
     else if (area === 'Factibilidades') { abrirHomeFactibilidades(container, session); }
     else if (area === 'Mantenimiento') { abrirHomeMantenimiento(container, session); return; }
+    else if (area === 'Caracterizacion' && destino === DESTINO_CONSULTA) {
+      renderHomeConsulta(container, session);
+      import('../revision_vehiculo.js').then(m => m.avisoInicio(container, session)).catch(() => {});
+    }
     else {
       renderHomeTecnico(container, session, area, destino);
       if (area !== 'Reclamos') cargarDatosTecnico(session, area, destino);
@@ -642,6 +647,27 @@ function iniciales(nombre) {
   const p = String(nombre || '').trim().split(/\s+/);
   if (!p.length || !p[0]) return '?';
   return ((p[0][0] || '') + (p.length > 1 ? p[1][0] : '')).toUpperCase();
+}
+
+// Caracterización, solo consulta de transformadores: sin órdenes, meta ni pareja
+function renderHomeConsulta(container, session) {
+  const fecha = new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' });
+  container.innerHTML = `
+    <div class="ds-view anim-up">
+      <div id="home-despachos-slot"></div>
+      <div class="ds-pcard cr" style="margin-bottom:20px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
+          <div>
+            <div style="font-size:18px;font-weight:700;color:#fff;line-height:1.1">${escapeHtml(session.displayName)}</div>
+            <div style="font-size:13px;color:rgba(255,255,255,.75);margin-top:3px">Caracterización · Consulta de transformadores</div>
+          </div>
+          <div class="ds-pcard-badge" style="white-space:nowrap;flex-shrink:0">${fecha}</div>
+        </div>
+        <div style="font-size:13px;color:rgba(255,255,255,.8);line-height:1.5">Busca un transformador por su código (CT o DS) o mira los más cercanos a donde estás, y llega con Google Maps.</div>
+        <button class="btn-primary full" id="home-ir-consulta" style="margin-top:16px;background:#fff;color:#7a2825">Buscar transformador</button>
+      </div>
+    </div>`;
+  container.querySelector('#home-ir-consulta').onclick = () => window.__router.navigateTo('caracterizacion');
 }
 
 function renderHomeTecnico(container, session, area, destino) {

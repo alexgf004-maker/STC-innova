@@ -19,6 +19,7 @@ import { leerPadron } from '../padrones.js';
 import { leer } from '../vivo.js';
 import { toast, escapeHtml } from '../ui.js';
 import { META_CARACT } from '../metas.js';
+import { esConsultaTransformadores } from '../transformadores.js';
 
 
 let session_   = null;
@@ -255,7 +256,18 @@ async function guardarOrdenes(ordenes) {
 }
 
 // ── Vista mínima (solo la carga del día por ahora) ──
+// Técnico de consulta de transformadores: solo ve esa consulta (ver js/transformadores.js)
+let consulta_ = null;
+export function cleanup() { if (consulta_) { try { consulta_.cleanup(); } catch {} consulta_ = null; } }
+
 export async function init(container, session) {
+  cleanup();
+  if (esConsultaTransformadores(session)) {
+    const m = await import('./transformadores_consulta.js');
+    consulta_ = m;
+    m.init(container);
+    return;
+  }
   container_ = container;
   session_ = session;
   esAdmin_ = (session.role === 'admin' || session.role === 'asistente');

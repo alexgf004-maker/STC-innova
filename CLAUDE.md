@@ -104,6 +104,20 @@ js/
                            el admin en Padrones de clientes; filas [nc, md, ds, lat, lng]) más Caracterización
                            y Contiguos. Factibilidades lo usa primero (NC/medidor del cliente o la referencia
                            del vecino en el Texto breve); marca ubicacionFuente 'padron' y ubicacionNivel
+  transformadores.js       consulta de transformadores en Caracterización: un técnico con área Caracterizacion y
+                           destino 'Consulta transformadores' (DESTINO_CONSULTA, se asigna en Usuarios como si
+                           fuera una pareja) NO tiene órdenes, meta ni mapa: su menú es Inicio + Consulta
+                           (router NAV_CONFIGS.tecnico_transformadores), caracterizacion.js le abre
+                           views/transformadores_consulta.js y caracterizacion_mapa lo regresa ahí. Busca por
+                           código (CT/DS) o "los más cercanos a mí" y navega con Google Maps. Padrón
+                           'transformadores' (Excel que sube el admin: hoja con CODIGO, Latitude, Longitude,
+                           DESCRIPCION; acepta coma decimal y corrige lat/lng al revés; otras columnas van como
+                           texto extra). Filas [cod, lat, lng, desc|null = igual a la anterior, extra?]; se guarda
+                           en el teléfono (IndexedDB stc_transformadores) y solo se baja otra vez si cambia la
+                           versión del padrón. Revisión del vehículo: la misma de Caracterización, como "pareja"
+                           de una persona (id {fecha}_{pareja}), así las reglas no cambiaron; el mapa de parejas
+                           de la oficina lo excluye. REGLA: puedeLeerPadron deja leer "transformadores" solo a
+                           Caracterización (sin ella el técnico ve "todavía no tiene permiso")
   geocodificar.js          coordenadas aproximadas por dirección (Google Maps JS Geocoder);
                            clave en config_privada/google (solo admin/asistente); marca ubicacionAprox.
                            En Factibilidades es opcional (casilla al importar) y solo para lo que no está en el padrón

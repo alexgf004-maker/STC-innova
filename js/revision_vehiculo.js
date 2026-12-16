@@ -35,6 +35,7 @@ import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
 import { claveDia, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, COL_REVISIONES, faltanFirmas } from './mantenimiento_comun.js';
 import { leerFlota, vehiculosDe, motosDe } from './flota.js';
+import { esConsultaTransformadores } from './transformadores.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const ESPERA_MS = 4000;
@@ -257,7 +258,7 @@ export async function abrirRevisionPareja(session, onListo) {
       idDoc: () => idRevisionPareja(claveDia(), destino),
       extra: { area, pareja: destino },
       integrantes: () => integrantesPareja(area, destino),
-      listo: 'Ya puedes ver tus órdenes.',
+      listo: esConsultaTransformadores(session) ? 'Ya puedes usar la consulta de transformadores.' : 'Ya puedes ver tus órdenes.',
     },
     onGuardada: alGuardar,
   });
@@ -297,7 +298,9 @@ export function pantallaPendiente(container, session, onListo) {
     const t = est === 'sin'
       ? (moto
         ? { tit: 'Primero, el checklist de la moto', txt: 'Antes de salir, revisa tu motocicleta y tu equipo de protección. Sin el checklist no se ven las órdenes ni el mapa.', btn: 'Llenar el checklist', id: 'rv-ir', pie: 'una por técnico al día' }
-        : { tit: 'Primero, la revisión del vehículo', txt: `Antes de salir, revisa el vehículo y las herramientas de la pareja (${esc(session.asignacionActual?.destino || '')}). Sin ella no se ${area === 'Reclamos' ? 'ven los reclamos' : 'ven las órdenes ni el mapa'}. La llena cualquiera de los dos y firman los dos.`, btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una por pareja al día' })
+        : esConsultaTransformadores(session)
+          ? { tit: 'Primero, la revisión del vehículo', txt: 'Antes de salir, revisa el vehículo y las herramientas. Sin ella no se abre la consulta de transformadores.', btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una al día' }
+          : { tit: 'Primero, la revisión del vehículo', txt: `Antes de salir, revisa el vehículo y las herramientas de la pareja (${esc(session.asignacionActual?.destino || '')}). Sin ella no se ${area === 'Reclamos' ? 'ven los reclamos' : 'ven las órdenes ni el mapa'}. La llena cualquiera de los dos y firman los dos.`, btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una por pareja al día' })
       : est === 'firmar'
         ? { tit: 'Falta tu firma', txt: `${esc(r.revisadoPorNombre || 'Tu compañero')} ya hizo la revisión del vehículo. Revísala y fírmala para ver tus órdenes y el mapa.`, btn: 'Ver y firmar', id: 'rv-firmar', pie: 'firman los dos de la pareja' }
         : { tit: 'Esperando la otra firma', txt: `Falta la firma de ${esc(nombres(faltan))} desde su teléfono. Cuando firme, se abren tus órdenes solas.`, btn: 'Ver la revisión', id: 'rv-ver', pie: 'firman los dos de la pareja' };
@@ -352,7 +355,7 @@ export async function avisoInicio(container, session) {
     } else {
       const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
       const tx = est === 'sin'
-        ? { tit: `${que} pendiente`, sub: 'Antes de salir. Sin ella no se ven las órdenes ni el mapa.', badge: 'Revisar' }
+        ? { tit: `${que} pendiente`, sub: esConsultaTransformadores(session) ? 'Antes de salir. Sin ella no se abre la consulta de transformadores.' : 'Antes de salir. Sin ella no se ven las órdenes ni el mapa.', badge: 'Revisar' }
         : est === 'firmar'
           ? { tit: 'Falta tu firma en la revisión', sub: `La hizo ${esc(r.revisadoPorNombre || 'tu compañero')}. Sin tu firma no se ven las órdenes.`, badge: 'Firmar' }
           : { tit: 'Esperando la otra firma', sub: `Falta la firma de ${esc(nombres(faltan))} desde su teléfono.`, badge: 'Ver' };
