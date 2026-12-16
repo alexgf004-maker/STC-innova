@@ -26,7 +26,14 @@
  * Asignación: cada usuario DELSUR (DGUERR, AAPERE…) se cruza con un técnico
  * del área; el cruce se guarda en factibilidades_config/general.codigosDelsur
  * y se recuerda para la próxima. Lo reasignado a mano en la app
- * (asignacionManual) no se pisa al volver a importar.
+ * (asignacionManual) no se pisa al volver a importar. Si el técnico del cruce
+ * hoy no está en Factibilidades (otra área o sin asignación), se le conservan
+ * sus órdenes: la importación NUNCA deja sin técnico una orden que tenía uno
+ * (antes se las quitaba a todas). Para quitar o pasar órdenes, Reasignar.
+ *
+ * Justo antes de guardar se vuelven a leer del servidor las órdenes que se van
+ * a tocar: lo que un técnico cerró mientras la oficina revisaba el plan no se
+ * pisa (antes quedaba como 'quitada' encima del cierre).
  *
  * El Excel no trae coordenadas. Se ubican con el padrón de ubicaciones
  * (ubicaciones.js): por el NC o medidor del propio cliente, o junto a la
@@ -42,6 +49,7 @@ import { COL_ORDENES, COL_CONFIG } from '../factibilidades_comun.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { cargarIndiceUbicaciones, ubicarPorCodigos, motivoSinUbicar } from '../ubicaciones.js';
 import { diasHabiles, esHabil, aFecha } from '../dias_habiles.js';
+import { tecnicosActivos } from '../vivo.js';
 
 const ID = 'fb-sheet-importar';
 const norm = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -59,6 +67,9 @@ const DEPTO_DE = {};
   ['San Vicente', 'San Vicente, Tecoluca, Apastepeque, Guadalupe, San Cayetano Istepeque, Verapaz, Tepetitan, San Ildefonso, Santa Clara, San Esteban Catarina, San Sebastian, Santo Domingo, San Lorenzo'],
 ].forEach(([dep, lista]) => lista.split(',').forEach(m => { DEPTO_DE[norm(m)] = dep; }));
 
+// tecnicos_: los que HOY están en Factibilidades (para elegir). todosTecs_: todos
+// los técnicos activos, para no perder el cruce de quien hoy está en otra área.
+let todosTecs_ = [];
 let filas_ = [], plan_ = null, tecnicos_ = [], session_ = null, mapeo_ = {}, archivo_ = '', usarGoogle_ = false, modo_ = 'reemplazar';
 
 // ── Lectura del Excel ─────────────────────────────
@@ -172,18 +183,31 @@ async function existentesPorOrden(nums) {
   return mapa;
 }
 
+// Las órdenes por id, leídas del servidor (no de la copia del equipo).
+async function leerActuales(ids) {
+  const m = new Map(), id = firebase.firestore.FieldPath.documentId(), grupos = [];
+  for (let i = 0; i < ids.length; i += 30) grupos.push(ids.slice(i, i + 30));
+  for (let i = 0; i < grupos.length; i += 10) {
+    const snaps = await Promise.all(grupos.slice(i, i + 10).map(g => db.collection(COL_ORDENES).where(id, 'in', g).get({ source: 'server' })));
+    snaps.forEach(sn => sn.docs.forEach(d => m.set(d.id, { id: d.id, ...d.data() })));
+  }
+  return m;
+}
+
 // Se ubica si no tiene punto o si el punto es aproximado y nadie lo corrigió
 // en el sitio (al volver a subir el Excel se recalcula con la búsqueda mejor).
 const hayQueUbicar = o => !o.coordCorregida && (!o.latitud || !o.longitud || o.ubicacionAprox);
 
 async function armarPlan(filas) {
-  const [ex, cfg, clave, abNull, abVisita] = await Promise.all([
+  const [ex, cfg, clave, abNull, abVisita, todos] = await Promise.all([
     existentesPorOrden(filas.map(f => f.numeroOrden)),
     db.collection(COL_CONFIG).doc('general').get().catch(() => null),
     leerClave().catch(() => ''),
     db.collection(COL_ORDENES).where('estado', '==', null).get(),
     db.collection(COL_ORDENES).where('estado', '==', 'visita').get(),
+    tecnicosActivos(db).catch(() => []),
   ]);
+  todosTecs_ = todos;
   // Abiertas que ya no vienen en el archivo (salen al reemplazar el mapa).
   // Las que la oficina devolvió al técnico se conservan.
   const enArchivo = new Set(filas.map(f => f.numeroOrden));
@@ -198,7 +222,7 @@ async function armarPlan(filas) {
   // Si un código coincide con el usuario de la app de un técnico, se cruza solo.
   const codigos = [...new Set(filas.map(f => f.codigoTecnico).filter(Boolean))].sort();
   codigos.forEach(cod => {
-    if (mapeo_[cod] && tecnicos_.some(t => t.id === mapeo_[cod])) return;
+    if (mapeo_[cod] && (tecnicos_.some(t => t.id === mapeo_[cod]) || todosTecs_.some(t => t.id === mapeo_[cod]))) return;
     const t = tecnicos_.find(u => norm(u.username) === cod);
     mapeo_[cod] = t ? t.id : (mapeo_[cod] || '');
   });
@@ -397,7 +421,11 @@ function pintarPlan() {
       <div style="min-width:42px;text-align:right;font-size:18px;font-weight:600;color:${color}">${n}</div>
       <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">${txt}</div>${sub ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${sub}</div>` : ''}</div>
     </div>`;
-  const tecOpc = sel => `<option value="">Sin asignar</option>` + tecnicos_.map(t => `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.displayName)}</option>`).join('');
+  const fuera = cod => { const id = mapeo_[cod]; return id && !tecnicos_.some(t => t.id === id) ? todosTecs_.find(t => t.id === id) || null : null; };
+  const tecOpc = cod => { const sel = mapeo_[cod], f = fuera(cod);
+    return `<option value="">Sin asignar</option>`
+      + (f ? `<option value="${esc(f.id)}" selected>${esc(f.displayName)} (hoy no está en Factibilidades)</option>` : '')
+      + tecnicos_.map(t => `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.displayName)}</option>`).join(''); };
   const reemplazar = modo_ === 'reemplazar';
   const siguen = p.existentes.length - p.reactivar - p.cerradasEnArchivo;
   const qAsig = p.quitar.filter(o => o.asignadoUid).length, qVisita = p.quitar.filter(o => o.estado === 'visita').length;
@@ -426,12 +454,13 @@ function pintarPlan() {
     ${p.aUbicar ? avisoPadrones(p) : ''}
     ${p.repetidas ? `<div style="font-size:11px;color:var(--text-4);margin-top:6px">${p.repetidas} órdenes repetidas en el archivo (se toma la primera).</div>` : ''}
     <div style="font-size:12px;font-weight:700;color:var(--text-2);margin:16px 0 4px">Asignar por usuario DELSUR</div>
-    <div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px">Se recuerda para la próxima. Después puedes reasignar orden por orden.</div>
+    <div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px">Se recuerda para la próxima. Después puedes reasignar orden por orden. "Sin asignar" no le quita las órdenes a quien ya las tiene: solo deja sin técnico las nuevas.</div>
     ${p.codigos.length ? p.codigos.map(cod => `
       <div style="display:flex;align-items:center;gap:10px;padding:7px 0">
         <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;font-family:monospace">${esc(cod)}</div><div style="font-size:11px;color:var(--text-3)">${p.porCodigo[cod]} órdenes</div></div>
-        <select class="form-input" data-cod="${esc(cod)}" style="max-width:56%;padding:8px 10px">${tecOpc(mapeo_[cod])}</select>
-      </div>`).join('') : '<div style="font-size:12px;color:var(--text-3)">El archivo no trae usuario responsable.</div>'}
+        <select class="form-input" data-cod="${esc(cod)}" style="max-width:56%;padding:8px 10px">${tecOpc(cod)}</select>
+      </div>
+      ${fuera(cod) ? `<div style="font-size:11px;color:#fbbf24;margin:-2px 0 6px;line-height:1.45">${esc(fuera(cod).displayName)} hoy no está en Factibilidades: se le conservan sus órdenes y las nuevas también van a su nombre. Si deben ir a otro técnico, elígelo aquí.</div>` : ''}`).join('') : '<div style="font-size:12px;color:var(--text-3)">El archivo no trae usuario responsable.</div>'}
     ${p.sinCodigo ? `<div style="font-size:11.5px;color:#fbbf24;margin-top:6px">${p.sinCodigo} órdenes sin usuario responsable: quedan sin asignar.</div>` : ''}
     ${!tecnicos_.length ? '<div style="font-size:11.5px;color:#fbbf24;margin-top:6px">No hay técnicos activos en Factibilidades: asígnalos en Usuarios para poder cruzarlos.</div>'
       : '<div style="font-size:11.5px;color:var(--text-3);margin-top:6px">¿No aparece un técnico? Asígnale el área Factibilidades en Usuarios.</div>'}`;
@@ -473,7 +502,7 @@ async function importar() {
   error('');
   try {
     const ts = d => (d ? firebase.firestore.Timestamp.fromDate(d) : null);
-    const tec = cod => tecnicos_.find(t => t.id === mapeo_[cod]) || null;
+    const tec = cod => (mapeo_[cod] && (tecnicos_.find(t => t.id === mapeo_[cod]) || todosTecs_.find(t => t.id === mapeo_[cod]))) || null;
     const ahora = firebase.firestore.Timestamp.now();
 
     // 1. Ubicar: con el padrón (ya calculado en el plan) y, si se pidió, el
@@ -504,7 +533,16 @@ async function importar() {
       ...(f.fechaEstimada ? { fechaEstimada: true } : {}),
     });
 
-    // 2. Escrituras
+    // 2. Estado actual de lo que se va a tocar, leído del servidor justo ahora
+    //    (el plan se armó al elegir el archivo: desde entonces un técnico pudo
+    //    cerrar o marcar sin acceso alguna).
+    lbl.textContent = 'Revisando cambios de último momento…';
+    const actuales = await leerActuales([...new Set([...p.existentes.map(x => x.o.id), ...(reemplazar ? p.quitar.map(o => o.id) : [])])]);
+    const abierta = o => o.estado == null || o.estado === 'visita';
+    const quitarYa = reemplazar ? p.quitar.map(o => actuales.get(o.id)).filter(o => o && abierta(o) && o.revision !== 'devuelta') : [];
+    const cerradasMientras = reemplazar ? p.quitar.length - quitarYa.length : 0;
+
+    // 3. Escrituras
     const ops = [];
     p.nuevas.forEach(f => {
       const t = tec(f.codigoTecnico);
@@ -517,7 +555,9 @@ async function importar() {
     });
     const borrar = firebase.firestore.FieldValue.delete();
     const vacio = v => v == null || v === '';
-    p.existentes.forEach(({ f, o }) => {
+    p.existentes.forEach(({ f, o: previa }) => {
+      const o = actuales.get(previa.id);
+      if (!o) return;   // la borraron mientras tanto
       // Un dato vacío en el archivo no borra lo que ya estaba guardado (antes
       // un Excel sin fechas dejaba sin fecha las órdenes que sí la tenían).
       const upd = { actualizadaEn: ahora };
@@ -532,14 +572,16 @@ async function importar() {
       });
       // Coordenadas del archivo: mandan, salvo que alguien corrigió el punto en el sitio
       if (f._coord ? !o.coordCorregida : hayQueUbicar(o)) Object.assign(upd, coord(f));
-      if (!o.asignacionManual && o.estado !== 'cerrada' && f.codigoTecnico) {
+      // Solo se cambia de técnico si el cruce da uno: nunca se deja sin técnico
+      // una orden que lo tenía (antes, si el técnico hoy estaba en otra área, se
+      // le quitaban todas y lo que tenía guardado sin señal ya no entraba).
+      if (!o.asignacionManual && abierta(o) && f.codigoTecnico) {
         const t = tec(f.codigoTecnico);
-        upd.asignadoUid = t ? t.id : null;
-        upd.asignadoNombre = t ? t.displayName : null;
+        if (t && t.id !== o.asignadoUid) { upd.asignadoUid = t.id; upd.asignadoNombre = t.displayName; }
       }
       ops.push(b => b.update(db.collection(COL_ORDENES).doc(o.id), upd));
     });
-    if (reemplazar) p.quitar.forEach(o => ops.push(b => b.update(db.collection(COL_ORDENES).doc(o.id), {
+    quitarYa.forEach(o => ops.push(b => b.update(db.collection(COL_ORDENES).doc(o.id), {
       estado: 'quitada', estadoAntesDeQuitar: o.estado ?? null,
       quitadaEn: ahora, quitadaPor: session_.displayName, quitadaArchivo: archivo_,
     })));
@@ -549,16 +591,21 @@ async function importar() {
       ops.slice(i, i + 400).forEach(op => op(lote));
       await lote.commit();
     }
-    // 3. Recordar el cruce usuario DELSUR -> técnico
+    // 4. Recordar el cruce usuario DELSUR -> técnico
     await db.collection(COL_CONFIG).doc('general').set({ codigosDelsur: mapeo_ }, { merge: true });
 
     document.getElementById(ID).classList.remove('open');
     const sinPunto = aUbicar.length - p.porPadron.size - geo.size;
-    toast(`Factibilidades: ${p.nuevas.length} nuevas, ${p.existentes.length} actualizadas${reemplazar && p.quitar.length ? `, ${p.quitar.length} quitadas del mapa` : ''}${p.reactivar ? `, ${p.reactivar} de vuelta` : ''}`
+    toast(`Factibilidades: ${p.nuevas.length} nuevas, ${p.existentes.length} actualizadas${quitarYa.length ? `, ${quitarYa.length} quitadas del mapa` : ''}${cerradasMientras ? ` (${cerradasMientras} se cerraron mientras tanto y no se tocaron)` : ''}${p.reactivar ? `, ${p.reactivar} de vuelta` : ''}`
       + (aUbicar.length ? ` · ${p.porPadron.size} ubicadas con el padrón` + (geo.size ? `, ${geo.size} por dirección` : '') + (sinPunto ? `, ${sinPunto} sin punto nuevo` : '') : ''), 'ok', 6000);
   } catch (e) {
     console.error('[factibilidades] importar:', e);
-    error('No se pudo importar: ' + e.message + '. Lo que alcanzó a guardarse queda; puedes volver a subir el archivo.');
+    // El plan ya no sirve (parte se guardó): volver a presionar duplicaría
+    // las nuevas. Hay que elegir el archivo otra vez para comparar de nuevo.
+    plan_ = null;
+    document.getElementById('fbi-plan').innerHTML = '';
+    document.getElementById('fbi-ok').style.display = 'none';
+    error('No se pudo importar: ' + e.message + '. Lo que alcanzó a guardarse queda. Vuelve a elegir el archivo: se compara otra vez y no se duplica nada.');
   } finally {
     btn.disabled = false;
     if (plan_) lbl.textContent = textoBoton();

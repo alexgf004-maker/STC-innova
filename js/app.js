@@ -11,6 +11,7 @@ import { PADRONES, infoPadron, subirPadron } from './padrones.js';
 import { leerPadronUbicaciones, olvidarIndiceUbicaciones } from './ubicaciones.js';
 import { iniciarAvisoMaterial } from './aviso_material.js';
 import { iniciarAvisoVencimientos } from './aviso_vencimientos.js';
+import { iniciarAvisoConexion } from './conexion.js';
 
 const SESSION_KEY = 'innova_session';
 const LOGIN_PATH  = '/STC-innova/login.html';
@@ -538,6 +539,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 
   initRouter(session);
+
+  // Sin internet: franja arriba en todas las pantallas (lo que se ve puede no estar al día)
+  iniciarAvisoConexion();
 
   // Material por recibir (técnico): aviso en cualquier pantalla, no solo el Inicio
   iniciarAvisoMaterial(session);

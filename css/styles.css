@@ -478,6 +478,18 @@ body {
   overflow: hidden;
 }
 
+/* Aviso de sin internet (js/conexion.js): franja bajo el topbar */
+.aviso-conexion {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px;
+  background: #fbbf24; color: #1f1300;
+  font-size: 12.5px; line-height: 1.35;
+  position: relative; z-index: 19;
+}
+.aviso-conexion svg { flex-shrink: 0; }
+.aviso-conexion strong { font-weight: 700; }
+
 /* Content area */
 .content-area {
   flex: 1;

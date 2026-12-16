@@ -89,6 +89,14 @@ js/
                            acepta también el formato "Fact mapa" (Texto cabecera, Municipio, Usuario,
                            Lat/Long de los que ya tienen medidor, Clase de actividad PM -> claseActividad);
                            cruce Pto.tbjo.resp. (usuario DELSUR) -> técnico en factibilidades_config/general.codigosDelsur
+                           (el cruce busca entre TODOS los técnicos activos: si el del cruce hoy está en otra
+                           área se le conservan sus órdenes; la importación NUNCA deja sin técnico una orden que
+                           tenía uno). Justo antes de guardar relee del servidor (leerActuales) lo que va a tocar:
+                           no pisa lo que un técnico cerró mientras se revisaba el plan. Si falla a medias, obliga a
+                           elegir el archivo otra vez (repetir con el plan viejo duplicaba las nuevas).
+  conexion.js              franja amarilla "Sin internet" bajo el topbar en TODA la app: sin internet se ve
+                           la copia del equipo (persistencia) y no se notaba. navigator.onLine + prueba a
+                           gstatic generate_204 (2 fallas seguidas); se quita sola al volver la conexión
   aviso_material.js        material por recibir (técnico) en TODA la app: ventana encima de cualquier
                            pantalla (posponer 10 min), franja fija y vibración; acepta/rechaza con las
                            funciones exportadas de views/home.js
