@@ -65,6 +65,10 @@ js/
   views/
     home.js                dashboards (técnico / admin / asistente / Reclamos)
     cambios.js + mapa.js           área Cambios (identificador: WO)
+                                   Importador (mapearOrdenesExcel): export DELSUR, formato simple, SAP IW72 y
+                                   TELEGESTIONADOS (Hoja1: Contrato, Orden, ..., COORDENADA = enlace de Google Maps
+                                   query=lat,lng, de ahí salen las coordenadas). Sin columna Latitud propone
+                                   "Solo agregar" (es un listado aparte: no debe quitar las pendientes del mapa).
     cambios_especial.js            Cambios: subir la RUTA ESPECIAL (Excel FORMATO_1, hojas 240V/120V, sin WO ni
                                    coordenadas). Órdenes en cambios_ordenes con especial:true, voltaje, wo:'' (se
                                    identifican por NC: etiquetaOrden en js/especiales.js). Se ubican por padrón

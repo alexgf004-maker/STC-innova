@@ -2059,6 +2059,13 @@ let importData = [];
 //    vecino), Población, Distrito, Calle, Descripción (= nombre del cliente),
 //    Número de serie, Fabricante, Ubic.técn. Sin coordenadas: se ubican por
 //    dirección (ver geocodificar.js). Centro, fechas, autor y status no se usan.
+//  · Telegestionados (hoja "Hoja1"): Contrato, Orden, Densidad Demográfica,
+//    Tipo de tarifa, Den Municipio, Población, Distrito, Calle, Descripción
+//    (= cliente), Texto breve, Número de serie, Fabricante y COORDENADA: un
+//    enlace de Google Maps (...query=13.67,-89.29) o "lat, lng" de donde se
+//    sacan las coordenadas. La "Hoja2" (sin encabezados) no se usa.
+// Sin columna Latitud (listado aparte, no el mapa completo) el importador
+// propone "Solo agregar" para no quitar las pendientes del mapa actual.
 // Devuelve { error, data }.
 function mapearOrdenesExcel(rows) {
   const norm = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -2087,15 +2094,27 @@ function mapearOrdenesExcel(rows) {
     direccion:     col('ADDRESS', 'DIRECCION', 'DIRECCIONCOMPLETA'),
     concepto:      col('CONCEPT', 'CONCEPTO', 'TEXTO BREVE'),
     woClass:       col('WO CLASS', 'WOCLASS', 'DEN-AMA'),
-    tarifa:        col('TP.TARIFA', 'TARIFA'),
+    tarifa:        col('TP.TARIFA', 'TARIFA', 'TIPO DE TARIFA'),
     unidadLectura: col('MRU', 'UN.LECT.'),
     lecturas:      col('LECTURAS Y OBSERVACIONES', 'LECTURAS', 'OBSERVACIONES'),
     latitud:       col('LATITUD', 'LAT', 'MAX. DE LATITUD'),
     longitud:      col('LONGITUD', 'LONG', 'LNG', 'MAX. DE LONGITUD'),
+    coordenada:    col('COORDENADA', 'COORDENADAS'),
   };
   if (idx.wo === -1) return { error: 'No se encontró la columna WO.', data: [] };
 
   const val = (r, i) => (i >= 0 ? String(r[i] ?? '').trim() : '');
+  // Coordenadas en una sola celda: enlace de Google Maps (query=13.67,-89.29
+  // o @13.67,-89.29) o "13.67, -89.29". Si vienen al revés se corrigen; si no
+  // caen en El Salvador no se usan.
+  const enSV = (la, ln) => la > 12.9 && la < 14.6 && ln > -90.3 && ln < -87.5;
+  const coordDe = t => {
+    const m = String(t || '').match(/(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+    if (!m) return null;
+    let la = +m[1], ln = +m[2];
+    if (!enSV(la, ln) && enSV(ln, la)) [la, ln] = [ln, la];
+    return enSV(la, ln) ? { lat: la, lng: ln } : null;
+  };
   // Sin columna de dirección completa: se arma con calle, distrito y población.
   const direccionDe = r => idx.direccion >= 0 ? val(r, idx.direccion)
     : [val(r, idx.calle), val(r, idx.distrito), val(r, idx.poblacion)].filter(Boolean).join(', ');
@@ -2113,13 +2132,14 @@ function mapearOrdenesExcel(rows) {
     .filter(r => val(r, idx.wo))
     .map(r => {
       const cod = leerCodigo(val(r, idx.concepto));
+      const par = idx.coordenada >= 0 ? coordDe(val(r, idx.coordenada)) : null;
       return {
       wo:            val(r, idx.wo),
       nc:            val(r, idx.nc),
       cliente:       val(r, idx.cliente),
       direccion:     direccionDe(r),
-      latitud:       parseFloat(r[idx.latitud])  || null,
-      longitud:      parseFloat(r[idx.longitud]) || null,
+      latitud:       parseFloat(r[idx.latitud])  || par?.lat || null,
+      longitud:      parseFloat(r[idx.longitud]) || par?.lng || null,
       serieActual:   val(r, idx.serieActual),
       marca:         val(r, idx.marca),
       dsct:          val(r, idx.dsct),
