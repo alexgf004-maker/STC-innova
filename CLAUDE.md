@@ -69,6 +69,12 @@ js/
                                    TELEGESTIONADOS (Hoja1: Contrato, Orden, ..., COORDENADA = enlace de Google Maps
                                    query=lat,lng, de ahí salen las coordenadas). Sin columna Latitud propone
                                    "Solo agregar" (es un listado aparte: no debe quitar las pendientes del mapa).
+                                   Si algún Texto breve dice TELEGESTIONADO, todo el archivo entra con
+                                   telegestionado:true (y las que ya estaban se marcan, en los dos modos).
+                                   esTelegestionado (especiales.js) también reconoce por el concepto las subidas
+                                   antes de la marca. En el mapa: HEXÁGONO con "T" (iconoTelegestionado), en la
+                                   leyenda junto a la ruta especial con su filtro, chip en el panel y etiqueta en la
+                                   lista. "Subir mapa nuevo" NO las quita. Mismo flujo y cuentan para la meta.
     cambios_especial.js            Cambios: subir la RUTA ESPECIAL (Excel FORMATO_1, hojas 240V/120V, sin WO ni
                                    coordenadas). Órdenes en cambios_ordenes con especial:true, voltaje, wo:'' (se
                                    identifican por NC: etiquetaOrden en js/especiales.js). Se ubican por padrón

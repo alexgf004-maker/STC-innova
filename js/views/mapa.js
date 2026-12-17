@@ -15,7 +15,7 @@ import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { ponerEtiquetas } from './etiquetas_mapa.js';
 import { fichaBloqueada } from './ficha_bloqueada.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
-import { etiquetaOrden, textoEspecial, iconoEspecial } from '../especiales.js';
+import { etiquetaOrden, textoEspecial, iconoEspecial, esTelegestionado, iconoTelegestionado } from '../especiales.js';
 
 const PAREJA_COLORS = {
   'Pareja 1': '#2dd4bf',
@@ -619,6 +619,7 @@ function plotMarkers() {
     const yaCambiado   = orden.estadoCampo === 'ya_cambiado';
     const esMalUbicado = orden.estadoCampo === 'mal_ubicado';
     const esUrgente    = orden.urgente && !orden.estadoCampo && !esMalUbicado;
+    const tele         = esTelegestionado(orden);
     // Las coordenadas pueden venir como texto (del Excel): con texto,
     // vista.contains() de Leaflet entra en recursión infinita al acercar
     // (zoom 16+, cuando se ponen las etiquetas) y no se dibujaba ningún punto.
@@ -629,7 +630,7 @@ function plotMarkers() {
     if (bloqueada) {
       // Bloqueada por lectura: CANDADO (antes era un punto gris que no se distinguía)
       const t = cerca ? 22 : 15;
-      const html = `<div class="mk-lock${cerca ? ' cerca' : ''}${orden.especial ? ' esp' : ''}${orden.urgente ? ' urg' : ''}" style="width:${t}px;height:${t}px">`
+      const html = `<div class="mk-lock${cerca ? ' cerca' : ''}${orden.especial ? ' esp' : tele ? ' tele' : ''}${orden.urgente ? ' urg' : ''}" style="width:${t}px;height:${t}px">`
         + `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div>`;
       marker = L.marker(latlng, { icon: L.divIcon({ className: '', html, iconSize: [t, t], iconAnchor: [t / 2, t / 2] }), zIndexOffset: -200 });
     } else if (orden.especial && !esUrgente && !yaCambiado && !esMalUbicado) {
@@ -637,6 +638,13 @@ function plotMarkers() {
       const color = bloqueada ? '#64748b' : marcadoAzul ? '#3b82f6' : visita ? '#111827'
         : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
       const ic = iconoEspecial({ color, voltaje: orden.voltaje, cerca, tenue: hecha || bloqueada, oscuro: visita || bloqueada || marcadoAzul || !orden.pareja });
+      marker = L.marker(latlng, { icon: L.divIcon({ className: '', html: ic.html, iconSize: [ic.t, ic.t], iconAnchor: [ic.t / 2, ic.t / 2] }), zIndexOffset: hecha ? 100 : 400 });
+    } else if (tele && !esUrgente && !yaCambiado && !esMalUbicado) {
+      // Telegestionados: hexágono con "T" (mismos colores que los demás)
+      const hecha = orden.estadoCampo === 'hecha', visita = orden.estadoCampo === 'visita';
+      const color = marcadoAzul ? '#3b82f6' : visita ? '#111827'
+        : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
+      const ic = iconoTelegestionado({ color, cerca, tenue: hecha, oscuro: visita || marcadoAzul || !orden.pareja });
       marker = L.marker(latlng, { icon: L.divIcon({ className: '', html: ic.html, iconSize: [ic.t, ic.t], iconAnchor: [ic.t / 2, ic.t / 2] }), zIndexOffset: hecha ? 100 : 400 });
     } else if (esUrgente || yaCambiado || esMalUbicado) {
       const t = cerca ? 20 : 14;
@@ -684,7 +692,7 @@ function plotMarkers() {
     if (mostrarLabels && textoEtiq && !bloqueada && vista.contains(latlng)) {
       etiquetas.push({ latlng, texto: textoEtiq, prioridad: orden.estadoCampo ? 1 : 0 });
     }
-    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, radio: marker instanceof L.CircleMarker ? r + 2 : orden.especial ? 15 : 11 });
+    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, radio: marker instanceof L.CircleMarker ? r + 2 : orden.especial || tele ? 15 : 11 });
   });
   if (etiquetas.length) markers_.push(...ponerEtiquetas(map_, etiquetas, puntos, r));
 
@@ -694,25 +702,34 @@ function plotMarkers() {
   });
 }
 
-// Filtro de la ruta especial, en la leyenda: todas / solo especiales / 240 / 120 / sin especiales
+// Filtro de la ruta especial y los telegestionados, en la leyenda: todas /
+// solo especiales / 240 / 120 / telegestionados / solo normales. Solo salen
+// los botones de lo que hay en el mapa.
 let filtroEsp_ = 'todas';
-const FILTROS_ESP = [['todas', 'Todas'], ['esp', 'Solo especiales'], ['240', '240V'], ['120', '120V'], ['normales', 'Sin especiales']];
+const FILTROS_ESP = [['todas', 'Todas'], ['esp', 'Solo especiales'], ['240', '240V'], ['120', '120V'], ['tele', 'Telegestionados'], ['normales', 'Solo normales']];
 function pasaFiltroEsp(o) {
   if (filtroEsp_ === 'todas') return true;
-  if (filtroEsp_ === 'normales') return !o.especial;
+  if (filtroEsp_ === 'normales') return !o.especial && !esTelegestionado(o);
   if (filtroEsp_ === 'esp') return !!o.especial;
+  if (filtroEsp_ === 'tele') return esTelegestionado(o);
   return !!o.especial && String(o.voltaje) === filtroEsp_;
 }
 function pintarFiltroEsp() {
   const el = document.getElementById('leyenda-esp');
   if (!el) return;
-  const hay = ordenes_.some(o => o.especial && o.estadoCampo !== 'aprobada');
-  if (!hay) { el.innerHTML = ''; if (filtroEsp_ !== 'todas') filtroEsp_ = 'todas'; return; }
-  if (el.dataset.f === filtroEsp_ && el.innerHTML) return;
-  el.dataset.f = filtroEsp_;
+  const activas = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
+  const hayEsp = activas.some(o => o.especial), hayTele = activas.some(esTelegestionado);
+  const disponibles = FILTROS_ESP.filter(([k]) => k === 'todas' || k === 'normales' || (k === 'tele' ? hayTele : hayEsp));
+  if (!disponibles.some(([k]) => k === filtroEsp_)) filtroEsp_ = 'todas';
+  if (!hayEsp && !hayTele) { el.innerHTML = ''; return; }
+  const clave = `${filtroEsp_}|${hayEsp}|${hayTele}`;
+  if (el.dataset.f === clave && el.innerHTML) return;
+  el.dataset.f = clave;
+  const txtNormales = hayEsp && hayTele ? 'Solo normales' : hayEsp ? 'Sin especiales' : 'Sin telegestionados';
   el.innerHTML = `
-    <div class="leyenda-item"><div class="leyenda-rombo"></div><span>Ruta especial (240 / 120)</span></div>
-    <div class="leyenda-esp-f">${FILTROS_ESP.map(([k, t]) => `<button type="button" data-fesp="${k}" class="${k === filtroEsp_ ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    ${hayEsp ? '<div class="leyenda-item"><div class="leyenda-rombo"></div><span>Ruta especial (240 / 120)</span></div>' : ''}
+    ${hayTele ? '<div class="leyenda-item"><div class="leyenda-hex"></div><span>Telegestionados</span></div>' : ''}
+    <div class="leyenda-esp-f">${disponibles.map(([k, t]) => `<button type="button" data-fesp="${k}" class="${k === filtroEsp_ ? 'on' : ''}">${k === 'normales' ? txtNormales : t}</button>`).join('')}</div>`;
   el.querySelectorAll('[data-fesp]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     filtroEsp_ = b.dataset.fesp;
@@ -782,6 +799,7 @@ function verOrden(id) {
         <div style="font-size:17px;font-weight:800;color:#fff;letter-spacing:-.01em">${escapeHtml(etiquetaOrden(o))}</div>
         <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.85);margin-top:2px">${escapeHtml(o.cliente || '—')}</div>
         ${o.especial ? `<div class="mapa-esp-chip"><span class="leyenda-rombo"></span>Ruta especial · ${escapeHtml(o.voltaje ? o.voltaje + 'V' : 'medidor especial')}</div>` : ''}
+        ${esTelegestionado(o) ? '<div class="mapa-tele-chip"><span class="leyenda-hex"></span>Telegestionado</div>' : ''}
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
         ${o.pareja ? `<div class="pareja-chip" style="color:${c};border-color:${c}33;background:${c}15">${o.pareja}</div>` : ''}

@@ -89,6 +89,24 @@ export function iconoEspecial({ color, voltaje, cerca, tenue = false, oscuro = f
   };
 }
 
+// ── Telegestionados (Excel TELEGESTIONADOS) ──────────────
+// Órdenes normales (con WO y coordenadas) que no vienen en el mapa de DELSUR.
+// Al importar ese Excel (si algún "Texto breve" dice TELEGESTIONADO se marca
+// todo el archivo) quedan con telegestionado: true; las que se subieron antes
+// de la marca se reconocen por el concepto. "Subir mapa nuevo" no las quita.
+// En el mapa van como HEXÁGONO con una "T" (iconoTelegestionado).
+export const esTelegestionado = o => !o?.especial && (!!o?.telegestionado || /TELEGESTION/i.test(String(o?.concepto || '')));
+
+/** Ícono del mapa: hexágono del color de la pareja (o del estado) con "T" de cerca. */
+export function iconoTelegestionado({ color, cerca, tenue = false, oscuro = false }) {
+  const t = cerca ? (tenue ? 24 : 28) : (tenue ? 13 : 16);
+  const txt = cerca ? `<span style="color:${oscuro ? '#fff' : '#0b1220'}">T</span>` : '';
+  return {
+    t,
+    html: `<div class="mk-tele${tenue ? ' tenue' : ''}${cerca ? ' cerca' : ''}" style="width:${t}px;height:${t}px"><div class="mk-tele-hex"></div><div class="mk-tele-hex in" style="background:${color}"></div>${txt}</div>`,
+  };
+}
+
 // ── Descarga en su mismo formato (FORMATO_1) ──────────────
 // Las 12 columnas de su Excel, tal cual (incluido "LECTURA RETITO", como viene
 // en su archivo), y a la derecha lo que sabe la app de cada medidor.

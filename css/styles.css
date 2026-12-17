@@ -2348,12 +2348,14 @@ textarea.form-input {
 .cm-verif { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--border); }
 .cm-wo { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
 .cm-pill.esp { color: #f5d0fe; border-color: rgba(232,121,249,.45); background: rgba(232,121,249,.14); }
+.cm-pill.tele { color: #a5f3fc; border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.12); }
 /* Orden bloqueada por lectura en el mapa de Cambios: candado */
 .mk-lock { display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: #334155; color: #fff;
   border: 1.5px solid #cbd5e1; border-radius: 5px; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
 .mk-lock.cerca { border-width: 2px; border-radius: 6px; }
 .mk-lock svg { width: 68%; height: 68%; }
 .mk-lock.esp { box-shadow: 0 0 0 2px #e879f9, 0 1px 4px rgba(0,0,0,.55); }
+.mk-lock.tele { box-shadow: 0 0 0 2px #22d3ee, 0 1px 4px rgba(0,0,0,.55); }
 .mk-lock.urg { border-color: #ef4444; }
 .mk-lock.leyenda-lock { width: 13px; height: 13px; border-width: 1px; border-radius: 3px; flex-shrink: 0; }
 /* Ruta especial en el mapa: rombo con el voltaje (js/especiales.js) */
@@ -2365,6 +2367,8 @@ textarea.form-input {
 .mk-esp span { position: relative; font: 800 9.5px/1 'Outfit', sans-serif; letter-spacing: -.02em; }
 .leyenda-rombo { display: inline-block; width: 9px; height: 9px; transform: rotate(45deg); background: #6b7280; border: 1.5px solid #fff;
   box-shadow: 0 0 0 1.5px #e879f9; border-radius: 2px; margin: 0 3px; flex-shrink: 0; }
+#leyenda-esp { display: flex; flex-direction: column; gap: 5px; }
+#leyenda-esp:empty { display: none; }
 .leyenda-esp-f { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .leyenda-esp-f button { font: 600 10.5px 'Outfit', sans-serif; color: var(--text-3); background: rgba(255,255,255,.05); border: 1px solid var(--border);
   border-radius: 999px; padding: 3px 8px; cursor: pointer; }
@@ -2373,6 +2377,21 @@ textarea.form-input {
 .leyenda-esp-f button.on { color: #fff; border-color: rgba(232,121,249,.6); background: rgba(232,121,249,.2); }
 .mapa-esp-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #f5d0fe;
   padding: 3px 9px 3px 6px; border-radius: 999px; border: 1px solid rgba(232,121,249,.45); background: rgba(232,121,249,.14); }
+/* Telegestionados en el mapa: HEXÁGONO con "T" de cerca; de lejos, borde cian (js/especiales.js) */
+.mk-tele { position: relative; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+.mk-tele-hex { position: absolute; inset: 0; background: #22d3ee; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
+.mk-tele.cerca .mk-tele-hex { background: #fff; }
+.mk-tele-hex.in { inset: 2px; }
+.mk-tele:not(.cerca) .mk-tele-hex.in { inset: 1.5px; }
+.mk-tele.cerca::before { content: ''; position: absolute; inset: -2px; background: #22d3ee; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
+.mk-tele.tenue { opacity: .65; }
+.mk-tele span { position: relative; font: 800 11px/1 'Outfit', sans-serif; }
+.leyenda-hex { display: inline-block; width: 12px; height: 12px; background: #22d3ee; margin: 0 2px; flex-shrink: 0;
+  clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); position: relative; }
+.leyenda-hex::after { content: ''; position: absolute; inset: 2px; background: #6b7280; clip-path: inherit; }
+.leyenda-esp-f button.on[data-fesp="tele"] { border-color: rgba(34,211,238,.6); background: rgba(34,211,238,.2); }
+.mapa-tele-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #a5f3fc;
+  padding: 3px 9px 3px 6px; border-radius: 999px; border: 1px solid rgba(34,211,238,.45); background: rgba(34,211,238,.12); }
 .cm-cli { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
 .cm-meta { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
 .cm-btn {

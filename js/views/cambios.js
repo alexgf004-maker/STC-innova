@@ -13,7 +13,7 @@ import { leer, suscribir, tecnicosActivos } from '../vivo.js';
 import { toast, escapeHtml } from '../ui.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
-import { etiquetaOrden, textoEspecial } from '../especiales.js';
+import { etiquetaOrden, textoEspecial, esTelegestionado } from '../especiales.js';
 
 // ── Caché ─────────────────────────────────────────
 const cache = {
@@ -866,7 +866,7 @@ function renderConfirmar() {
                 <div style="flex:1;min-width:0;cursor:pointer" onclick="window.__cambios.verDesdeConfirmar('${o.id}')">
                   <div style="display:flex;align-items:center;gap:6px">
                     <span class="cm-wo">${esc(etiquetaOrden(o))}</span>
-                    ${o.especial ? `<span class="cm-pill esp">${esc(textoEspecial(o))}</span>` : ''}
+                    ${o.especial ? `<span class="cm-pill esp">${esc(textoEspecial(o))}</span>` : ''}${esTelegestionado(o) ? '<span class="cm-pill tele">Telegestionado</span>' : ''}
                     ${!confPareja_ && o.pareja ? `<span class="cm-pareja" style="color:${c.accent};border-color:${c.border};background:${c.glass}">${esc(o.pareja.replace('Pareja ', 'P'))}</span>` : ''}
                   </div>
                   <div class="cm-cli">${esc(o.cliente || '—')}</div>
@@ -1261,7 +1261,7 @@ function tarjetaOrden(o, { mostrarEstado = false, compacta = false } = {}) {
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span class="cm-wo">${esc(etiquetaOrden(o))}</span>
-            ${o.especial ? `<span class="cm-pill esp">${esc(textoEspecial(o))}</span>` : ''}
+            ${o.especial ? `<span class="cm-pill esp">${esc(textoEspecial(o))}</span>` : ''}${esTelegestionado(o) ? '<span class="cm-pill tele">Telegestionado</span>' : ''}
             ${bloqueada ? `<span class="cm-pill bloq">${svgCm(ICO_CM.lock, 11)}Bloqueada</span>` : ''}
             ${o.urgente && !o.estadoCampo ? '<span class="cm-pill crit">Urgente</span>' : ''}
             ${mostrarEstado || compacta ? `<span class="cm-pill ${est.c}">${est.t}</span>` : ''}
@@ -2152,6 +2152,9 @@ function mapearOrdenesExcel(rows) {
       telefono:      cod?.telefono || '',
       referencia:    cod?.referencia || '',
     }; });
+  // Excel de TELEGESTIONADOS: si algún Texto breve lo dice, se marca todo el
+  // archivo (ver esTelegestionado en especiales.js)
+  if (data.some(d => /TELEGESTION/i.test(d.concepto))) data.forEach(d => { d.telegestionado = true; });
   return { error: null, data, sinCoordenadas: idx.latitud === -1,
     // Excel de clientes nuevos (Aviso + Población): es de Factibilidades, no de Cambios.
     // También el formato "Fact mapa" (Texto cabecera de la orden + Población).
@@ -2261,7 +2264,7 @@ async function analizarImport(filas) {
     const nc = String(o.nc ?? '').trim();
     if (nc && HECHAS_.has(o.estadoCampo) && !o.especial) hechasPorNc.set(nc, o);
   });
-  const plan = { nuevas: [], actualizar: [], sinCambios: 0, yaHechas: 0, yaHechasNc: 0, quitar: [], conservadas: 0, repetidas: 0 };
+  const plan = { nuevas: [], actualizar: [], sinCambios: 0, yaHechas: 0, yaHechasNc: 0, quitar: [], conservadas: 0, repetidas: 0, marcarTele: [] };
   const enArchivo = new Set();
   for (const f of filas) {
     const wo = String(f.wo ?? '').trim();
@@ -2269,6 +2272,8 @@ async function analizarImport(filas) {
     if (enArchivo.has(wo)) { plan.repetidas++; continue; }
     enArchivo.add(wo);
     const ex = porWo.get(wo);
+    // Telegestionados que ya estaban sin la marca: se marcan en los dos modos
+    if (ex && f.telegestionado && !ex.telegestionado) plan.marcarTele.push(ex.id);
     if (ex) {
       if (HECHAS_.has(ex.estadoCampo)) { plan.yaHechas++; continue; }
       const cambios = {};
@@ -2290,7 +2295,7 @@ async function analizarImport(filas) {
   try { plan.hayClave = !!(await leerClave()); } catch { plan.hayClave = false; }
   existentes.forEach(o => {
     if (HECHAS_.has(o.estadoCampo) || enArchivo.has(String(o.wo ?? '').trim())) return;
-    if (o.urgente || o.generadaEnCampo || o.especial) { plan.conservadas++; return; }
+    if (o.urgente || o.generadaEnCampo || o.especial || esTelegestionado(o)) { plan.conservadas++; return; }
     plan.quitar.push(o);
   });
   return plan;
@@ -2317,7 +2322,8 @@ function pintarPlanImport() {
     ${fila(p.actualizar.length, 'Se actualizan', `Siguen en el mapa con datos o ubicación distintos${p.sinCambios ? ` · ${p.sinCambios.toLocaleString('es-SV')} siguen igual` : ''}`, '#60a5fa', !reemplazar)}
     ${fila(p.yaHechas + p.yaHechasNc, 'Ya las hicimos', `Se quedan como están${p.yaHechasNc ? ` · ${p.yaHechasNc} reconocidas por el NC (vienen con otra WO)` : ''}`, '#22c55e')}
     ${fila(p.quitar.length, 'Pendientes que ya no vienen', reemplazar ? `Se quitan del mapa${asignadas ? ` · ${asignadas} estaban asignadas a una pareja` : ''}${conVisita ? ` · ${conVisita} con visita o reporte` : ''}` : 'Con "Solo agregar" se quedan', '#f87171', !reemplazar)}
-    ${p.conservadas ? fila(p.conservadas, 'Urgentes, de campo o de la ruta especial', 'Se conservan', 'var(--text-3)') : ''}
+    ${p.conservadas ? fila(p.conservadas, 'Urgentes, de campo, de la ruta especial o telegestionados', 'Se conservan', 'var(--text-3)') : ''}
+    ${p.marcarTele.length ? fila(p.marcarTele.length, 'Ya estaban: se marcan como telegestionados', 'Para que se distingan en el mapa (hexágono)', '#22d3ee') : ''}
     ${p.sinCoord ? fila(p.sinCoord, 'Nuevas sin coordenadas', p.hayClave
       ? 'Se ubican por dirección con Google (aproximado)'
       : 'Sin clave de Google no se pueden ubicar: entran sin punto en el mapa. <a href="#" id="imp-clave" style="color:#60a5fa">Poner clave</a>', '#fbbf24') : ''}
@@ -2329,10 +2335,10 @@ function pintarPlanImport() {
     if (await pedirClaveGoogle()) { importPlan_.hayClave = true; pintarPlanImport(); }
   };
   const btn = document.getElementById('btn-confirmar-import');
-  const hayAlgo = reemplazar ? (p.nuevas.length + p.actualizar.length + p.quitar.length) : p.nuevas.length;
+  const hayAlgo = (reemplazar ? (p.nuevas.length + p.actualizar.length + p.quitar.length) : p.nuevas.length) + p.marcarTele.length;
   btn.disabled = !hayAlgo;
   document.getElementById('btn-import-label').textContent = !hayAlgo ? 'Nada que cambiar'
-    : reemplazar ? 'Reemplazar mapa' : `Agregar ${p.nuevas.length} nueva${p.nuevas.length > 1 ? 's' : ''}`;
+    : reemplazar ? 'Reemplazar mapa' : !p.nuevas.length ? 'Marcar telegestionados' : `Agregar ${p.nuevas.length} nueva${p.nuevas.length > 1 ? 's' : ''}`;
 }
 
 // Dirección para Google: solo calle/colonia/población, nunca el nombre.
@@ -2403,6 +2409,7 @@ async function confirmarImport() {
     const ops = p.nuevas.map(o => b => b.set(col.doc(), {
       ...o, pareja: null, estadoCampo: null, actualizadaDelsur: false, generadaEnCampo: false, importadaEn: ahora,
     }));
+    p.marcarTele.forEach(id => ops.push(b => b.update(col.doc(id), { telegestionado: true })));
     if (reemplazar) {
       p.actualizar.forEach(u => ops.push(b => b.update(col.doc(u.id), { ...u.cambios, actualizadaMapaEn: ahora })));
       p.quitar.forEach(o => ops.push(b => b.delete(col.doc(o.id))));
@@ -2420,6 +2427,7 @@ async function confirmarImport() {
     const partes = [`${p.nuevas.length} nuevas`];
     if (reemplazar) partes.push(`${p.actualizar.length} actualizadas`, `${p.quitar.length} quitadas`);
     if (p.yaHechas + p.yaHechasNc) partes.push(`${p.yaHechas + p.yaHechasNc} ya hechas`);
+    if (p.marcarTele.length) partes.push(`${p.marcarTele.length} marcadas como telegestionados`);
     if (p.sinCoord) partes.push(`${ubicadas} de ${p.sinCoord} ubicadas por dirección`);
     toast((reemplazar ? 'Mapa reemplazado: ' : 'Órdenes agregadas: ') + partes.join(' · '), 'ok', 5000);
     importData = []; importPlan_ = null;
@@ -2478,7 +2486,7 @@ function generarExcelOrdenes(lista, nombreArchivo) {
       return {
         'WO':                o.wo            || '—',
         'NC':                o.nc            || '—',
-        'Ruta':              o.especial ? textoEspecial(o) : 'Normal',
+        'Ruta':              o.especial ? textoEspecial(o) : esTelegestionado(o) ? 'Telegestionado' : 'Normal',
         'Cliente':           o.cliente       || '—',
         'Dirección':         o.direccion     || '—',
         'MRU':               o.unidadLectura || '—',
