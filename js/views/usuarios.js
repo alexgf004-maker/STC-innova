@@ -501,11 +501,23 @@ async function guardarAsignacion() {
 
     // Actualizar lista local
     const u = usuarios.find(x => x.id === asignarUID);
+    const antes = u?.asignacionActual || null;
     if (u) u.asignacionActual = asignacionActual;
 
     closeSheet('sheet-asignar');
     renderLista();
     toast('Asignación guardada', 'ok');
+
+    // La revisión de vehículo de hoy sigue al técnico (ver revision_vehiculo.js):
+    // sale de la de su pareja anterior y entra a la de la nueva.
+    const uid = asignarUID;
+    import('../revision_vehiculo.js')
+      .then(m => m.moverEnRevisionesHoy(uid, u?.displayName || u?.username || '', antes, asignacionActual))
+      .then(avisos => { if (avisos.length) toast(`${u?.displayName || 'Técnico'}: ${avisos.join(' ')}`, 'ok', 7000); })
+      .catch(err => {
+        console.warn('[usuarios] revisión de hoy:', err);
+        toast('No se pudo pasar su revisión de vehículo de hoy a la pareja nueva: ' + err.message, 'warn', 7000);
+      });
 
   } catch (err) {
     console.error('[usuarios] Error asignando:', err);

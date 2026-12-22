@@ -130,6 +130,45 @@ const herramientasBase = area => (AREAS_REVISION[area] || REVISIONES_OFICINA.fin
 
 const parejaId = destino => String(destino || 'sin-pareja').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const idRevisionPareja = (fecha, destino) => `${fecha}_${parejaId(destino)}`;
+
+/**
+ * La oficina cambió a un técnico de pareja (Usuarios): la revisión de HOY de
+ * cada pareja sigue a quienes van en ella, para no tener que borrarla.
+ *   · Sale de la de su pareja anterior si no la había firmado (si ya firmó,
+ *     su firma se queda en el formato).
+ *   · Entra a la de su pareja nueva, si ya está hecha, y la firma desde su
+ *     teléfono (soloMiFirma en las reglas lo deja: queda en personalUids).
+ * Solo las áreas por pareja (Cambios, Caracterización, Reclamos). Lo escribe la
+ * oficina (las reglas dejan a admin y asistente). Devuelve los avisos.
+ */
+export async function moverEnRevisionesHoy(uid, nombre, antes, despues) {
+  if (antes?.area === despues?.area && antes?.destino === despues?.destino) return [];
+  const fecha = claveDia(), avisos = [];
+  const ajustar = async (asig, entra) => {
+    const a = AREAS_REVISION[asig?.area];
+    if (!a || a.por !== 'pareja' || !asig.destino) return;
+    const ref = db.collection(a.col).doc(idRevisionPareja(fecha, asig.destino));
+    await db.runTransaction(async tx => {
+      const s = await tx.get(ref);
+      if (!s.exists) return;
+      const r = s.data();
+      const personal = Array.isArray(r.personal) ? r.personal : [];
+      const esta = personal.some(p => p?.uid === uid);
+      let nuevo = null;
+      if (entra && !esta) {
+        nuevo = [...personal, { uid, nombre: nombre || 'Sin nombre' }];
+        avisos.push(`Entra a la revisión de hoy de ${asig.destino}: le falta firmarla desde su teléfono.`);
+      } else if (!entra && esta && !r.firmas?.[uid]) {
+        nuevo = personal.filter(p => p?.uid !== uid);
+        avisos.push(`Sale de la revisión de hoy de ${asig.destino} (no la había firmado).`);
+      }
+      if (nuevo) tx.update(ref, { personal: nuevo, personalUids: nuevo.map(p => p.uid) });
+    });
+  };
+  await ajustar(antes, false);
+  await ajustar(despues, true);
+  return avisos;
+}
 export const idRevisionTecnico = (fecha, uid) => `${fecha}_${uid}`;
 
 /** Config de la revisión de un área (con las listas de la hoja si la oficina no ha cambiado nada). */

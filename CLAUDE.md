@@ -166,6 +166,10 @@ js/
                            comprobar (sin señal, sin permiso, >4 s) NO bloquea. Formulario: views/mantenimiento_revision.js
                            con `destino`.
                            FIRMAS (Cambios y Mantenimiento): la firman TODOS los que van, cada uno desde su teléfono.
+                           CAMBIO DE PAREJA en Usuarios: moverEnRevisionesHoy (revision_vehiculo.js) acomoda la
+                           revisión de HOY de las áreas por pareja: sale de la de su pareja anterior si no la había
+                           firmado (si firmó, su firma se queda) y entra a la de la nueva (si ya existe) para firmarla.
+                           Lo escribe la oficina (admin/asistente); el técnico ve el cambio al abrir o recargar la app.
                            Quien la llena firma al guardar; Cambios toma a la pareja (destino.integrantes, query de users
                            filtrando por área) y Mantenimiento marca quiénes van (personalAsignado). Se guarda personal,
                            personalUids y firmas { uid: { nombre, imagen, firmadoEn } }; los demás firman en verRevision
