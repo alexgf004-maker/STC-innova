@@ -6,6 +6,7 @@
 
 import { db } from '../firebase.js';
 import { toast, escapeHtml, hoyLocal, guardarConEspera } from '../ui.js';
+import { xlsxListo } from '../libs.js';
 
 // ── Constantes (iguales al original) ─────────────
 const PLACAS = ['CPT-154','CPT-156','AU-250','AU-200','CNR-163','P568DA','P38DA6','SG-295','SG-297','AEC-240'];
@@ -2789,7 +2790,8 @@ function imprimirDespacho(memo) {
 }
 
 // ── Importar items desde Excel ────────────────────
-function exportarInventario() {
+async function exportarInventario() {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const campana = areaFiltro_;
   const items = allItems_.filter(i => i.area === campana).sort((a,b)=>safeStr(a.name).localeCompare(safeStr(b.name)));
   if (!items.length) { toast('No hay materiales en esta campaña', 'error'); return; }
@@ -2848,6 +2850,7 @@ function abrirImportar() {
   fileInput.addEventListener('change',async(e)=>{
     const file=e.target.files[0];
     if(!file) return;
+    if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
     const errEl=sheet.querySelector('#imp-error');
     errEl.style.display='none';
     try {

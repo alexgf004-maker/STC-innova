@@ -19,6 +19,7 @@
 import { db } from '../firebase.js';
 import { toast, hoyLocal, guardarConEspera } from '../ui.js';
 import { leer } from '../vivo.js';
+import { xlsxListo } from '../libs.js';
 
 let container_ = null;
 let session_   = null;
@@ -172,13 +173,13 @@ function renderLista() {
           <div class="orden-wo" style="color:#fbbf24;font-size:14px">WO ${escapar(r.wo || '—')}</div>
           ${r.nc ? `<div style="font-size:11px;color:var(--text-3)">NC ${escapar(r.nc)}</div>` : ''}
           ${r.cliente ? `<div class="orden-cliente" style="flex:1;min-width:120px">${escapar(r.cliente)}</div>` : '<div style="flex:1"></div>'}
-          <div style="font-size:10px;color:var(--text-4)">${fmtFecha(r.fecha)}</div>
+          <div style="font-size:11px;color:var(--text-4)">${fmtFecha(r.fecha)}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px">
           ${r.concept ? `<span class="estado-badge" style="color:#93c5fd;border-color:rgba(59,130,246,.25);background:rgba(59,130,246,.1)">${escapar(r.concept)}</span>` : ''}
           ${r.censoCarga ? `<span class="estado-badge ok">Censo${r.censoWo ? ' · WO ' + escapar(r.censoWo) : ''}</span>` : ''}
-          ${r.serie ? `<span style="font-size:10px;color:var(--text-4)">Serie ${escapar(r.serie)}</span>` : ''}
-          ${r.tecnicoNombre ? `<span style="font-size:10px;color:var(--text-4);margin-left:auto;display:flex;align-items:center;gap:4px">
+          ${r.serie ? `<span style="font-size:11px;color:var(--text-4)">Serie ${escapar(r.serie)}</span>` : ''}
+          ${r.tecnicoNombre ? `<span style="font-size:11px;color:var(--text-4);margin-left:auto;display:flex;align-items:center;gap:4px">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="10" height="10"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             ${escapar(r.tecnicoNombre)}
           </span>` : ''}
@@ -307,7 +308,8 @@ async function guardar() {
 }
 
 // ── Descargar Excel (admin/asistente) ──
-function descargarExcel() {
+async function descargarExcel() {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   try {
     if (!registros_.length) { toast('No hay órdenes para exportar', 'warn'); return; }
     const filas = registros_.map(r => ({
@@ -420,6 +422,7 @@ function cruzarTecnico(nombreExcel) {
 
 async function manejarHistorico(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const est = container_.querySelector('#rc-estado');
   est.innerHTML = `<div style="text-align:center;padding:20px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Leyendo el histórico…</div></div>`;
   try {

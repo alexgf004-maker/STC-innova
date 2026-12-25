@@ -20,6 +20,7 @@ import { leer } from '../vivo.js';
 import { toast, escapeHtml, hoyLocal } from '../ui.js';
 import { META_CARACT } from '../metas.js';
 import { esConsultaTransformadores } from '../transformadores.js';
+import { xlsxListo } from '../libs.js';
 
 
 let session_   = null;
@@ -1068,6 +1069,7 @@ async function confirmarLoteCrc(i, directa = null) {
 
 async function manejarArchivo(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const est = container_.querySelector('#crc-estado');
   est.innerHTML = `<div style="text-align:center;padding:16px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Procesando…</div></div>`;
 
@@ -1223,7 +1225,8 @@ function fmtFechaHora(ts) {
 const ESTADO_LABEL = { pendiente:'Por hacer', por_confirmar:'Hecha, falta revisar', confirmada:'Lista' };
 const PUNTO_LABEL = { titular:'Titular', suplente1:'Suplente 1', suplente2:'Suplente 2' };
 
-function generarExcelDia(clave, ordenes) {
+async function generarExcelDia(clave, ordenes) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   try {
     const filas = ordenes.map(o => {
       const t = o.titular || {};
@@ -1341,6 +1344,7 @@ function completarPunto(punto, info) {
 
 async function manejarComplemento(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const est = container_.querySelector('#crc-estado');
   est.innerHTML = `<div style="text-align:center;padding:20px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Leyendo el complemento…</div></div>`;
 
@@ -1495,6 +1499,7 @@ function numeroONull(v) {
 
 async function manejarArchivoRetiro(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const est = container_.querySelector('#crc-estado');
   est.innerHTML = `<div style="text-align:center;padding:20px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Leyendo el archivo de retiros…</div></div>`;
 
@@ -1590,7 +1595,8 @@ function previsualizarRetiros(nuevos, sinCoord) {
 function renderResumenRetiros() { render(); }
 function renderListaRetiros() { render(); }
 
-function descargarExcelRetiros() {
+async function descargarExcelRetiros() {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   try {
     if (!retiros_.length) { toast('No hay retiros para exportar', 'warn'); return; }
     const ESTADO_RET = { pendiente:'Por retirar', retirado:'Retirado', no_retirado:'No se pudo' };

@@ -30,6 +30,7 @@ import { htmlRevisionMoto } from './revision_moto.js';
 import { descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { COL_KM, refKm, textoKm } from '../kilometraje.js';
 import { suscribirFlota, guardarFlota, guardarFlotaInicial, idDeNombre, TIPOS, normalizarMant, estadoMant, AVISO_MANT_KM, claveVehiculo, buscarEnLista } from '../flota.js';
+import { xlsxListo } from '../libs.js';
 
 const CLAVE_AREA = 'rv_area';   // el área elegida, para volver a ella (solo comodidad)
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -405,8 +406,8 @@ function corregirKm(v) {
     .catch(err => toast('No se pudo corregir: ' + err.message, 'error'));
 }
 
-function excelKm(vehs) {
-  if (!window.XLSX) { toast('No se cargó el generador de Excel (revisa la señal)', 'error'); return; }
+async function excelKm(vehs) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const filas = vehs.flatMap(v => v.revs.map(r => ({
     'Fecha': String(r.fecha).split('-').reverse().join('/'), 'Vehículo': v.nombre, 'Kilometraje': r.kilometraje,
     'Km anterior': r.kmAnterior ?? '', 'Recorrido (km)': r.kmAnterior != null ? r.kilometraje - r.kmAnterior : '',
@@ -580,8 +581,8 @@ function detalle(r) {
   document.body.appendChild(el);
   el.addEventListener('click', e => { if (e.target === el) el.remove(); });
   el.querySelector('#rvd-x').onclick = () => el.remove();
-  el.querySelector('#rvd-pdf').onclick = () => {
-    try { descargarRevisionPdf(r); toast('PDF listo', 'ok'); }
+  el.querySelector('#rvd-pdf').onclick = async () => {
+    try { await descargarRevisionPdf(r); toast('PDF listo', 'ok'); }
     catch (err) { toast('No se pudo armar el PDF: ' + err.message, 'error', 7000); }
   };
   el.querySelector('#rvd-borrar').onclick = async () => {

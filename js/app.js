@@ -14,6 +14,7 @@ import { iniciarAvisoMaterial } from './aviso_material.js';
 import { iniciarAvisoVencimientos } from './aviso_vencimientos.js';
 import { iniciarAvisoConexion } from './conexion.js';
 import { iniciarAvisoVersion } from './version.js';
+import { cargarXLSX } from './libs.js';
 
 const SESSION_KEY = 'innova_session';
 const LOGIN_PATH  = '/STC-innova/login.html';
@@ -229,6 +230,7 @@ function abrirPadrones() {
       if (!f) return;
       if (!def.excel) { subir(async () => JSON.parse(await f.text())); return; }
       subir(async () => {
+        await cargarXLSX();
         // CSV como texto: si viene con punto y coma y coma decimal (Excel en
         // español), "13,7" no debe leerse como 137 (ubicaciones.js lo convierte).
         const csv = /\.csv$/i.test(f.name);

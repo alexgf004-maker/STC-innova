@@ -14,6 +14,7 @@ import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { etiquetaOrden, textoEspecial, esTelegestionado } from '../especiales.js';
+import { xlsxListo } from '../libs.js';
 
 // ── Caché ─────────────────────────────────────────
 const cache = {
@@ -1347,7 +1348,7 @@ function verOrden(id) {
       <div class="detail-section">
         <div class="detail-label">Historial</div>
         ${o.fechaHecha  ? `<div class="detail-field full"><div class="detail-key">Realizada</div><div class="detail-val">${formatDate(o.fechaHecha)} · ${esc(o.hechaPor || '—')}</div></div>` : ''}
-        ${o.parejaDelDia?.length > 1 ? `<div class="detail-field full"><div class="detail-key">Trabajaron ese día</div><div class="detail-val">${esc(o.parejaDelDia.join(' · '))}</div></div>` : ''}
+        ${Array.isArray(o.parejaDelDia) && o.parejaDelDia.length > 1 ? `<div class="detail-field full"><div class="detail-key">Trabajaron ese día</div><div class="detail-val">${esc(o.parejaDelDia.join(' · '))}</div></div>` : ''}
         ${o.fechaVisita ? `<div class="detail-field full"><div class="detail-key">Visita</div><div class="detail-val">${formatDate(o.fechaVisita)} · ${esc(o.visitadoPor || '—')}</div></div>` : ''}
         ${o.aprobadoPor ? `<div class="detail-field full"><div class="detail-key">Confirmada por</div><div class="detail-val">${esc(o.aprobadoPor)}</div></div>` : ''}
       </div>` : ''}
@@ -1887,7 +1888,8 @@ function openUrgentesImport() {
   openSheet('sheet-urgentes-import');
 }
 
-function handleUrgentesFileSelect(e) {
+async function handleUrgentesFileSelect(e) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const file = e.target.files[0];
   if (!file) return;
   const errEl = document.getElementById('urg-import-error');
@@ -2187,7 +2189,8 @@ function openImport() {
   openSheet('sheet-import');
 }
 
-function handleFileSelect(e) {
+async function handleFileSelect(e) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const file = e.target.files[0];
   if (!file) return;
 
@@ -2444,7 +2447,8 @@ async function confirmarImport() {
 }
 
 // ── Reportes descargables ─────────────────────────
-function descargarHoy() {
+async function descargarHoy() {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const hoy = new Date(); hoy.setHours(0,0,0,0);
   const hechasHoy = ordenes.filter(o => {
     const f = o.fechaHecha?.toDate ? o.fechaHecha.toDate() : null;
@@ -2458,7 +2462,8 @@ function descargarHoy() {
   toast(`Descargando ${hechasHoy.length} órdenes de hoy`, 'ok');
 }
 
-function descargarMensual() {
+async function descargarMensual() {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const ahora   = new Date();
   const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1);
 
@@ -2494,7 +2499,7 @@ function generarExcelOrdenes(lista, nombreArchivo) {
         'Dirección':         o.direccion     || '—',
         'MRU':               o.unidadLectura || '—',
         'Pareja':            o.pareja        || 'Sin asignar',
-        'Pareja del día':    (o.parejaDelDia || []).join(', ') || '—',
+        'Pareja del día':    (Array.isArray(o.parejaDelDia) ? o.parejaDelDia.join(', ') : String(o.parejaDelDia || '')) || '—',
         'Fecha realizada':   fHechaStr,
         'Estado':            o.estadoCampo === 'aprobada' ? 'Confirmada' : 'Realizada',
         'Aprobada por':      o.aprobadoPor   || '—',
@@ -2524,7 +2529,8 @@ function openImportLecturas() { openSheet('sheet-import-lecturas'); }
 
 let lecturasData_ = [];
 
-function handleLecturasSelect(e) {
+async function handleLecturasSelect(e) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();

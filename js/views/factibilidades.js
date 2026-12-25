@@ -21,6 +21,7 @@ import { toast, escapeHtml } from '../ui.js';
 import { abrirResultado, abrirReasignar, puedeActuar, cerrarHojas, corregirUbicacion } from './factibilidades_acciones.js';
 import { abrirImportar, abrirAsignarCodigos } from './factibilidades_importar.js';
 import { porRevisar, renderCerradasOficina, renderHistorialTecnico, filtrarCerradas, cerrarHojasCerradas } from './factibilidades_cerradas.js';
+import { cargarXLSX } from '../libs.js';
 
 const ICO = {
   subir:  '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
@@ -494,6 +495,7 @@ function abrirExportar() {
 }
 
 async function exportarExcel(desde) {
+  await cargarXLSX();   // se carga al usarlo (js/libs.js); el botón muestra el error
   if (typeof XLSX === 'undefined') throw new Error('falta la librería de Excel (revisa la conexión)');
   // Cerradas desde la fecha: una consulta puntual (no queda escuchando)
   const snap = await db.collection(COL_ORDENES).where('fechaHecha', '>=', firebase.firestore.Timestamp.fromDate(desde)).get();
@@ -632,9 +634,10 @@ function abrirExcelDia() {
     lbl.textContent = vacio ? 'No hay trabajo registrado ese día' : 'Descargar Excel';
   };
   inp.addEventListener('change', pintar);
-  btn.onclick = () => {
+  btn.onclick = async () => {
     const err = body.querySelector('#fb-dia-error');
     try {
+      await cargarXLSX();
       excelDelDia(inp.value, eventos);
       container_.querySelector('#fb-sheet-dia').classList.remove('open');
     } catch (e) {

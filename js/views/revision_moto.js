@@ -102,7 +102,7 @@ export function verRevisionMoto(r) {
   c.querySelector('#mt-pdf').onclick = async () => {
     // La pestaña de la vista previa se abre en el mismo toque (si no, el teléfono la bloquea)
     const ventana = /Android/i.test(navigator.userAgent || '') ? null : (() => { try { return window.open('', '_blank'); } catch { return null; } })();
-    try { (await import('../mantenimiento_pdf.js')).descargarRevisionPdf(r, { abrir: true, ventana }); }
+    try { await (await import('../mantenimiento_pdf.js')).descargarRevisionPdf(r, { abrir: true, ventana }); }
     catch (err) { try { ventana?.close(); } catch {} toast('No se pudo armar el PDF: ' + err.message, 'error', 7000); }
   };
 }

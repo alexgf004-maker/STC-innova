@@ -71,6 +71,16 @@ El técnico no puede cambiar `pareja` de una orden (AMI/Caracterización/retiros
 lo revisa cada 10 min (js/version.js) y, si cambió, muestra la franja "Versión nueva de la app"
 con "Actualizar". Si se olvida, no pasa nada malo: solo no sale el aviso.
 
+**Rendimiento medido (teléfono lento simulado, CPU 4x)**: Cambios y AMI aguantan 3,000
+órdenes fluidas (puntos normales en canvas, `L.circleMarker`). Caracterización dibuja
+cada punto como pin HTML (`L.divIcon`): bien con 500, pesado desde ~1,000 (2,000: zoom a
+5 cuadros/s). Si crece, pasar sus puntos simples a canvas como Cambios.
+
+**Campo (dedo/guantes)**: `.icon-btn` se ve de 32 px pero se toca en 44 (::after);
+zoom de mapas 40 px; el buscador (`.buscar-input`) ocupa todo el alto de su recuadro.
+En iPhone los campos van a 16 px (`@supports (-webkit-touch-callout: none)`): con
+menos, Safari acerca la pantalla al tocarlos.
+
 **Sin señal**: todo guardado que hace el técnico va con `guardarConEspera` (ui.js), que a los 4 s
 avisa "quedó guardado en el teléfono" en vez de quedarse "Guardando…" (el técnico reintentaba y
 duplicaba). Para un `add()` usar `col.doc()` + `set()` (el id existe sin esperar al servidor).
@@ -264,6 +274,13 @@ js/
 
 XLSX (SheetJS) y Firebase compat son **globales** (`XLSX.utils.*`,
 `firebase.firestore.Timestamp.now()`), no se importan como módulos.
+
+**Excel y PDF se cargan al usarlos (js/libs.js)**, NO en index.html: pesaban 1.2 MB y
+retrasaban 2 s la primera apertura en teléfono lento. Antes de usar `XLSX`: en una
+función con try/catch que muestra el error, `await cargarXLSX();`; en un botón sin
+manejo de error, `if (!await xlsxListo()) return;` (avisa solo). Antes de jsPDF:
+`await cargarPDF();`. sw.js las guarda en el teléfono (funcionan sin señal). No volver
+a ponerlas en index.html.
 `session` trae `role`, `displayName`, `uid`, `asignacionActual:{area,destino}`
 (destino = nombre de la pareja). Cada vista exporta `init(container, session)`.
 
@@ -483,8 +500,8 @@ algo que ya funciona bien.
 **Agrupamiento de pines en el mapa (spiderfy/cluster) — PROBADO Y
 REVERTIDO**: se implementó con `Leaflet.markercluster` para resolver pines
 muy encimados en AMI, pero los TÉCNICOS reportaron que les resultaba
-incómodo en campo → se quitó por completo (incluidas las líneas de
-`index.html`, que se pueden dejar sin usar, no estorban). En su lugar, el
+incómodo en campo → se quitó por completo (también de `index.html`: se cargaba
+sin usarse en cada apertura). En su lugar, el
 problema de "no puedo tocar el pin de abajo" se resolvió distinto: al
 tocar un punto, si hay varias órdenes dentro de un radio de ~22px en
 pantalla, se muestra una LISTA para elegir cuál abrir — sin mover ni

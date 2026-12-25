@@ -12,6 +12,8 @@ const IMMUTABLE_ASSETS = [
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  // Se cargan al usarse (js/libs.js); guardadas aquí siguen funcionando sin señal
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
 ];
 
 // ── Instalación ───────────────────────────────────

@@ -17,6 +17,7 @@
  * reducida como la imprime Excel ("ajustar a una página").
  */
 import { PUNTOS_FORMATO, claveActividad, listaActividades, fechaTexto } from './mantenimiento_comun.js';
+import { cargarPDF } from './libs.js';
 
 export const HORA_FORMATO = '08:30 a 16:00';
 
@@ -90,6 +91,7 @@ async function firmaTransparente(dataUrl) {
  * o, con `abrir` y la pestaña abierta en el mismo toque, lo muestra ahí.
  */
 export async function descargarFormatoSubPdf(t, { abrir = false, ventana = null } = {}) {
+  await cargarPDF();   // se carga al usarlo (js/libs.js)
   const { jsPDF } = window.jspdf || {};
   if (!jsPDF) throw new Error('No se cargó el generador de PDF. Revisa la conexión y vuelve a intentar.');
   const f = t.formato || {};

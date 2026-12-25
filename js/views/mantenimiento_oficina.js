@@ -18,6 +18,7 @@ import { urlFoto, fechaBorrado, DIAS_FOTOS } from '../mantenimiento_fotos.js';
 import { descargarFormatoPdf, descargarRevisionPdf } from '../mantenimiento_pdf.js';
 import { htmlRevision } from './mantenimiento_revision.js';
 import { mejorarSelects } from '../selector.js';
+import { xlsxListo } from '../libs.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const svg = (d, n = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
@@ -344,8 +345,8 @@ function abrirRevisionOficina(r) {
   document.body.appendChild(el);
   el.addEventListener('click', e => { if (e.target === el) el.remove(); });
   el.querySelector('#mnr-x').onclick = () => el.remove();
-  el.querySelector('#mnr-pdf').onclick = () => {
-    try { descargarRevisionPdf(r); toast('PDF listo', 'ok'); }
+  el.querySelector('#mnr-pdf').onclick = async () => {
+    try { await descargarRevisionPdf(r); toast('PDF listo', 'ok'); }
     catch (err) { toast('No se pudo armar el PDF: ' + err.message, 'error', 7000); }
   };
   el.querySelector('#mnr-borrar').onclick = async () => {
@@ -518,9 +519,10 @@ async function descargarZip(items, base, btn) {
 }
 
 // ── Excel del mes ─────────────────────────────────
-function excelMes() {
+async function excelMes() {
   const lista = visibles();
   if (!lista.length) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const filas = [...lista].reverse().map(j => ({
     'Fecha': fechaTexto(j.fecha),
     'Subestación': j.subestacion || '',

@@ -19,6 +19,7 @@ import { fichaBloqueada } from './ficha_bloqueada.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
 import { abrirVistaCondominio, refrescarVistaCondominio, cerrarVistaCondominio, claveEdificio } from './ami_condominio.js';
+import { xlsxListo } from '../libs.js';
 
 const PAREJA_COLORS = {
   'Pareja 1': '#2dd4bf',
@@ -459,6 +460,7 @@ async function cargarParejasActivas() {
 // Detecta la columna de NC de forma flexible. Acumula (no borra los previos).
 async function procesarCambiadosExcel(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   try {
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array' });

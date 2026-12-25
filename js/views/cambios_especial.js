@@ -11,6 +11,7 @@ import { toast, escapeHtml } from '../ui.js';
 import { leerExcelEspecial, libroEspecial } from '../especiales.js';
 import { cargarIndiceUbicaciones, ubicarPorCodigos } from '../ubicaciones.js';
 import { geocodificar, leerClave } from '../geocodificar.js';
+import { cargarXLSX } from '../libs.js';
 
 const ID = 'sheet-cm-especial';
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -56,7 +57,7 @@ export function abrirImportEspecial({ session, alTerminar }) {
     const lector = new FileReader();
     lector.onload = async evt => {
       let r;
-      try { r = leerExcelEspecial(window.XLSX.read(evt.target.result, { type: 'array' }), window.XLSX); }
+      try { await cargarXLSX(); r = leerExcelEspecial(window.XLSX.read(evt.target.result, { type: 'array' }), window.XLSX); }
       catch (err) { error('No se pudo leer el archivo: ' + err.message); return; }
       if (r.error) { error(r.error); return; }
       $('#esp-info').innerHTML = '<div class="import-info-box"><div class="import-info-label">Comparando con lo que ya está…</div></div>';
@@ -149,6 +150,7 @@ export function abrirImportEspecial({ session, alTerminar }) {
 /** Descarga la ruta especial en su mismo Excel (hojas 240V / 120V) con el estado de cada medidor. */
 export async function descargarEspecial() {
   try {
+    await cargarXLSX();
     const snap = await db.collection('cambios_ordenes').where('especial', '==', true).get();
     const ordenes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     if (!ordenes.length) { toast('No hay ruta especial subida', 'warn'); return; }

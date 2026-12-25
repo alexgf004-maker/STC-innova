@@ -50,6 +50,7 @@ import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { cargarIndiceUbicaciones, ubicarPorCodigos, motivoSinUbicar } from '../ubicaciones.js';
 import { diasHabiles, esHabil, aFecha } from '../dias_habiles.js';
 import { tecnicosActivos } from '../vivo.js';
+import { xlsxListo } from '../libs.js';
 
 const ID = 'fb-sheet-importar';
 const norm = s => String(s ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -354,6 +355,7 @@ function error(msg) {
 }
 
 async function cargarArchivo(file) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   error('');
   archivo_ = file.name;
   const plan = document.getElementById('fbi-plan');

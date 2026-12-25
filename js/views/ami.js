@@ -25,6 +25,7 @@ import { padronAmi } from './ami_padron.js';
 import { toast, escapeHtml } from '../ui.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
 import { fechaLecturaDe, enLectura, liberaEl, textoFecha } from '../lectura.js';
+import { xlsxListo } from '../libs.js';
 
 // ── Identidad del área ────────────────────────────
 const AREA = 'AMI';
@@ -816,6 +817,7 @@ async function buscarHistorial(nc) {
 // pero CONSERVA su fechaRuta original (para no perder los días de arrastre).
 async function importarRuta(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   try {
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array' });
@@ -1011,6 +1013,7 @@ function renderResumenCondominios() {
 
 async function importarCondominio(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   let matriz;
   try {
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
@@ -1292,7 +1295,7 @@ function abrirExportarDia() {
     btn.textContent = vacio ? 'No hay datos ese día' : 'Descargar Excel';
   };
   inp.addEventListener('input', pintarResumen);
-  btn.addEventListener('click', () => { if (exportarDia(inp.value)) sh.remove(); });
+  btn.addEventListener('click', async () => { if (!await xlsxListo()) return; if (exportarDia(inp.value)) sh.remove(); });
   pintarResumen();
 }
 
@@ -1396,6 +1399,7 @@ function normalizaTexto(s) {
 
 async function importarHistorial(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   try {
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array' });

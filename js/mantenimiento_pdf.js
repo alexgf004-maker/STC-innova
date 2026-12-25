@@ -34,6 +34,7 @@
 import { MOMENTOS, fechaTexto, listaActividades, horaTexto, firmaDe } from './mantenimiento_comun.js';
 import { urlFoto } from './mantenimiento_fotos.js';
 import { RESULTADOS_MOTO } from './revision_vehiculo.js';
+import { cargarPDF } from './libs.js';
 
 const ANCHO = 215.9, ALTO = 279.4, MI = 20, MD = ANCHO - 20, UTIL = MD - MI;   // carta, en mm
 const LIMITE = ALTO - 16;   // hasta dónde llega el contenido (abajo va "Página X de Y")
@@ -218,6 +219,7 @@ function crearDoc(area) {
  * Devuelve { paginas, fotosFaltantes }.
  */
 export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onAvance } = {}) {
+  await cargarPDF();   // se carga al usarlo (js/libs.js)
   const P = crearDoc('Mantenimiento no eléctrico');
   const { doc, color, fuente, espaciado } = P;
 
@@ -339,7 +341,8 @@ export async function descargarFormatoPdf(j, { firmas = {}, conFotos = true, onA
  * PDF de la revisión de vehículo (hoja "Check list" de papel): puntos del
  * vehículo con Sí/No, comentarios, y equipos y herramientas con cantidad y Sí/No.
  */
-export function descargarRevisionPdf(r, { abrir = false, ventana = null } = {}) {
+export async function descargarRevisionPdf(r, { abrir = false, ventana = null } = {}) {
+  await cargarPDF();   // se carga al usarlo (js/libs.js)
   if (r.area === 'Factibilidades') return descargarChecklistMotoPdf(r, { abrir, ventana });
   const P = crearDoc(AREA_PDF[r.area] || 'Mantenimiento no eléctrico');
   const { doc, fuente } = P;
@@ -407,7 +410,8 @@ export function descargarRevisionPdf(r, { abrir = false, ventana = null } = {}) 
  * inspección (OK / No OK y comentario), EPP (Sí / No y observación) y abajo,
  * en tres columnas, observaciones generales, resultado general y la firma.
  */
-export function descargarChecklistMotoPdf(r, { abrir = false, ventana = null } = {}) {
+export async function descargarChecklistMotoPdf(r, { abrir = false, ventana = null } = {}) {
+  await cargarPDF();
   const P = crearDoc('Factibilidades');
   const { doc, color, fuente, espaciado } = P;
   const km = r.kilometraje != null && r.kilometraje !== '' ? `${Number(r.kilometraje).toLocaleString('es-SV')} km` : '';

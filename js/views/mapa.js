@@ -16,6 +16,7 @@ import { ponerEtiquetas } from './etiquetas_mapa.js';
 import { fichaBloqueada } from './ficha_bloqueada.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { etiquetaOrden, textoEspecial, iconoEspecial, esTelegestionado, iconoTelegestionado } from '../especiales.js';
+import { xlsxListo } from '../libs.js';
 
 const PAREJA_COLORS = {
   'Pareja 1': '#2dd4bf',
@@ -1937,6 +1938,7 @@ function abrirMenuMarcarAzul(fileInput) {
 
 async function procesarMarcarAzul(file) {
   if (!file) return;
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   try {
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array' });

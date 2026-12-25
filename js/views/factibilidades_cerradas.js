@@ -29,6 +29,7 @@ import { COL_ORDENES } from '../factibilidades_comun.js';
 import { aFecha } from '../dias_habiles.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { RESULTADOS } from './factibilidades_acciones.js';
+import { cargarXLSX } from '../libs.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const ID_FICHA = 'fb-sheet-ficha';
@@ -496,8 +497,8 @@ function pintarHistorial(cont, session, ctx) {
   cuerpo.querySelectorAll('[data-mes]').forEach(c => c.onclick = () => { mesH_ = c.dataset.mes; limiteH_ = 40; repintar(); });
   cuerpo.querySelectorAll('[data-res]').forEach(c => c.onclick = () => { resH_ = c.dataset.res; limiteH_ = 40; repintar(); });
   cuerpo.querySelector('#fbh-ver-mas')?.addEventListener('click', () => { limiteH_ += 40; repintar(); });
-  cuerpo.querySelector('#fbh-excel')?.addEventListener('click', () => {
-    try { excelHistorial(mostrar, session, ctx, q ? 'busqueda' : (mesH_ === 'todos' ? 'todo' : mesH_)); }
+  cuerpo.querySelector('#fbh-excel')?.addEventListener('click', async () => {
+    try { await cargarXLSX(); excelHistorial(mostrar, session, ctx, q ? 'busqueda' : (mesH_ === 'todos' ? 'todo' : mesH_)); }
     catch (err) { console.error('[factibilidades] excel historial:', err); toast('No se pudo generar el Excel: ' + err.message, 'error'); }
   });
   cuerpo.querySelectorAll('[data-ficha]').forEach(c => c.onclick = () => {
