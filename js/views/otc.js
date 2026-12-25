@@ -5,7 +5,7 @@
  */
 
 import { db } from '../firebase.js';
-import { toast, escapeHtml } from '../ui.js';
+import { toast, escapeHtml, hoyLocal } from '../ui.js';
 
 // Indicadores de color (sin emojis: se corrompen al editar y cada
 // teléfono los dibuja distinto).
@@ -290,7 +290,7 @@ function renderShell() {
   document.getElementById('btn-crear-otc').addEventListener('click', crearOrden);
 
   // Fecha SAP por defecto: hoy
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = hoyLocal();
   const fechaSapEl = document.getElementById('otc-fecha-sap');
   if (fechaSapEl) fechaSapEl.value = hoy;
 
@@ -947,7 +947,7 @@ function renderOrdenCard(o, tipo = '') {
         <div class="orden-info">
           <div class="orden-wo">WO ${escapeHtml(o.wo || '—')}</div>
           <div class="orden-cliente">${escapeHtml(o.cliente || '—')}</div>
-          <div class="orden-dir">${TIPO_LABELS[o.tipo] || o.tipo || '—'}</div>
+          <div class="orden-dir">${escapeHtml(TIPO_LABELS[o.tipo] || o.tipo || '—')}</div>
           ${countdown ? `<div style="font-size:10px;color:#ef4444;font-weight:700">⏱ ${countdown}</div>` : ''}
         </div>
       </div>
@@ -979,7 +979,7 @@ function verOrden(id) {
       <!-- Estado y tipo -->
       <div class="orden-estado-row">
         <div class="estado-badge" style="color:${TIPO_COLORS[o.tipo]||'#6b7280'};border-color:${TIPO_COLORS[o.tipo]||'#6b7280'}44;background:${TIPO_COLORS[o.tipo]||'#6b7280'}11">
-          ${TIPO_LABELS[o.tipo] || o.tipo || '—'}
+          ${escapeHtml(TIPO_LABELS[o.tipo] || o.tipo || '—')}
         </div>
         ${o.estadoCampo === 'hecha'    ? '<div class="estado-badge ok">Realizada</div>'   : ''}
         ${o.estadoCampo === 'aprobada' ? '<div class="estado-badge ok">Confirmada</div>'  : ''}
@@ -1187,7 +1187,7 @@ function mostrarPanelOtc(o) {
       <div style="flex:1;min-width:0">
         <div class="panel-orden-wo">WO ${escapeHtml(o.wo || '—')}</div>
         <div class="panel-orden-cliente">${escapeHtml(o.cliente || '—')}</div>
-        <div class="panel-orden-dir">${TIPO_LABELS[o.tipo] || o.tipo || ''}</div>
+        <div class="panel-orden-dir">${escapeHtml(TIPO_LABELS[o.tipo] || o.tipo || '')}</div>
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
         <div class="pareja-chip" style="color:${c.accent};border-color:${c.border};background:${c.glass}">${escapeHtml(o.tecnicoDestino || '—')}</div>

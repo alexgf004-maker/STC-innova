@@ -25,7 +25,7 @@ let vistos_ = new Set();
 let off_ = null, timer_ = null, ocupado_ = false;
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
-const AREA_TXT = { CAMBIOS: 'Cambio de Medidores', AMI: 'AMI', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET', ReclamosSIGET: 'Reclamos SIGET', OTC: 'OTC', Factibilidades: 'Factibilidades' };
+const AREA_TXT = { CAMBIOS: 'Cambio de medidores', AMI: 'AMI', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET', ReclamosSIGET: 'Reclamos SIGET', OTC: 'OTC', Factibilidades: 'Factibilidades' };
 const ICO_CAJA = '<path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>';
 const svg = (d, n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
 
@@ -92,12 +92,13 @@ function pintarFranja() {
     f.id = ID_FRANJA;
     f.className = 'am-franja';
     f.onclick = () => { quitarPosponer(); abrirVentana(); };
-    document.body.appendChild(f);
+    // Dentro de la página, bajo la barra superior (y bajo "Sin internet" si está):
+    // empuja el contenido hacia abajo. Antes flotaba encima y tapaba el título,
+    // las pestañas de arriba y los botones del mapa.
+    const ancla = document.getElementById('aviso-conexion') || document.getElementById('topbar');
+    if (ancla) ancla.insertAdjacentElement('afterend', f);
+    else document.body.prepend(f);
   }
-  // Justo debajo de la barra superior (su alto cambia según el teléfono)
-  const tb = document.querySelector('.topbar');
-  const abajo = tb && tb.offsetParent !== null ? tb.getBoundingClientRect().bottom : 0;
-  if (abajo > 0) f.style.top = `${Math.round(abajo) + 8}px`;
   const n = pendientes_.length;
   f.innerHTML = `${svg(ICO_CAJA, 16)}<span>${n === 1 ? 'Tienes material por recibir' : `Tienes ${n} despachos por recibir`}</span><b>Ver</b>`;
 }
@@ -129,7 +130,7 @@ function abrirVentana() {
           <div class="am-desp">
             <div class="am-desp-cab">
               <span>${esc(AREA_TXT[p.area] || p.area || 'Material')} · te lo entrega ${esc(p.entregadoPor || 'bodega')}</span>
-              <span class="am-total">${total} items</span>
+              <span class="am-total">${total} ${total === 1 ? 'unidad' : 'unidades'}</span>
             </div>
             ${(p.items || []).map(m => `
               <div class="am-item"><span>${esc(m.nombre || m.name || '—')}</span><b>${esc(m.cantidad)} ${esc(m.unit || '')}</b></div>`).join('')}

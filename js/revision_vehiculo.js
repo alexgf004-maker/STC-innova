@@ -1,7 +1,7 @@
 /**
  * js/revision_vehiculo.js
  * Revisión de vehículo antes de salir para las áreas de parejas. Por ahora
- * Cambio de Medidores (hoja "Check list Parejas" de papel): los 9 puntos del
+ * Cambio de medidores (hoja "Check list Parejas" de papel): los 9 puntos del
  * vehículo con Sí/No y comentarios, y 57 herramientas y equipo de seguridad
  * con cantidad y Sí/No. Sin la sección de materiales (se controla en Bodega).
  *

@@ -17,6 +17,32 @@ service cloud.firestore {
     function hasAnyRole(roles) { return isActive() && myProfile().role in roles; }
     function onlyFields(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
     function isAdminOrAsistente() { return hasAnyRole(["admin","asistente"]); }
+    // El nombre que guarda el teléfono es el del propio perfil (no el de otra
+    // persona ni un texto cualquiera: luego se muestra en la oficina).
+    function esMiNombre(n) {
+      return n == myProfile().get("displayName", "") || n == myProfile().get("username", "");
+    }
+    // El técnico no cambia la pareja de una orden (eso lo hace la oficina al asignar)
+    function parejaSinCambio() {
+      return request.resource.data.get("pareja", null) == resource.data.get("pareja", null);
+    }
+    // El técnico acepta en ESTA misma escritura un despacho que la bodega le mandó
+    // a él: se borra su despacho pendiente y nace la salida con el mismo id (ver
+    // aceptarDespacho en views/home.js). Solo así puede bajar stock o aprobar.
+    function despachoAceptadoAhora(id) {
+      return id is string
+        && get(/databases/$(database)/documents/despachos_pendientes/$(id)).data.get("tecnicoRecibeUid", "") == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/despachos_pendientes/$(id))
+        && !exists(/databases/$(database)/documents/kardex/movimientos/salidas/$(id))
+        && getAfter(/databases/$(database)/documents/kardex/movimientos/salidas/$(id)).data.get("aceptadoPorUid", "") == request.auth.uid;
+    }
+    // Salida suya aceptada hace poco (las series que no caben en la misma
+    // escritura se marcan justo después)
+    function salidaMiaReciente(id) {
+      return id is string
+        && get(/databases/$(database)/documents/kardex/movimientos/salidas/$(id)).data.get("aceptadoPorUid", "") == request.auth.uid
+        && request.time < get(/databases/$(database)/documents/kardex/movimientos/salidas/$(id)).data.fechaAceptacion + duration.value(15, "m");
+    }
 
     // [FASE 1] El técnico solo toca órdenes de SU pareja y SU área (la app
     // nunca le muestra otras). Antes podía modificar cualquier orden.
@@ -72,13 +98,15 @@ service cloud.firestore {
       allow read: if isActive();
       allow create: if isActive()
         && request.resource.data.tecnicoUid == request.auth.uid
+        && esMiNombre(request.resource.data.get("tecnicoNombre", ""))
         && request.resource.data.estado == "pendiente";
       allow update: if isAdminOrAsistente();
       allow delete: if isAdminOrAsistente()
         || (isActive() && resource.data.tecnicoUid == request.auth.uid);
     }
     match /factibilidades_ordenes/{id} {
-      allow read: if isActive();
+      allow read: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "Factibilidades");
       allow create, delete: if isAdminOrAsistente();
       allow update: if isAdminOrAsistente()
         || (isActive()
@@ -86,7 +114,9 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                  'estado','resultado','observacion','visitas','fechaHecha','hechaPor',
                  'latitud','longitud','coordCorregida','corregidaPor','fechaCorreccion',
-                 'notaTecnico','notaTecnicoFecha','seguimiento']));
+                 'notaTecnico','notaTecnicoFecha','seguimiento'])
+            && request.resource.data.get("estado", null) in [null, "visita", "cerrada"]
+            && request.resource.data.get("resultado", null) in [null, "factible", "no_factible", "sin_acceso"]);
     }
     match /factibilidades_config/{id} {
       allow read: if isActive();
@@ -211,17 +241,18 @@ service cloud.firestore {
         && id == request.resource.data.fecha + "_" + request.auth.uid;
       allow update, delete: if isAdminOrAsistente();
     }
-    // Último kilometraje de cada vehículo (id area_vehiculo): lo guarda la
+    // Último kilometraje de cada vehículo (id = vehículo de la lista): lo guarda la
     // revisión antes de salir y NUNCA puede bajar; la oficina lo corrige si
     // alguien se equivocó.
     match /vehiculos_km/{id} {
       allow read: if isActive();
       allow create: if isActive() && request.resource.data.km is number
-        && request.resource.data.km >= 0
+        && request.resource.data.km >= 0 && request.resource.data.km <= 2000000
         && request.resource.data.uid == request.auth.uid;
       allow update: if isAdminOrAsistente()
         || (isActive() && request.resource.data.km is number
             && request.resource.data.km >= resource.data.km
+            && request.resource.data.km <= resource.data.km + 20000
             && request.resource.data.uid == request.auth.uid);
       allow delete: if isAdminOrAsistente();
     }
@@ -233,7 +264,8 @@ service cloud.firestore {
     match /reclamos_siget/{docId} {
       allow read: if isActive();
       allow create: if isAdminOrAsistente()
-        || (isActive() && request.resource.data.tecnicoUid == request.auth.uid);
+        || (isActive() && request.resource.data.tecnicoUid == request.auth.uid
+            && esMiNombre(request.resource.data.get("tecnicoNombre", "")));
       allow update, delete: if isAdminOrAsistente();
     }
 
@@ -247,7 +279,7 @@ service cloud.firestore {
       allow read: if isActive();
       allow create, delete: if isAdminOrAsistente();
       allow update: if isAdminOrAsistente()
-        || (isActive() && esMiOrden("Caracterizacion")
+        || (isActive() && esMiOrden("Caracterizacion") && parejaSinCambio()
             && onlyFields(["estado","motivo","hechoPor","fechaHecho","pareja"]));
     }
 
@@ -298,7 +330,7 @@ service cloud.firestore {
       allow read: if isActive();
       allow create: if isAdminOrAsistente();
       allow update: if isAdminOrAsistente()
-        || (isActive() && esMiOrden("Caracterizacion") && noSeAutoConfirma() && onlyFields([
+        || (isActive() && esMiOrden("Caracterizacion") && noSeAutoConfirma() && parejaSinCambio() && onlyFields([
           "estado","logranoEn","visitas","_nivelVisible","pareja","hechaPor","fechaHecha"
         ]));
       allow delete: if isAdminOrAsistente();
@@ -317,7 +349,7 @@ service cloud.firestore {
           "generadaEnCampo","generadaPor","fechaHecha","hechaPor"
         ]));
       allow update: if isAdminOrAsistente()
-        || (isActive() && esMiOrden("AMI") && noSeAutoAprueba() && onlyFields([
+        || (isActive() && esMiOrden("AMI") && noSeAutoAprueba() && parejaSinCambio() && onlyFields([
           "estadoCampo","actualizadaDelsur","fechaHecha","hechaPor",
           "observacion","fechaVisita","visitadoPor","motivoVisita",
           "observacionVisita","parejaDelDia","aprobadoPor","fechaAprobacion",
@@ -341,17 +373,10 @@ service cloud.firestore {
       allow write: if isAdminOrAsistente();
     }
 
-    // [FASE 1] Crear órdenes OTC es de oficina (antes cualquiera podía).
+    // OTC: módulo viejo que ya no se abre desde ningún menú. Solo la oficina
+    // (antes cualquier técnico, de cualquier área, podía marcarlas aprobadas).
     match /otc_ordenes/{docId} {
-      allow read: if isActive();
-      allow delete: if isAdminOrAsistente();
-      allow create: if isAdminOrAsistente();
-      allow update: if isAdminOrAsistente()
-        || (isActive() && onlyFields([
-          "estadoCampo","actualizadaDelsur","fechaHecha","hechaPor",
-          "aprobadoPor","fechaAprobacion",
-          "yaCambiadoPor","yaCambiadoEn","yaCambiadoComentario"
-        ]));
+      allow read, write: if isAdminOrAsistente();
     }
 
     match /cambios_calendario/{docId} {
@@ -365,8 +390,9 @@ service cloud.firestore {
       allow read: if isActive();
       allow create, delete: if isAdminOrAsistente();
       allow update: if isAdminOrAsistente()
-        || (isActive() && onlyFields(["stock"])
-            && request.resource.data.stock <= resource.data.stock);
+        || (isActive() && onlyFields(["stock", "ultimaSalida"])
+            && request.resource.data.stock <= resource.data.stock
+            && despachoAceptadoAhora(request.resource.data.get("ultimaSalida", null)));
     }
 
     // [CAMBIO 5] Movimientos del kardex: cualquiera activo los registra, pero
@@ -377,7 +403,10 @@ service cloud.firestore {
     match /kardex/movimientos/{tipo}/{docId} {
       allow read: if isActive();
       allow create: if isAdminOrAsistente()
-        || (isActive() && tipo == "consumos")
+        // consumos a su nombre: consumo.js guarda usuarioUid; "Registrar consumo" de Bodega, registradoPor
+        || (isActive() && tipo == "consumos"
+            && (request.resource.data.get("usuarioUid", "") == request.auth.uid
+                || request.resource.data.get("registradoPor", "") == request.auth.uid))
         || (isActive() && tipo == "salidas" && request.resource.data.aceptadoPorUid == request.auth.uid);
       allow update: if isAdminOrAsistente();
       allow delete: if hasRole("admin");
@@ -391,10 +420,17 @@ service cloud.firestore {
       allow read: if isActive();
       allow create, delete: if isAdminOrAsistente();
       allow update: if isAdminOrAsistente()
-        || (isActive() && onlyFields([
-          "estado","ordenId","wo","fechaConsumo",
-          "salidaId","fechaSalida","usuarioDespacho"
-        ]));
+        || (isActive() && onlyFields(["estado","salidaId","fechaSalida","usuarioDespacho"])
+            && resource.data.get("estado", "") == "disponible"
+            && request.resource.data.estado == "despachado"
+            && (despachoAceptadoAhora(request.resource.data.get("salidaId", null))
+                || salidaMiaReciente(request.resource.data.get("salidaId", null))))
+        || (isActive() && onlyFields(["estado","ordenId","wo","fechaConsumo"])
+            && resource.data.get("estado", "") != "consumido"
+            && request.resource.data.estado == "consumido"
+            && request.resource.data.ordenId is string
+            && getAfter(/databases/$(database)/documents/cambios_ordenes/$(request.resource.data.ordenId)).data.get("estadoCampo", "") == "hecha"
+            && getAfter(/databases/$(database)/documents/cambios_ordenes/$(request.resource.data.ordenId)).data.get("pareja", "") == miAsignacion().get("destino", ""));
     }
 
     // [CAMBIO 7] El técnico solo puede pasar una solicitud PENDIENTE a
@@ -404,12 +440,15 @@ service cloud.firestore {
       allow read: if isActive();
       allow create: if isActive()
         && request.resource.data.usuarioUid == request.auth.uid
+        && esMiNombre(request.resource.data.get("usuarioNombre", ""))
         && request.resource.data.estado == "pendiente"
         && request.resource.data.keys().hasAll(["usuarioUid","usuarioNombre","materiales","estado","fecha"]);
       allow update: if isAdminOrAsistente()
         || (isActive() && onlyFields(["estado","salidaId"])
             && resource.data.estado == "pendiente"
-            && request.resource.data.estado == "aprobado");
+            && request.resource.data.estado == "aprobado"
+            && despachoAceptadoAhora(request.resource.data.get("salidaId", null))
+            && getAfter(/databases/$(database)/documents/kardex/movimientos/salidas/$(request.resource.data.salidaId)).data.get("solicitudId", "") == docId);
       allow delete: if hasRole("admin");
     }
 
@@ -422,7 +461,7 @@ service cloud.firestore {
 
     match /audit_log/{docId} {
       allow read: if hasRole("admin");
-      allow create: if isActive();
+      allow create: if isAdminOrAsistente();
       allow update, delete: if false;
     }
 

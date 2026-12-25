@@ -9,13 +9,13 @@ import { esConsultaTransformadores } from './transformadores.js';
 
 const NAV_CONFIGS = {
   admin: [
-    { id: 'home',     label: 'Dashboard', icon: 'home' },
+    { id: 'home',     label: 'Inicio',    icon: 'home' },
     { id: 'areas',    label: 'Áreas',     icon: 'zap',   color: 'cm'  },
     { id: 'bodega',   label: 'Bodega',    icon: 'box',   color: 'bod' },
     { id: 'usuarios', label: 'Usuarios',  icon: 'users' },
   ],
   asistente: [
-    { id: 'home',     label: 'Dashboard', icon: 'home' },
+    { id: 'home',     label: 'Inicio',    icon: 'home' },
     { id: 'areas',    label: 'Áreas',     icon: 'zap',   color: 'cm'  },
     { id: 'bodega',   label: 'Bodega',    icon: 'box',   color: 'bod' },
     { id: 'usuarios', label: 'Usuarios',  icon: 'users' },

@@ -17,7 +17,7 @@
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { leer } from '../vivo.js';
-import { toast, escapeHtml } from '../ui.js';
+import { toast, escapeHtml, hoyLocal } from '../ui.js';
 import { META_CARACT } from '../metas.js';
 import { esConsultaTransformadores } from '../transformadores.js';
 
@@ -1613,7 +1613,7 @@ function descargarExcelRetiros() {
     ws['!cols'] = headers.map(h => ({ wch: Math.max(12, Math.min(34, h.length + 4)) }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Retiros');
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyLocal();
     XLSX.writeFile(wb, `Retiros_${hoy}.xlsx`);
     toast('Excel de retiros descargado', 'ok');
   } catch (err) {

@@ -17,7 +17,7 @@
  */
 
 import { db } from '../firebase.js';
-import { toast } from '../ui.js';
+import { toast, hoyLocal } from '../ui.js';
 
 let container_ = null;
 let session_   = null;
@@ -324,7 +324,7 @@ function descargarExcel() {
     ws['!cols'] = [{wch:14},{wch:14},{wch:26},{wch:24},{wch:40},{wch:12},{wch:14},{wch:14},{wch:22},{wch:12}];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Reclamos SIGET');
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyLocal();
     XLSX.writeFile(wb, `Reclamos_SIGET_${hoy}.xlsx`);
     toast('Historial descargado', 'ok');
   } catch (err) {

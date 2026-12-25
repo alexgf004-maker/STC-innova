@@ -49,6 +49,18 @@ const normUsuario = u => String(u || '').trim().toLowerCase();
 // Un nombre que no puede ser id de documento ('/', '__algo__', muy largo) no es un usuario
 const usuarioPosible = u => !!u && u.length <= 100 && !u.includes('/') && !/^__.*__$/.test(u) && u !== '.' && u !== '..';
 const pinValido = p => /^\d{4,8}$/.test(String(p || ''));
+// PIN que cualquiera adivina: todos iguales (0000), escalera (1234, 9876) o de la
+// lista de siempre. La app ya los rechaza; aquí se cierra también para teléfonos
+// con una versión vieja o para quien llame al servidor directamente.
+const PINS_FACILES = new Set(['1212', '123123', '121212', '112233']);
+function pinFacil(p) {
+  const s = String(p || '');
+  if (/^(\d)\1+$/.test(s) || PINS_FACILES.has(s)) return true;
+  const paso = Number(s[1]) - Number(s[0]);
+  if (Math.abs(paso) !== 1) return false;
+  for (let i = 1; i < s.length; i++) if (Number(s[i]) - Number(s[i - 1]) !== paso) return false;
+  return true;
+}
 
 // Comparación en tiempo constante (no da pistas por cuánto tarda)
 function iguales(a, b) {
@@ -158,6 +170,7 @@ exports.cambiarPin = onCall(async req => {
   const actual = String(req.data?.actual || ''), nuevo = String(req.data?.nuevo || '');
   if (!pinValido(nuevo)) throw new HttpsError('invalid-argument', 'El PIN nuevo debe tener de 4 a 8 números.');
   if (nuevo === actual) throw new HttpsError('invalid-argument', 'El PIN nuevo debe ser distinto al actual.');
+  if (pinFacil(nuevo)) throw new HttpsError('invalid-argument', 'Ese PIN es muy fácil de adivinar. Elige otro.');
   const clave = 'c_' + yo.uid;
   await revisarBloqueo(clave);
   const guardado = await leerPin(yo.uid);

@@ -10,7 +10,7 @@
  * Nada viene marcado y no hay "marcar todo": es un checklist, cada punto se
  * marca uno por uno y no se guarda mientras falte alguno (lo pidió la oficina).
  *
- * También la usa Cambio de Medidores (js/revision_vehiculo.js) con otro
+ * También la usa Cambio de medidores (js/revision_vehiculo.js) con otro
  * `destino`: su colección, una por pareja al día y sus herramientas.
  *
  * Firmas: la firman TODOS los que van en el vehículo, cada uno desde su

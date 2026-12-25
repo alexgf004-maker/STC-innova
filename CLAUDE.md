@@ -55,6 +55,21 @@ Firebase Auth debe quedar DESACTIVADO (solo se entra con el token del servidor).
 Las reglas de Firestore viven en la consola; `firestore.rules` es la copia de referencia
 (mantenerla igual a la consola cuando se cambien).
 
+**Reglas de bodega atadas al flujo de la app** (si cambias esos flujos, cambia las reglas):
+el técnico solo baja `stock`, aprueba su solicitud y marca series `despachado` DENTRO del
+batch de `aceptarDespacho` (views/home.js): la regla `despachoAceptadoAhora` exige que en esa
+misma escritura se borre SU `despachos_pendientes/{id}` y nazca `salidas/{id}` con su uid; por
+eso cada update de stock lleva `ultimaSalida: <id>`. Serie `consumido` solo si su orden de
+Cambios (de su pareja) queda `hecha` en el mismo batch (consumo.js). Nombres que escribe el
+teléfono (`tecnicoNombre`, `usuarioNombre`) deben ser el `displayName`/`username` del perfil.
+El técnico no puede cambiar `pareja` de una orden (AMI/Caracterización/retiros). `otc_ordenes`
+(módulo viejo, sin menú) y `audit_log`: solo oficina. Pruebas en el emulador antes de entregar.
+
+**Texto de usuarios en pantalla**: todo nombre, placa, unidad o texto que venga de Firestore o
+de un Excel va con `escapeHtml` (o `esc`/`tcH`/`safeH` de cada vista) antes de un innerHTML.
+Las librerías de CDN llevan `integrity` + `crossorigin`: al subir de versión hay que cambiar
+el sello (el archivo de npm es el mismo que sirven unpkg/cdnjs).
+
 ## Arquitectura
 
 ```
@@ -237,7 +252,7 @@ XLSX (SheetJS) y Firebase compat son **globales** (`XLSX.utils.*`,
 `session` trae `role`, `displayName`, `uid`, `asignacionActual:{area,destino}`
 (destino = nombre de la pareja). Cada vista exporta `init(container, session)`.
 
-## Las 4 áreas — diferencias clave
+## Las áreas — diferencias clave
 
 | Área | Identificador | Colección órdenes | Notas |
 |---|---|---|---|
@@ -344,8 +359,9 @@ salen dos necesidades reales del negocio:
 
 **Metas**: cada área tiene una meta diaria de referencia para saber si el
 ritmo de trabajo va bien. Cambios y Caracterización la tienen fija en el
-código (15 y, para Caracterización, 10 instalaciones + 12 retiros por
-separado — llevan metas independientes porque son trabajos distintos). AMI
+código (15 y, para Caracterización, 7 instalaciones + 12 retiros por
+separado — llevan metas independientes porque son trabajos distintos; el valor
+vive SOLO en `js/metas.js` → `META_CARACT`). AMI
 la tiene configurable por el admin, pareja por pareja, porque el volumen de
 la ruta diaria varía.
 
@@ -403,7 +419,7 @@ esta es la versión aprobada):
   merece ser protagonista; el acumulado es solo contexto.
 
   Caso especial Caracterización: en vez de una barra de meta única, van
-  DOS barras dentro de la misma tarjeta premium (Instalaciones X/10,
+  DOS barras dentro de la misma tarjeta premium (Instalaciones X/7,
   Retiros X/12) porque son dos metas independientes.
 
 **Chip de identidad (versión descartada)**: se probó un chip pequeño tipo

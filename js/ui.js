@@ -32,6 +32,42 @@ export function toast(msg, type = 'ok', duration = 3000) {
 
 // Escapa texto para insertarlo en innerHTML. Usar en todo texto que venga de
 // usuarios (comentarios, observaciones, motivos, notas) o de archivos Excel.
+// 'AAAA-MM-DD' de hoy en la hora del teléfono (toISOString da la fecha de Londres:
+// después de las 6 de la tarde ya marcaba el día siguiente)
+export function hoyLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Franjas bajo la barra superior ("Sin internet", "Tienes material por recibir"):
+// van dentro de la página y empujan el contenido, pero los mapas se fijan a la
+// pantalla. --avisos-h dice cuánto miden juntas para que los mapas bajen también.
+const AVISOS = ['#aviso-conexion', '.am-franja'];
+let avisosH_ = null;
+function medirAvisos() {
+  let h = 0;
+  for (const sel of AVISOS) {
+    const el = document.querySelector(sel);
+    if (!el || !el.isConnected) continue;
+    const cs = getComputedStyle(el);
+    h += el.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+  }
+  const v = `${Math.round(h)}px`;
+  if (v === avisosH_) return;
+  avisosH_ = v;
+  document.documentElement.style.setProperty('--avisos-h', v);
+  // El mapa abierto cambió de alto: Leaflet se reacomoda con el evento resize
+  window.dispatchEvent(new Event('resize'));
+}
+export function vigilarAvisos() {
+  const col = document.querySelector('.main-col');
+  if (!col || col.__avisos) return;
+  col.__avisos = true;
+  new MutationObserver(medirAvisos).observe(col, { childList: true });
+  window.addEventListener('resize', medirAvisos);
+  medirAvisos();
+}
+
 export function escapeHtml(v) {
   return String(v ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

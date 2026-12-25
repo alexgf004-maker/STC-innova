@@ -116,7 +116,7 @@ function renderShell(container) {
     </style>
     <div id="mapa-wrapper" style="
       position:fixed;
-      top: var(--topbar-h, 62px);
+      top: calc(var(--topbar-h, 62px) + var(--avisos-h, 0px));
       left:0; right:0;
       bottom: var(--navbar-h, 72px);
       z-index:1;
@@ -264,7 +264,7 @@ function renderShell(container) {
     // En PC: sidebar a la izquierda, no hay navbar inferior
     const sidebarW = navbar ? navbar.offsetWidth : 200;
     const topbarH  = topbar ? topbar.offsetHeight : 56;
-    wrapper.style.top    = topbarH + 'px';
+    wrapper.style.top    = `calc(${topbarH}px + var(--avisos-h, 0px))`;
     wrapper.style.bottom = '0px';
     wrapper.style.left   = sidebarW + 'px';
     wrapper.style.right  = '0px';
@@ -272,7 +272,7 @@ function renderShell(container) {
     // En móvil el mapa llega hasta abajo y el menú flota encima (antes el
     // mapa se cortaba arriba del menú y quedaba una franja vacía). Lo que va
     // pegado abajo (leyenda, zoom, botones, panel) sube con --nav-espacio.
-    if (topbar) wrapper.style.top    = topbar.offsetHeight + 'px';
+    if (topbar) wrapper.style.top    = `calc(${topbar.offsetHeight}px + var(--avisos-h, 0px))`;
     wrapper.style.bottom = '0px';
     if (navbar) wrapper.style.setProperty('--nav-espacio', navbar.offsetHeight + 'px');
   }

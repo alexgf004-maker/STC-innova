@@ -16,6 +16,10 @@ import { db } from './firebase.js';
 
 export const COL_KM = 'vehiculos_km';
 export const SALTO_GRANDE = 1000;   // km de más que piden confirmación
+// Topes de la regla de Firestore (vehiculos_km): más de esto de un día a otro es un
+// error de dedo y trabaría el vehículo; si es real, la oficina lo corrige.
+export const SALTO_MAXIMO = 20000;
+export const KM_MAXIMO = 2000000;
 const ESPERA_MS = 4000;
 
 export const refKm = vehiculoId => db.collection(COL_KM).doc(String(vehiculoId));
@@ -46,8 +50,12 @@ export async function leerUltimoKm(vehiculoId) {
 export function validarKm(texto, ultimo) {
   if (texto === '' || texto == null || !/^\d+$/.test(String(texto))) return { error: 'Escribe el kilometraje' };
   const km = +texto;
+  if (km > KM_MAXIMO) return { error: 'Ese kilometraje es demasiado alto. Revisa el número.' };
   if (ultimo && ultimo.km != null && km < ultimo.km) {
     return { error: `El kilometraje no puede ser menor al último registrado (${textoKm(ultimo.km)}${ultimo.fecha ? `, ${fechaCorta(ultimo.fecha)}` : ''})` };
+  }
+  if (ultimo && ultimo.km != null && km - ultimo.km > SALTO_MAXIMO) {
+    return { error: `Son ${textoKm(km - ultimo.km)} más que la última vez (${textoKm(ultimo.km)}). Revisa el número; si de verdad es ese, pide a la oficina que corrija el último kilometraje.` };
   }
   if (ultimo && ultimo.km != null && km - ultimo.km > SALTO_GRANDE) {
     return { confirmar: `Son ${textoKm(km - ultimo.km)} más que la última vez (${textoKm(ultimo.km)}${ultimo.fecha ? ` el ${fechaCorta(ultimo.fecha)}` : ''}). ¿Está bien el número?` };

@@ -6,7 +6,7 @@
 
 import { auth, db, llamar, mensajeServidor } from './firebase.js';
 import { initRouter, navigateTo, goBack, canGoBack } from './router.js';
-import { toast as __appToast } from './ui.js';
+import { toast as __appToast, vigilarAvisos } from './ui.js';
 import { PADRONES, infoPadron, subirPadron } from './padrones.js';
 import { leerPadronUbicaciones, olvidarIndiceUbicaciones } from './ubicaciones.js';
 import { leerPadronTransformadores, olvidarTransformadores } from './transformadores.js';
@@ -44,10 +44,19 @@ async function cerrarSesion() {
 // ── Cambio de PIN ─────────────────────────────────
 const PINS_PROHIBIDOS = ['1234','0000','1111','2222','3333','4444','5555','6666','7777','8888','9999','4321','1212','123456','000000'];
 
+// 1234, 2345, 9876... (mismo criterio que functions/index.js)
+function esEscalera(pin) {
+  const paso = Number(pin[1]) - Number(pin[0]);
+  if (Math.abs(paso) !== 1) return false;
+  for (let i = 1; i < pin.length; i++) if (Number(pin[i]) - Number(pin[i - 1]) !== paso) return false;
+  return true;
+}
+
 function validarPinNuevo(pin, pinActual) {
   if (!/^\d{4,8}$/.test(pin))        return 'El PIN debe tener entre 4 y 8 dígitos.';
   if (PINS_PROHIBIDOS.includes(pin)) return 'Ese PIN es muy fácil de adivinar. Elige otro.';
   if (/^(\d)\1+$/.test(pin))         return 'No uses todos los dígitos iguales.';
+  if (esEscalera(pin))               return 'Ese PIN es muy fácil de adivinar. Elige otro.';
   if (pin === pinActual)             return 'El PIN nuevo debe ser distinto al actual.';
   return null;
 }
@@ -553,6 +562,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initRouter(session);
 
   // Sin internet: franja arriba en todas las pantallas (lo que se ve puede no estar al día)
+  vigilarAvisos();
   iniciarAvisoConexion();
 
   // Material por recibir (técnico): aviso en cualquier pantalla, no solo el Inicio
@@ -583,7 +593,7 @@ let __solicConocidas = null;   // Set de IDs ya vistos (para detectar nuevas)
 window.__solicPorCampana = {}; // { CAMBIOS: 3, AMI: 1, ... }
 
 const CAMP_LABEL_AVISO = {
-  CAMBIOS:'Cambio de Medidores', AMI:'AMI',
+  CAMBIOS:'Cambio de medidores', AMI:'AMI',
   Caracterizacion:'Caracterización', ReclamosSIGET:'Reclamos SIGET', OTC:'OTC',
 };
 

@@ -134,7 +134,7 @@ function intentarPintarPendientes(intento){
   renderDespachosPendientesTecnico(cont);
 }
 
-const CAMP_LABEL_HOME = { CAMBIOS:'Cambio de Medidores', AMI:'AMI', Caracterizacion:'Caracterización', Reclamos:'Reclamos SIGET', ReclamosSIGET:'Reclamos SIGET', OTC:'OTC', Factibilidades:'Factibilidades', Mantenimiento:'Mantenimiento' };
+const CAMP_LABEL_HOME = { CAMBIOS:'Cambio de medidores', AMI:'AMI', Caracterizacion:'Caracterización', Reclamos:'Reclamos SIGET', ReclamosSIGET:'Reclamos SIGET', OTC:'OTC', Factibilidades:'Factibilidades', Mantenimiento:'Mantenimiento' };
 const CAMP_COLOR_HOME = { CAMBIOS:'#2dd4bf', AMI:'#a78bfa', Caracterizacion:'#ef4444', Reclamos:'#fbbf24', ReclamosSIGET:'#fbbf24', OTC:'#60a5fa', Factibilidades:'#f472b6' };
 
 function renderDespachosPendientesTecnico(cont) {
@@ -163,7 +163,7 @@ function renderDespachosPendientesTecnico(cont) {
               <div style="font-size:14px;font-weight:800">Material por recibir</div>
               <div style="font-size:11px;color:var(--text-4)">${escapeHtml(lbl)} · te lo entrega ${escapeHtml(p.entregadoPor||'bodega')}</div>
             </div>
-            <div style="font-size:10px;font-weight:700;color:${col};background:${col}1a;border:1px solid ${col}44;padding:3px 10px;border-radius:20px">${totalItems} items</div>
+            <div style="font-size:10px;font-weight:700;color:${col};background:${col}1a;border:1px solid ${col}44;padding:3px 10px;border-radius:20px">${totalItems} ${totalItems === 1 ? 'unidad' : 'unidades'}</div>
           </div>
           <div class="flex-col gap-4" style="margin-bottom:12px">
             ${(p.items||[]).map(m=>{
@@ -312,7 +312,8 @@ export async function aceptarDespachoPendiente(id, pDado){
     batch.set(ref, salidaData);
     for(const m of (p.items||[])){
       batch.update(db.collection('kardex').doc('inventario').collection('items').doc(m.itemId),
-        {stock: firebase.firestore.FieldValue.increment(-(Number(m.cantidad)||0))});
+        // ultimaSalida: las reglas solo dejan bajar stock al aceptar ESTE despacho
+        {stock: firebase.firestore.FieldValue.increment(-(Number(m.cantidad)||0)), ultimaSalida: ref.id});
     }
     if(solicitudPendiente){
       batch.update(db.collection('solicitudes_material').doc(p.solicitudId), {estado:'aprobado',salidaId:ref.id});
@@ -1054,7 +1055,7 @@ function renderNoAsignacion(container, session) {
 // ══════════════════════════════════════════════════════════════
 
 const CAMP_DEVOL = {
-  CAMBIOS:       { label:'Cambio de Medidores', color:'#2dd4bf' },
+  CAMBIOS:       { label:'Cambio de medidores', color:'#2dd4bf' },
   AMI:           { label:'AMI',                 color:'#fbbf24' },
   Caracterizacion:{ label:'Caracterización',    color:'#a78bfa' },
   ReclamosSIGET: { label:'Reclamos SIGET',      color:'#f472b6' },

@@ -139,7 +139,7 @@ function renderShell(container) {
       #leaflet-map .leaflet-top.leaflet-left { display: none; }
       #leaflet-map .leaflet-control-attribution { display: none; }
     </style>
-    <div id="mapa-wrapper" style="position:fixed;top:var(--topbar-h, 62px);left:0;right:0;bottom:var(--navbar-h, 72px);z-index:1">
+    <div id="mapa-wrapper" style="position:fixed;top:calc(var(--topbar-h, 62px) + var(--avisos-h, 0px));left:0;right:0;bottom:var(--navbar-h, 72px);z-index:1">
       <div id="leaflet-map" style="width:100%;height:100%"></div>
 
       <div class="mapa-controls-top">
@@ -194,12 +194,12 @@ function renderShell(container) {
   const navbar = document.querySelector('.navbar');
   const wrapper = container.querySelector('#mapa-wrapper');
   if (window.innerWidth >= 768) {
-    wrapper.style.top    = (topbar ? topbar.offsetHeight : 56) + 'px';
+    wrapper.style.top    = `calc(${topbar ? topbar.offsetHeight : 56}px + var(--avisos-h, 0px))`;
     wrapper.style.bottom = '0px';
     wrapper.style.left   = (navbar ? navbar.offsetWidth : 200) + 'px';
     wrapper.style.right  = '0px';
   } else {
-    if (topbar) wrapper.style.top = topbar.offsetHeight + 'px';
+    if (topbar) wrapper.style.top = `calc(${topbar.offsetHeight}px + var(--avisos-h, 0px))`;
     wrapper.style.bottom = '0px';
     if (navbar) wrapper.style.setProperty('--nav-espacio', navbar.offsetHeight + 'px');
   }

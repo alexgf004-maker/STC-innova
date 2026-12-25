@@ -5,7 +5,7 @@
  */
 
 import { db } from '../firebase.js';
-import { toast, escapeHtml } from '../ui.js';
+import { toast, escapeHtml, hoyLocal } from '../ui.js';
 
 // ── Constantes (iguales al original) ─────────────
 const PLACAS = ['CPT-154','CPT-156','AU-250','AU-200','CNR-163','P568DA','P38DA6','SG-295','SG-297','AEC-240'];
@@ -65,6 +65,9 @@ const buscarTecnico = nombre => { const n = normNombre(nombre); return n ? (tecn
 const tc = str => safeStr(str,'');
 // tc() escapado para insertar en HTML (nombres de material vienen de Excel).
 const tcH = str => escapeHtml(tc(str));
+// Igual que safeStr pero listo para meter en HTML (nombres, placas, unidades: los escribe
+// el teléfono del técnico o un Excel y no deben poder colarse como código en la pantalla)
+const safeH = (v, fb='—') => escapeHtml(safeStr(v, fb));
 const fmtDate = ts => {
   if (!ts) return '—';
   try { const d=ts.toDate?ts.toDate():new Date(ts); return d.toLocaleDateString('es-SV',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); } catch { return '—'; }
@@ -341,7 +344,7 @@ function renderMiMaterial() {
       </div>
       <div style="text-align:right;flex-shrink:0">
         <div style="font-size:22px;font-weight:800;color:${bajo?'#fbbf24':'#22c55e'}">${e.cant}</div>
-        <div style="font-size:10px;color:var(--text-4)">${safeStr(e.item.unit,'')}</div>
+        <div style="font-size:10px;color:var(--text-4)">${safeH(e.item.unit,'')}</div>
       </div>
     </div>`;
   }
@@ -351,7 +354,7 @@ function renderMiMaterial() {
       <div class="panel-header anim-up">
         <div>
           <div class="section-title">Mi material</div>
-          <div class="section-sub">${usuario} · ${misItems.length} items asignados</div>
+          <div class="section-sub">${usuario} · ${misItems.length} material${misItems.length === 1 ? '' : 'es'} asignado${misItems.length === 1 ? '' : 's'}</div>
         </div>
       </div>
       ${!misItems.length?`<div class="dev-module anim-up d1"><div class="dev-title">Sin material asignado</div><p>No tienes material despachado. Solicita a bodega.</p></div>`:
@@ -403,7 +406,7 @@ function renderRecibido() {
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
               <div style="min-width:0">
                 <div style="font-size:14px;font-weight:600">${fmtDate(s.fecha)}</div>
-                <div style="font-size:11px;color:var(--text-4);margin-top:2px">${totalItems} unidades · entregó ${safeStr(s.registradoPorNombre||s.entregadoPor,'—')}</div>
+                <div style="font-size:11px;color:var(--text-4);margin-top:2px">${totalItems} unidades · entregó ${safeH(s.registradoPorNombre||s.entregadoPor,'—')}</div>
               </div>
               <span class="estado-badge" style="flex-shrink:0;color:${cc.color};border-color:${cc.border};background:${cc.bg}">${cc.short||cc.label}</span>
             </div>
@@ -415,14 +418,14 @@ function renderRecibido() {
             <div class="flex-col">
               ${(s.items||[]).map(m=>{
                 const seriales = m.modoSerial==='rango' && m.serialInicio
-                  ? `<div style="font-size:11px;color:var(--text-4);margin-top:3px;font-family:monospace">Serie ${m.serialInicio} a ${m.serialFin}</div>`
+                  ? `<div style="font-size:11px;color:var(--text-4);margin-top:3px;font-family:monospace">Serie ${escapeHtml(m.serialInicio)} a ${escapeHtml(m.serialFin)}</div>`
                   : (m.seriales&&m.seriales.length)
-                    ? `<div style="font-size:11px;color:var(--text-4);margin-top:3px;font-family:monospace">${m.seriales.slice(0,4).join(', ')}${m.seriales.length>4?` +${m.seriales.length-4}`:''}</div>`
+                    ? `<div style="font-size:11px;color:var(--text-4);margin-top:3px;font-family:monospace">${escapeHtml(m.seriales.slice(0,4).join(', '))}${m.seriales.length>4?` +${m.seriales.length-4}`:''}</div>`
                     : '';
                 return `<div style="padding:8px 0;border-top:1px solid var(--border)">
                   <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px">
                     <span style="color:var(--text-2)">${tcH(m.nombre||m.name||'—')}</span>
-                    <span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeStr(m.unit,'')}</span>
+                    <span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeH(m.unit,'')}</span>
                   </div>${seriales}
                 </div>`;
               }).join('')}
@@ -453,15 +456,15 @@ function renderConsumo() {
           <div class="bod-solic-card" style="background:var(--glass);border-color:var(--border)">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
               <div>
-                <div style="font-size:13px;font-weight:700">OT ${safeStr(c.wo)}</div>
-                <div style="font-size:10px;color:var(--text-4)">${fmtDate(c.fecha)} · ${safeStr(c.tipoTrabajo)}</div>
+                <div style="font-size:13px;font-weight:700">OT ${safeH(c.wo)}</div>
+                <div style="font-size:10px;color:var(--text-4)">${fmtDate(c.fecha)} · ${safeH(c.tipoTrabajo)}</div>
               </div>
               <div class="bod-badge" style="color:#22c55e;border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.08)">&#10003;</div>
             </div>
             <div class="flex-col gap-3">
               ${(c.items||[]).map(i=>`<div style="display:flex;justify-content:space-between;font-size:11px">
-                <span style="color:var(--text-2)">${safeStr(i.nombre)}</span>
-                <span style="font-weight:700">${i.cantidad} ${safeStr(i.unit,'')}${i.serial?` · <span style="color:var(--bod-light)">${escapeHtml(i.serial)}</span>`:''}</span>
+                <span style="color:var(--text-2)">${safeH(i.nombre)}</span>
+                <span style="font-weight:700">${i.cantidad} ${safeH(i.unit,'')}${i.serial?` · <span style="color:var(--bod-light)">${escapeHtml(i.serial)}</span>`:''}</span>
               </div>`).join('')}
             </div>
           </div>`).join('')}
@@ -565,7 +568,7 @@ function abrirRegistrarConsumo() {
       return `<div class="bod-solicitar-row" style="background:${sd.cantidad>0?'rgba(34,197,94,.06)':'var(--glass)'};border-color:${sd.cantidad>0?'rgba(34,197,94,.2)':'var(--border)'}">
         <div style="flex:1;min-width:0">
           <div style="font-size:13px;font-weight:600">${tcH(e.item.name)}</div>
-          <div style="font-size:10px;color:var(--text-4)">Disponible: ${e.cant} ${safeStr(e.item.unit,'')}</div>
+          <div style="font-size:10px;color:var(--text-4)">Disponible: ${e.cant} ${safeH(e.item.unit,'')}</div>
           ${esSer&&sd.cantidad>0?`<input class="form-input" style="margin-top:6px;font-size:11px;padding:6px 10px" id="ser-${e.id}" placeholder="Serial…" value="${escapeHtml(sd.serial)}" onchange="window.__bod_serial_upd('${e.id}',this.value)"/>`:''}
         </div>
         ${esSer?`
@@ -726,7 +729,7 @@ function renderFormSolicitar() {
         const q = safeStr(filtro,'').toLowerCase().trim();
         const matches = tecnicos_.filter(t => safeStr(t.displayName).toLowerCase().includes(q) && safeStr(t.displayName)!==session_.displayName);
         if(!matches.length){ pLista.style.display='none'; return; }
-        pLista.innerHTML = matches.map(t=>`<div class="ac-opt" data-nombre="${safeStr(t.displayName)}">${safeStr(t.displayName)}</div>`).join('');
+        pLista.innerHTML = matches.map(t=>`<div class="ac-opt" data-nombre="${safeH(t.displayName)}">${safeH(t.displayName)}</div>`).join('');
         pLista.style.display='block';
         pLista.querySelectorAll('.ac-opt').forEach(opt=>{
           opt.addEventListener('click',()=>{ pInput.value=opt.dataset.nombre; pareja=opt.dataset.nombre; pLista.style.display='none'; });
@@ -765,7 +768,7 @@ function renderFormSolicitar() {
       return `<div class="bod-mat-row ${agregado?'sel':''} ${sinStock&&!agregado?'off':''}" data-item="${item.id}">
         <div style="flex:1;min-width:0">
           <div style="font-size:14px;font-weight:600;line-height:1.3">${tcH(item.name)}</div>
-          <div style="font-size:12px;color:${sinStock?'var(--text-4)':'var(--text-3)'};margin-top:4px">${Math.max(0,item.stock)} ${safeStr(item.unit,'')} en bodega</div>
+          <div style="font-size:12px;color:${sinStock?'var(--text-4)':'var(--text-3)'};margin-top:4px">${Math.max(0,item.stock)} ${safeH(item.unit,'')} en bodega</div>
         </div>
         ${agregado?`<span class="bod-add ok">&#10003;</span>`:sinStock?`<span class="estado-badge crit">Agotado</span>`:`<span class="bod-add">+</span>`}
       </div>`;
@@ -839,7 +842,7 @@ function renderMisSolicitudes() {
               <span class="estado-badge ${b.cls}" style="flex-shrink:0">${b.label}</span>
             </div>
             <div class="flex-col gap-4">
-              ${(s.materiales||[]).map(m=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px"><span style="color:var(--text-2)">${tcH(m.nombre||m.name||'—')}</span><span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeStr(m.unit||m.unidad,'')}</span></div>`).join('')}
+              ${(s.materiales||[]).map(m=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px"><span style="color:var(--text-2)">${tcH(m.nombre||m.name||'—')}</span><span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeH(m.unit||m.unidad,'')}</span></div>`).join('')}
             </div>
             ${s.estado==='rechazado'&&s.notas?`<div style="font-size:12px;color:var(--text-3);margin-top:10px">Motivo: ${escapeHtml(s.notas)}</div>`:''}
             ${porAceptar?`<div style="font-size:12px;color:var(--text-3);margin-top:10px">Bodega ya te envió este material. Revísalo y acéptalo en el aviso de material.</div>`:''}
@@ -968,7 +971,7 @@ function renderItemCard(item) {
   const bajo=item.stock>0&&item.stock<=item.minStock;
   const agotado=item.stock<=0;   // negativo = descuadre, se marca igual que agotado
   const color=agotado?'#ef4444':bajo?'#fbbf24':'var(--text)';
-  const codigos=[item.sapCode?`SAP ${item.sapCode}`:'',item.axCode?`AX ${item.axCode}`:'',`Mín ${item.minStock}`].filter(Boolean).join(' · ');
+  const codigos=[item.sapCode?`SAP ${escapeHtml(item.sapCode)}`:'',item.axCode?`AX ${escapeHtml(item.axCode)}`:'',`Mín ${item.minStock}`].filter(Boolean).join(' · ');
   return `<div class="bod-item-row ${agotado?'crit':bajo?'warn':''}" data-item="${item.id}">
     <div class="bod-item-head">
       <div style="flex:1;min-width:0">
@@ -981,7 +984,7 @@ function renderItemCard(item) {
       </div>
       <div style="text-align:right;flex-shrink:0">
         <div class="ds-num-md" style="color:${color}">${item.stock}</div>
-        <div style="font-size:11px;color:var(--text-4);margin-top:4px">${safeStr(item.unit,'')}</div>
+        <div style="font-size:11px;color:var(--text-4);margin-top:4px">${safeH(item.unit,'')}</div>
       </div>
       <svg class="bod-item-chevron" viewBox="0 0 24 24" fill="none" stroke="var(--text-4)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0;transition:transform .2s"><polyline points="9 18 15 12 9 6"/></svg>
     </div>
@@ -1007,7 +1010,7 @@ function renderHistorial() {
   const sec = (titulo, n) => `<div class="bod-sec"><div class="ds-sec">${titulo}</div><span class="bod-count">${n}</span></div>`;
   const lineas = (items, max) => `
     <div class="flex-col gap-4">
-      ${(items||[]).slice(0,max).map(m=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><span style="color:var(--text-2)">${tcH(m.nombre||m.name||'—')}${m.requiereSerial&&m.seriales?.length?` <span style="color:var(--text-4)">(${m.seriales.length} series)</span>`:''}</span><span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeStr(m.unit,'')}</span></div>`).join('')}
+      ${(items||[]).slice(0,max).map(m=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><span style="color:var(--text-2)">${tcH(m.nombre||m.name||'—')}${m.requiereSerial&&m.seriales?.length?` <span style="color:var(--text-4)">(${m.seriales.length} series)</span>`:''}</span><span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeH(m.unit,'')}</span></div>`).join('')}
       ${(items||[]).length>max?`<div style="font-size:11px;color:var(--text-4)">+${(items||[]).length-max} más</div>`:''}
     </div>`;
 
@@ -1018,7 +1021,7 @@ function renderHistorial() {
         ${devoluciones.map(d=>`
           <div class="ds-card" style="border-color:rgba(45,212,191,.35)">
             <div style="margin-bottom:10px">
-              <div style="font-size:14px;font-weight:600">${safeStr(d.tecnicoNombre)}</div>
+              <div style="font-size:14px;font-weight:600">${safeH(d.tecnicoNombre)}</div>
               <div style="font-size:11px;color:var(--text-4);margin-top:2px">${fmtDate(d.fecha)} · Devuelve material</div>
             </div>
             ${lineas(d.items, 99)}
@@ -1071,8 +1074,8 @@ function renderHistorial() {
             <div class="ds-card">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px">
                 <div style="min-width:0">
-                  <div style="font-size:14px;font-weight:600">${safeStr(s.tecnicoNombre||s.usuarioResponsable)}</div>
-                  <div style="font-size:11px;color:var(--text-4);margin-top:2px">${fmtDate(s.fecha)} · ${safeStr(s.placaVehiculo,'—')}</div>
+                  <div style="font-size:14px;font-weight:600">${safeH(s.tecnicoNombre||s.usuarioResponsable)}</div>
+                  <div style="font-size:11px;color:var(--text-4);margin-top:2px">${fmtDate(s.fecha)} · ${safeH(s.placaVehiculo,'—')}</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-shrink:0">
                   <button class="btn-action outline" style="height:30px;padding:0 12px;font-size:11px;width:auto;flex:0 0 auto" onclick="window.__bodega._verMemo('${s.id}')">Memo</button>
@@ -1277,7 +1280,7 @@ function verDetalleDevolucion(id){
         <button class="icon-btn" id="dd-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="15 18 9 12 15 6"/></svg></button>
         <div style="flex:1">
           <div class="section-title">Revisar devolución</div>
-          <div style="font-size:11px;color:var(--text-4)">${safeStr(d.tecnicoNombre)} · ${fmtDate(d.fecha)}</div>
+          <div style="font-size:11px;color:var(--text-4)">${safeH(d.tecnicoNombre)} · ${fmtDate(d.fecha)}</div>
         </div>
       </div>
 
@@ -1348,7 +1351,7 @@ function verDetalleDevolucion(id){
 // Memo de devolución con sellos digitales (técnico / asistente)
 function mostrarMemoDevolucion(d){
   const AC = d.area==='AMI' ? '#c98a00' : d.area==='ReclamosSIGET' ? '#be185d' : d.area==='CAMBIOS' ? '#0d9488' : '#7c5cd6';
-  const CAMPANA_LABEL = { CAMBIOS:'Cambio de Medidores', AMI:'AMI', Caracterizacion:'Caracterización de la Carga', ReclamosSIGET:'Reclamos SIGET' };
+  const CAMPANA_LABEL = { CAMBIOS:'Cambio de medidores', AMI:'AMI', Caracterizacion:'Caracterización de la Carga', ReclamosSIGET:'Reclamos SIGET' };
   const fechaDev = d.fechaDevolucion?.toDate ? d.fechaDevolucion.toDate() : new Date();
   const fechaApr = d.fechaAprobacion?.toDate ? d.fechaAprobacion.toDate() : (d.fechaAprobacion||new Date());
   const fmt = dt => { try{ return dt.toLocaleDateString('es-SV',{day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch{ return '—'; } };
@@ -1360,11 +1363,11 @@ function mostrarMemoDevolucion(d){
       <div style="text-align:center;border-bottom:2px solid ${AC};padding-bottom:14px;margin-bottom:16px">
         <div style="font-size:20px;font-weight:800;color:${AC}">INNOVA</div>
         <div style="font-size:11px;color:#555;margin-top:2px">Constancia de devolución de material</div>
-        <div style="font-size:12px;font-weight:700;margin-top:6px">${CAMPANA_LABEL[d.area]||d.area}</div>
+        <div style="font-size:12px;font-weight:700;margin-top:6px">${escapeHtml(CAMPANA_LABEL[d.area]||d.area)}</div>
       </div>
       <div style="font-size:12px;margin-bottom:14px">
-        <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="color:#777">Técnico que devuelve:</span><span style="font-weight:700">${safeStr(d.tecnicoNombre)}</span></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="color:#777">Recibido por:</span><span style="font-weight:700">${safeStr(d.aprobadoPor)}</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="color:#777">Técnico que devuelve:</span><span style="font-weight:700">${safeH(d.tecnicoNombre)}</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="color:#777">Recibido por:</span><span style="font-weight:700">${safeH(d.aprobadoPor)}</span></div>
         ${d.nota?`<div style="margin-top:6px;color:#555;font-style:italic">Nota: ${escapeHtml(safeStr(d.nota))}</div>`:''}
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px">
@@ -1375,20 +1378,20 @@ function mostrarMemoDevolucion(d){
         <tbody>
           ${(d.items||[]).map(m=>`
             <tr style="border-bottom:1px solid #eee">
-              <td style="padding:6px 4px">${safeStr(m.nombre||m.name)}${m.requiereSerial&&(m.seriales||[]).length?`<div style="font-size:10px;color:#888;font-family:monospace;margin-top:2px">${m.seriales.join(', ')}</div>`:''}</td>
-              <td style="text-align:center;padding:6px 4px;font-weight:700">${m.cantidad} ${safeStr(m.unit,'')}</td>
+              <td style="padding:6px 4px">${safeH(m.nombre||m.name)}${m.requiereSerial&&(m.seriales||[]).length?`<div style="font-size:10px;color:#888;font-family:monospace;margin-top:2px">${escapeHtml(m.seriales.join(', '))}</div>`:''}</td>
+              <td style="text-align:center;padding:6px 4px;font-weight:700">${m.cantidad} ${safeH(m.unit,'')}</td>
             </tr>`).join('')}
         </tbody>
       </table>
       <div style="display:flex;gap:12px;margin-top:24px">
         <div style="flex:1;text-align:center;padding:10px;border:1px dashed ${AC};border-radius:8px">
           <div style="font-size:10px;color:#888">Devuelto digitalmente</div>
-          <div style="font-size:12px;font-weight:700;margin-top:3px">${safeStr(d.tecnicoNombre)}</div>
+          <div style="font-size:12px;font-weight:700;margin-top:3px">${safeH(d.tecnicoNombre)}</div>
           <div style="font-size:9px;color:#aaa;margin-top:2px">${fmt(fechaDev)}</div>
         </div>
         <div style="flex:1;text-align:center;padding:10px;border:1px dashed ${AC};border-radius:8px">
           <div style="font-size:10px;color:#888">Recibido digitalmente</div>
-          <div style="font-size:12px;font-weight:700;margin-top:3px">${safeStr(d.aprobadoPor)}</div>
+          <div style="font-size:12px;font-weight:700;margin-top:3px">${safeH(d.aprobadoPor)}</div>
           <div style="font-size:9px;color:#aaa;margin-top:2px">${fmt(fechaApr)}</div>
         </div>
       </div>
@@ -1471,13 +1474,13 @@ function renderSolicitudes() {
     return `<div class="ds-card" style="border-color:${b.border}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px">
         <div style="min-width:0">
-          <div style="font-size:14px;font-weight:600">${safeStr(s.usuarioNombre)}</div>
+          <div style="font-size:14px;font-weight:600">${safeH(s.usuarioNombre)}</div>
           <div style="font-size:11px;color:var(--text-4);margin-top:2px">${fmtDate(s.fecha)}</div>
         </div>
         <span class="estado-badge ${b.cls}" style="flex-shrink:0">${b.label}</span>
       </div>
       <div class="flex-col gap-4">
-        ${(s.materiales||[]).map(m=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><span style="color:var(--text-2)">${tcH(m.nombre||m.name||'—')}</span><span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeStr(m.unit||m.unidad,'')}</span></div>`).join('')}
+        ${(s.materiales||[]).map(m=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><span style="color:var(--text-2)">${tcH(m.nombre||m.name||'—')}</span><span style="font-weight:600;white-space:nowrap">${m.cantidad} ${safeH(m.unit||m.unidad,'')}</span></div>`).join('')}
       </div>
       ${actions?`<div style="display:flex;gap:8px;margin-top:12px">
         <button class="btn-action" style="flex:1;height:40px;font-size:12px;border:1px solid var(--bod-border);background:var(--bod-glass);color:var(--bod-light)" onclick="window.__bodega.aprobarSolicitud('${s.id}')">
@@ -1567,7 +1570,7 @@ async function verSeriales(itemId) {
             ${s.estado==='disponible'?'Disponible':'Despachado'}
           </div>
         </div>
-        ${s.usuarioDespacho?`<div style="font-size:10px;color:var(--text-4);margin-top:4px">→ ${s.usuarioDespacho} · ${fmtDate(s.fechaSalida)}</div>`:''}
+        ${s.usuarioDespacho?`<div style="font-size:10px;color:var(--text-4);margin-top:4px">→ ${escapeHtml(s.usuarioDespacho)} · ${fmtDate(s.fechaSalida)}</div>`:''}
       </div>`).join('');
   }
 
@@ -1617,7 +1620,7 @@ function abrirDevolucion(salida) {
   const sheet=document.createElement('div');
   sheet.className='sheet-backdrop open bod-scope';
   sheet.innerHTML=`<div class="sheet"><div class="sheet-handle"></div>
-    <div class="sheet-title">Devolución — ${safeStr(salida.usuarioResponsable)}</div>
+    <div class="sheet-title">Devolución — ${safeH(salida.usuarioResponsable)}</div>
     <div class="sheet-body">
       ${(salida.items||[]).map(i=>{
         const d = selDev[i.itemId];
@@ -1777,8 +1780,8 @@ function abrirDespacho(solicitud=null) {
     instalador:'',
     placa:solicitud?.placaVehiculo&&PLACAS.includes(solicitud.placaVehiculo)?solicitud.placaVehiculo:(solicitud?.placaVehiculo?'__otro__':''),
     placaOtro:solicitud?.placaVehiculo&&!PLACAS.includes(solicitud.placaVehiculo)?solicitud.placaVehiculo:'',
-    fechaSol:new Date().toISOString().split('T')[0],
-    fechaEnt:new Date().toISOString().split('T')[0]
+    fechaSol:hoyLocal(),
+    fechaEnt:hoyLocal()
   };
   let sel=[];
   if(solicitud?.materiales?.length){
@@ -1824,19 +1827,19 @@ function abrirDespacho(solicitud=null) {
           <div class="form-field">
             <div class="form-label">Técnico que recibe *</div>
             <div style="position:relative">
-              <input class="form-input" id="hdr-resp" value="${hdr.responsable}" placeholder="Escribe para buscar…" autocomplete="off"/>
+              <input class="form-input" id="hdr-resp" value="${escapeHtml(hdr.responsable)}" placeholder="Escribe para buscar…" autocomplete="off"/>
               <div id="hdr-resp-lista" class="bod-ac-lista"></div>
             </div>
           </div>
           ${esCampanaNueva?`
           <div class="form-field">
             <div class="form-label">Usuario responsable</div>
-            <input class="form-input" id="hdr-usuario" value="${hdr.usuarioResp||''}" placeholder="Usuario asignado (opcional)" autocomplete="off"/>
+            <input class="form-input" id="hdr-usuario" value="${escapeHtml(hdr.usuarioResp||'')}" placeholder="Usuario asignado (opcional)" autocomplete="off"/>
           </div>
           <div class="form-field">
             <div class="form-label">Pareja / acompañante</div>
             <div style="position:relative">
-              <input class="form-input" id="hdr-pareja" value="${hdr.pareja}" placeholder="Escribe para buscar…" autocomplete="off"/>
+              <input class="form-input" id="hdr-pareja" value="${escapeHtml(hdr.pareja)}" placeholder="Escribe para buscar…" autocomplete="off"/>
               <div id="hdr-pareja-lista" class="bod-ac-lista"></div>
             </div>
           </div>`:''}
@@ -1855,11 +1858,11 @@ function abrirDespacho(solicitud=null) {
               ${PLACAS.map(p=>`<div class="select-chip ${hdr.placa===p?'active':''}" data-val="${p}">${p}</div>`).join('')}
               <div class="select-chip ${hdr.placa==='__otro__'?'active':''}" data-val="__otro__">Otra</div>
             </div>
-            <input class="form-input" id="hdr-placa-otro" style="margin-top:8px;display:${hdr.placa==='__otro__'?'':'none'}" placeholder="Ingresa la placa" value="${hdr.placaOtro}"/>
+            <input class="form-input" id="hdr-placa-otro" style="margin-top:8px;display:${hdr.placa==='__otro__'?'':'none'}" placeholder="Ingresa la placa" value="${escapeHtml(hdr.placaOtro)}"/>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-            <div class="form-field"><div class="form-label">Fecha solicitud</div><input class="form-input" id="hdr-fsol" type="date" value="${hdr.fechaSol}"/></div>
-            <div class="form-field"><div class="form-label">Fecha entrega</div><input class="form-input" id="hdr-fent" type="date" value="${hdr.fechaEnt}"/></div>
+            <div class="form-field"><div class="form-label">Fecha solicitud</div><input class="form-input" id="hdr-fsol" type="date" value="${escapeHtml(hdr.fechaSol)}"/></div>
+            <div class="form-field"><div class="form-label">Fecha entrega</div><input class="form-input" id="hdr-fent" type="date" value="${escapeHtml(hdr.fechaEnt)}"/></div>
           </div>
         </div>
       </div>
@@ -1881,7 +1884,7 @@ function abrirDespacho(solicitud=null) {
         const q = safeStr(filtro,'').toLowerCase().trim();
         const matches = tecnicos_.filter(t => safeStr(t.displayName).toLowerCase().includes(q));
         if (!matches.length) { lista.style.display='none'; return; }
-        lista.innerHTML = matches.map(t=>`<div class="ac-opt" data-nombre="${safeStr(t.displayName)}">${safeStr(t.displayName)}</div>`).join('');
+        lista.innerHTML = matches.map(t=>`<div class="ac-opt" data-nombre="${safeH(t.displayName)}">${safeH(t.displayName)}</div>`).join('');
         lista.style.display='block';
         lista.querySelectorAll('.ac-opt').forEach(opt=>{
           opt.addEventListener('click',()=>{ input.value=opt.dataset.nombre; lista.style.display='none'; });
@@ -1988,7 +1991,7 @@ function abrirDespacho(solicitud=null) {
             <div style="font-size:14px;font-weight:600;line-height:1.3">${tcH(item.name)}</div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
               ${item.requiereSerial?'<span class="estado-badge muted">Serial</span>':''}
-              <span style="font-size:12px;color:${sinDisp?'var(--text-4)':'var(--text-3)'}">${Math.max(0,disp)} ${safeStr(item.unit,'')} disponibles${reservado>0?` · ${reservado} reservados`:''}</span>
+              <span style="font-size:12px;color:${sinDisp?'var(--text-4)':'var(--text-3)'}">${Math.max(0,disp)} ${safeH(item.unit,'')} disponibles${reservado>0?` · ${reservado} reservados`:''}</span>
             </div>
           </div>
           ${ag?`<span class="bod-add ok">&#10003;</span>`:sinDisp?`<span class="estado-badge crit">${item.stock>0?'Reservado':'Agotado'}</span>`:`<span class="bod-add">+</span>`}
@@ -2403,7 +2406,7 @@ function abrirDespacho(solicitud=null) {
 
 // ── Memo oficial DELSUR ───────────────────────────
 // ── Memo INNOVA para AMI y Caracterización ────────
-const CAMPANA_LABEL = { CAMBIOS:'Cambio de Medidores', AMI:'AMI', Caracterizacion:'Caracterización de la Carga', ReclamosSIGET:'Reclamos SIGET' };
+const CAMPANA_LABEL = { CAMBIOS:'Cambio de medidores', AMI:'AMI', Caracterizacion:'Caracterización de la Carga', ReclamosSIGET:'Reclamos SIGET' };
 
 // Expande las series de un item de salida para listarlas explícitas
 function seriesDeItem(it) {
@@ -2454,7 +2457,7 @@ function showMemoCampana(salida) {
           <div style="background:rgba(255,255,255,.02);border-left:2px solid ${AC};margin:2px 0 6px 8px;padding:6px 10px;border-radius:0 6px 6px 0">
             <div style="font-size:8px;font-weight:800;color:${AC};text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Series entregadas · ${m.series.length}</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:3px">
-              ${m.series.map(s=>`<div style="font-family:monospace;font-size:10px;color:var(--text-2);background:rgba(255,255,255,.03);border-radius:4px;padding:2px 6px;text-align:center">${s}</div>`).join('')}
+              ${m.series.map(s=>`<div style="font-family:monospace;font-size:10px;color:var(--text-2);background:rgba(255,255,255,.03);border-radius:4px;padding:2px 6px;text-align:center">${escapeHtml(s)}</div>`).join('')}
             </div>
           </div></td></tr>`
       : '';
@@ -2467,7 +2470,7 @@ function showMemoCampana(salida) {
   const dato = (k,v) => `
     <div style="display:flex;gap:10px;align-items:baseline">
       <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--text-4);min-width:112px">${k}</div>
-      <div style="font-weight:600;font-size:12px;flex:1;border-bottom:1px dashed var(--border-md);padding-bottom:3px">${v||'—'}</div>
+      <div style="font-weight:600;font-size:12px;flex:1;border-bottom:1px dashed var(--border-md);padding-bottom:3px">${v?escapeHtml(v):'—'}</div>
     </div>`;
 
   // Sello digital: si hay fecha, se muestra como comprobante; si no, línea de firma
@@ -2476,7 +2479,7 @@ function showMemoCampana(salida) {
       return `<div style="flex:1;text-align:center">
         <div style="height:38px;border-bottom:1.5px solid var(--text-3);margin-bottom:6px"></div>
         <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:${AC}">${rol}</div>
-        <div style="font-size:11px;font-weight:600;margin-top:2px">${nom||'—'}</div>
+        <div style="font-size:11px;font-weight:600;margin-top:2px">${nom?escapeHtml(nom):'—'}</div>
       </div>`;
     }
     return `<div style="flex:1;text-align:center">
@@ -2485,8 +2488,8 @@ function showMemoCampana(salida) {
           <svg viewBox="0 0 24 24" fill="none" stroke="${AC}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><polyline points="20 6 9 17 4 12"/></svg>
           <span style="font-size:8px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:${AC}">${texto}</span>
         </div>
-        <div style="font-size:11px;font-weight:700;line-height:1.2">${nom||'—'}</div>
-        <div style="font-size:8.5px;color:var(--text-4);margin-top:2px">${fecha}</div>
+        <div style="font-size:11px;font-weight:700;line-height:1.2">${nom?escapeHtml(nom):'—'}</div>
+        <div style="font-size:8.5px;color:var(--text-4);margin-top:2px">${escapeHtml(fecha)}</div>
       </div>
       <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-4);margin-top:5px">${rol}</div>
     </div>`;
@@ -2565,7 +2568,7 @@ function imprimirCampana(m) {
          </td></tr>`
       : '';
     return `<tr>
-      <td style="border:0.4pt solid #000;padding:1.5mm 2mm;font-size:9pt;text-transform:uppercase">${(it.nombre||'').toUpperCase()}</td>
+      <td style="border:0.4pt solid #000;padding:1.5mm 2mm;font-size:9pt;text-transform:uppercase">${escapeHtml((it.nombre||'').toUpperCase())}</td>
       <td style="border:0.4pt solid #000;padding:1.5mm 2mm;font-size:9pt;text-align:right;font-weight:bold;width:28mm">${it.cantidad} ${escapeHtml(it.unit)}</td>
     </tr>${serie}`;
   }).join('');
@@ -2604,10 +2607,10 @@ function imprimirCampana(m) {
 
     <div class="firmas">
       ${m.selloEntregaFecha
-        ? `<div class="firma"><div class="sello"><div class="sello-tit">&#10003; Entregado digitalmente</div><div class="sello-nom">${escapeHtml(m.entrega||'')}</div><div class="sello-fec">${m.selloEntregaFecha}</div></div><div class="rol">Entrega</div></div>`
+        ? `<div class="firma"><div class="sello"><div class="sello-tit">&#10003; Entregado digitalmente</div><div class="sello-nom">${escapeHtml(m.entrega||'')}</div><div class="sello-fec">${escapeHtml(m.selloEntregaFecha)}</div></div><div class="rol">Entrega</div></div>`
         : `<div class="firma"><div class="linea"></div><div class="rol">Entrega</div><div class="nom">${escapeHtml(m.entrega||'')}</div></div>`}
       ${m.selloRecibeFecha
-        ? `<div class="firma"><div class="sello"><div class="sello-tit">&#10003; Aceptado digitalmente</div><div class="sello-nom">${escapeHtml(m.selloRecibeNombre||m.recibe||'')}</div><div class="sello-fec">${m.selloRecibeFecha}</div></div><div class="rol">Recibe</div></div>`
+        ? `<div class="firma"><div class="sello"><div class="sello-tit">&#10003; Aceptado digitalmente</div><div class="sello-nom">${escapeHtml(m.selloRecibeNombre||m.recibe||'')}</div><div class="sello-fec">${escapeHtml(m.selloRecibeFecha)}</div></div><div class="rol">Recibe</div></div>`
         : `<div class="firma"><div class="linea"></div><div class="rol">Recibe</div><div class="nom">${escapeHtml(m.recibe||'')}</div></div>`}
     </div>
 
@@ -2615,7 +2618,7 @@ function imprimirCampana(m) {
       <tr><td class="lbl">Usuario responsable:</td><td class="val">${escapeHtml(m.usuarioResp||'')}</td></tr>
       <tr><td class="lbl">Persona que retira:</td><td class="val">${escapeHtml(m.recibe||'')}</td></tr>
       <tr><td class="lbl">Acompañante:</td><td class="val">${escapeHtml(m.pareja||'')}</td></tr>
-      <tr><td class="lbl">Vehículo:</td><td class="val">${m.vehiculo||''}</td><td class="lbl" style="width:24mm;padding-left:6mm">Fecha:</td><td class="val">${m.fecha||''}</td></tr>
+      <tr><td class="lbl">Vehículo:</td><td class="val">${escapeHtml(m.vehiculo||'')}</td><td class="lbl" style="width:24mm;padding-left:6mm">Fecha:</td><td class="val">${escapeHtml(m.fecha||'')}</td></tr>
     </table>
 
     <div class="tit">Material entregado</div>
@@ -2787,7 +2790,7 @@ function exportarInventario() {
   XLSX.utils.book_append_sheet(wb, ws, campana.substring(0,28));
 
   const label = (CAMPANA_COLORS[campana]?.label || campana).replace(/[^\w]/g,'_');
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = hoyLocal();
   XLSX.writeFile(wb, `Existencias_${label}_${hoy}.xlsx`);
   toast('Existencias exportadas', 'ok');
 }
@@ -2861,10 +2864,10 @@ function abrirImportar() {
 
       sheet.querySelector('#imp-preview').innerHTML=`
         <div style="padding:12px;background:var(--bod-glass);border:1px solid var(--bod-border);border-radius:12px;margin-bottom:12px">
-          <div style="font-size:13px;font-weight:700;color:var(--bod-light);margin-bottom:4px">${parsedRows.length} items detectados</div>
+          <div style="font-size:13px;font-weight:700;color:var(--bod-light);margin-bottom:4px">${parsedRows.length} material${parsedRows.length === 1 ? '' : 'es'} detectado${parsedRows.length === 1 ? '' : 's'}</div>
           <div style="font-size:11px;color:var(--text-4)">Revisa y confirma la importación</div>
         </div>
-        <button class="btn-primary full bod" id="imp-confirmar"><span id="imp-lbl">Importar ${parsedRows.length} items</span></button>`;
+        <button class="btn-primary full bod" id="imp-confirmar"><span id="imp-lbl">Importar ${parsedRows.length} material${parsedRows.length === 1 ? '' : 'es'}</span></button>`;
 
       sheet.querySelector('#imp-confirmar').addEventListener('click',()=>ejecutarImport(sheet,parsedRows));
     } catch(err){
@@ -2966,9 +2969,9 @@ function abrirNuevoItem(itemId=null) {
     <div class="sheet-title">${item?'Editar item':'Nuevo item'}</div>
     <div class="sheet-body">
       <div class="form-field"><div class="form-label">Nombre *</div><input class="form-input" id="ni-nombre" value="${tcH(item?.name||'')}" placeholder="Ej. Medidor monofásico"/></div>
-      <div class="form-field"><div class="form-label">Código SAP</div><input class="form-input" id="ni-sap" value="${safeStr(item?.sapCode,'')}" placeholder="SAP"/></div>
-      <div class="form-field"><div class="form-label">Código AX</div><input class="form-input" id="ni-ax" value="${safeStr(item?.axCode,'')}" placeholder="AX"/></div>
-      <div class="form-field"><div class="form-label">Unidad *</div><input class="form-input" id="ni-unit" value="${safeStr(item?.unit,'')}" placeholder="Ej. unidades, metros"/></div>
+      <div class="form-field"><div class="form-label">Código SAP</div><input class="form-input" id="ni-sap" value="${safeH(item?.sapCode,'')}" placeholder="SAP"/></div>
+      <div class="form-field"><div class="form-label">Código AX</div><input class="form-input" id="ni-ax" value="${safeH(item?.axCode,'')}" placeholder="AX"/></div>
+      <div class="form-field"><div class="form-label">Unidad *</div><input class="form-input" id="ni-unit" value="${safeH(item?.unit,'')}" placeholder="Ej. unidades, metros"/></div>
       <div class="form-field">
         <div class="form-label">Área *</div>
         <div class="select-row" id="ni-area-row">
@@ -3102,7 +3105,7 @@ function abrirEntrada(itemId) {
     <div class="sheet-body">
       <div style="background:var(--glass);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;margin-bottom:16px">
         <div style="font-size:14px;font-weight:700">${tcH(item?.name||'—')}</div>
-        <div style="font-size:11px;color:var(--text-4);margin-top:3px">Stock actual: ${item?.stock||0} ${safeStr(item?.unit,'')}</div>
+        <div style="font-size:11px;color:var(--text-4);margin-top:3px">Stock actual: ${item?.stock||0} ${safeH(item?.unit,'')}</div>
       </div>
       ${esSerial?`
       <div class="form-field">
@@ -3285,7 +3288,7 @@ function abrirEntrada(itemId) {
       sheet.remove();renderInventario();
       const msg=huboReintegro
         ? `Entrada: +${cantidad}${reintegradas.length?` (${reintegradas.length} reintegrada${reintegradas.length>1?'s':''})`:''}`
-        : `Entrada registrada: +${cantidad} ${safeStr(item?.unit,'')}`;
+        : `Entrada registrada: +${cantidad} ${safeH(item?.unit,'')}`;
       toast(msg, 'ok');
     }catch(err){errEl.textContent=`Error: ${err.message}`;errEl.style.display='block';setLoading('btn-ent-lbl','Registrar entrada',false);}
   });

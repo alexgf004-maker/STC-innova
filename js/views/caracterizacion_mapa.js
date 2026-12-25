@@ -75,7 +75,7 @@ export async function init(container, session) {
   container.scrollTop = 0;
   const lupa = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
   container.innerHTML = `
-    <div id="crc-wrapper" style="position:fixed;top:var(--topbar-h,62px);left:0;right:0;bottom:var(--navbar-h,72px);z-index:1">
+    <div id="crc-wrapper" style="position:fixed;top:calc(var(--topbar-h,62px) + var(--avisos-h,0px));left:0;right:0;bottom:var(--navbar-h,72px);z-index:1">
       <div id="crc-leaflet" style="width:100%;height:100%"></div>
 
       <div class="mapa-controls-top" style="right:12px;flex-wrap:wrap">
@@ -180,7 +180,7 @@ function ajustarTamano() {
   const topbar = document.querySelector('.topbar');
   const navbar = document.querySelector('.navbar');
   if (window.innerWidth >= 768) {
-    w.style.top = (topbar ? topbar.offsetHeight : 56) + 'px';
+    w.style.top = `calc(${topbar ? topbar.offsetHeight : 56}px + var(--avisos-h, 0px))`;
     w.style.bottom = '0px';
     w.style.left = (navbar ? navbar.offsetWidth : 200) + 'px';
     w.style.right = '0px';
@@ -188,7 +188,7 @@ function ajustarTamano() {
     // En móvil el mapa llega hasta abajo y el menú flota encima (antes el
     // mapa se cortaba arriba del menú y quedaba una franja vacía). Lo que va
     // pegado abajo (leyenda, zoom, botones, panel) sube con --nav-espacio.
-    if (topbar) w.style.top = topbar.offsetHeight + 'px';
+    if (topbar) w.style.top = `calc(${topbar.offsetHeight}px + var(--avisos-h, 0px))`;
     w.style.bottom = '0px';
     if (navbar) w.style.setProperty('--nav-espacio', navbar.offsetHeight + 'px');
   }

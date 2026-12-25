@@ -1183,6 +1183,7 @@ textarea.form-input {
   gap: 10px; cursor: pointer;
   transition: background .15s;
   -webkit-tap-highlight-color: transparent;
+  overflow-wrap: anywhere;   /* un nombre largo sin espacios no se sale ni se mete bajo la etiqueta */
 }
 .orden-card:active { background: var(--glass-hov); }
 .orden-card.sin-actualizar {
@@ -1270,6 +1271,7 @@ textarea.form-input {
   font-size: 10px; font-weight: 700; letter-spacing: .05em;
   text-transform: uppercase; padding: 4px 10px; border-radius: 10px;
   border: 1px solid;
+  overflow-wrap: normal;   /* la etiqueta no se parte letra por letra dentro de .orden-card */
 }
 .estado-badge.ok         { color: var(--ok);         border-color: rgba(34,197,94,.3);  background: rgba(34,197,94,.08); }
 .estado-badge.ok-outline { color: var(--ok);         border-color: rgba(34,197,94,.2);  background: transparent; }
@@ -2767,8 +2769,7 @@ body[data-area="fb"] {           /* Factibilidades: rosa */
 
 /* ── Material por recibir (técnico): ventana y franja en toda la app ── */
 .am-franja {
-  position: fixed; z-index: 950; left: 12px; right: 12px;
-  top: calc(var(--topbar-h, 62px) + 8px);
+  position: relative; z-index: 18; flex-shrink: 0; margin: 8px 12px 4px;
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px;
   border: 1px solid rgba(251,191,36,.55); background: #3d2a07; color: #fde68a;
   font-family: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;

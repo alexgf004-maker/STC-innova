@@ -219,8 +219,13 @@ function renderTecnico(container, session, esInicio) {
       if (t) import('./mantenimiento_formato.js').then(m => m.abrirFormato({ session, cfg, trabajo: t }));
     });
   };
-  offs_.push(db.collection(COL_TRABAJOS).where('estado', '==', 'terminado').onSnapshot(snap => {
-    terminados = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  // Solo los terminados en los últimos DIAS_FORMATO días (antes bajaba TODOS los de la
+  // historia, con las firmas del formato, cada vez que se abría el Inicio). Un trabajo
+  // terminado siempre lleva `fin` (la jornada y la oficina lo ponen al terminarlo); se
+  // filtra por un solo campo para no necesitar un índice compuesto.
+  const desdeFormatos = claveDia(new Date(Date.now() - DIAS_FORMATO * 86400000));
+  offs_.push(db.collection(COL_TRABAJOS).where('fin', '>=', desdeFormatos).onSnapshot(snap => {
+    terminados = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => t.estado === 'terminado');
     pintarFormatos();
   }, err => console.warn('[mantenimiento] trabajos terminados:', err.message)));
 
