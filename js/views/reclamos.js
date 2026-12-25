@@ -17,7 +17,8 @@
  */
 
 import { db } from '../firebase.js';
-import { toast, hoyLocal } from '../ui.js';
+import { toast, hoyLocal, guardarConEspera } from '../ui.js';
+import { leer } from '../vivo.js';
 
 let container_ = null;
 let session_   = null;
@@ -91,8 +92,9 @@ async function cargar() {
   try {
     // Todos ven todo el historial. El técnico solo consulta (no edita);
     // el admin/asistente pueden registrar y descargar.
-    const snap = await db.collection('reclamos_siget').get();
-    registros_ = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Listener compartido (js/vivo.js): al volver a entrar no se descarga todo
+    // otra vez; solo llega lo nuevo. Antes cada visita releía todo el historial.
+    registros_ = [...await leer('reclamos_siget', () => db.collection('reclamos_siget'))];
     registros_.sort((a, b) => (msDe(b.fecha) - msDe(a.fecha)));
     renderResumen();
     renderLista();
@@ -290,12 +292,13 @@ async function guardar() {
       tecnicoNombre: session_.displayName,
       fecha: firebase.firestore.Timestamp.now(),
     };
-    const ref = await db.collection('reclamos_siget').add(doc);
+    const ref = db.collection('reclamos_siget').doc();
+    const r = await guardarConEspera(ref.set(doc));   // sin señal: avisa y sigue
     registros_.unshift({ id: ref.id, ...doc });
     cerrarSheet();
     renderResumen();
     renderLista();
-    toast('Orden registrada', 'ok');
+    if (r === 'ok') toast('Orden registrada', 'ok');
   } catch (e) {
     btn.disabled = false;
     sheet.querySelector('#rc-guardar-lbl').textContent = 'Reintentar';

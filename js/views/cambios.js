@@ -10,7 +10,7 @@
 
 import { db } from '../firebase.js';
 import { leer, suscribir, tecnicosActivos } from '../vivo.js';
-import { toast, escapeHtml } from '../ui.js';
+import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { etiquetaOrden, textoEspecial, esTelegestionado } from '../especiales.js';
@@ -1414,14 +1414,17 @@ function verOrden(id) {
 async function marcarHecha(id) {
   const orden = ordenes.find(o => o.id === id);
   if (!orden) return;
+  // Igual que en el mapa: se marca realizada sin declarar material. Antes abría
+  // la pantalla de consumo (consumo.js), que nunca encontraba los medidores del
+  // técnico y no dejaba confirmar; además bajaba todo el historial de bodega.
+  if (!confirm('¿Marcar como realizada?\n\nLa orden queda como realizada y pasa a confirmación.')) return;
 
-  // Obtener pareja del día ANTES de abrir el consumo
+  // Pareja del día (misma pareja Y misma área: "Pareja 2" existe en varias áreas)
   let parejaDelDia = [session_.displayName];
   try {
     const destino = session_.asignacionActual?.destino;
     const area = session_.asignacionActual?.area;
     if (destino && area) {
-      // Filtrar también por área: "Pareja 2" existe en varias áreas.
       const snap = await db.collection('users')
         .where('asignacionActual.destino', '==', destino)
         .where('asignacionActual.area', '==', area)
@@ -1431,22 +1434,22 @@ async function marcarHecha(id) {
   } catch { /* sin conexión — usar solo nombre propio */ }
 
   try {
-    const { abrirConsumoOrden } = await import('../consumo.js');
-    abrirConsumoOrden({
-      orden:   { ...orden, id, parejaDelDia },
-      modulo:  'cambios',
-      session: session_,
-      db,
-      onSuccess: async ({ actualizadoDelsur }) => {
-        const idx = ordenes.findIndex(o => o.id === id);
-        if (idx !== -1) ordenes[idx] = { ...ordenes[idx], estadoCampo: 'hecha', actualizadaDelsur: actualizadoDelsur, parejaDelDia };
-        invalidateOrdenes();
-        renderTab();
-      }
-    });
-  } catch(err) {
+    const datos = {
+      estadoCampo: 'hecha',
+      fechaHecha:  firebase.firestore.Timestamp.now(),
+      hechaPor:    session_.displayName,
+      parejaDelDia,
+    };
+    const r = await guardarConEspera(db.collection('cambios_ordenes').doc(id).update(datos));
+    const idx = ordenes.findIndex(o => o.id === id);
+    if (idx !== -1) ordenes[idx] = { ...ordenes[idx], ...datos };
+    invalidateOrdenes();
+    closeSheet('sheet-orden');
+    renderTab();
+    if (r === 'ok') toast('Orden realizada', 'ok');
+  } catch (err) {
     console.error('[cambios] marcarHecha error:', err);
-    toast('Error al cargar formulario: ' + err.message, 'error');
+    toast('Error al guardar: ' + err.message, 'error');
   }
 }
 

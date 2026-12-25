@@ -1647,9 +1647,11 @@ async function guardarOrdenCampoMapa() {
       fechaHecha: firebase.firestore.Timestamp.now(),
       hechaPor: session_.displayName,
     };
-    await db.collection('ami_ordenes').add(data);
+    // Sin señal queda guardada en el teléfono y se avisa (antes se quedaba
+    // "Registrando…" y el técnico reintentaba)
+    const r = await guardarConEspera(db.collection('ami_ordenes').doc().set(data));
     closeSheet('sheet-campo-mapa');
-    toast('Orden registrada', 'ok');
+    if (r === 'ok') toast('Orden registrada', 'ok');
     window.dispatchEvent(new CustomEvent('ami:updated'));
   } catch(err) {
     errEl.textContent = 'Error al registrar. Intenta de nuevo.';

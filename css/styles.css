@@ -507,6 +507,23 @@ body {
   position: relative; z-index: 19;
 }
 .aviso-conexion svg { flex-shrink: 0; }
+
+/* Versión nueva publicada (js/version.js): franja bajo el topbar con botón */
+.aviso-version {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px 8px 16px;
+  background: #0ea5e9; color: #03202e;
+  font-size: 12.5px; line-height: 1.35;
+  position: relative; z-index: 20;
+}
+.aviso-version svg { flex-shrink: 0; }
+.aviso-version span { flex: 1; min-width: 0; }
+.aviso-version strong { font-weight: 700; }
+.aviso-version-btn {
+  flex-shrink: 0; border: none; border-radius: 10px; padding: 7px 14px;
+  background: #03202e; color: #e0f2fe; font: 700 12px 'Outfit', sans-serif; cursor: pointer;
+}
 .aviso-conexion strong { font-weight: 700; }
 
 /* Content area */

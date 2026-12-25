@@ -15,7 +15,7 @@
  */
 
 import { db } from '../firebase.js';
-import { toast, escapeHtml } from '../ui.js';
+import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
 
 const COL = 'ami_ordenes';
@@ -392,10 +392,10 @@ async function marcarHecha(o, sh) {
 async function guardar(o, datos, msgOk, sh) {
   sh?.querySelectorAll('button').forEach(b => b.disabled = true);
   try {
-    await db.collection(COL).doc(o.id).update(datos);
+    const r = await guardarConEspera(db.collection(COL).doc(o.id).update(datos));   // sin señal: avisa y sigue
     Object.assign(o, datos);
     sh?.remove();
-    toast(msgOk, 'ok');
+    if (r === 'ok') toast(msgOk, 'ok');
     // Tras marcar, limpiar la búsqueda para ir por el siguiente medidor
     if (vista_) vista_.busq = '';
     pintar();

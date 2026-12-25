@@ -7,7 +7,7 @@
 import { db } from '../firebase.js';
 import { leer, actual, tecnicosActivos } from '../vivo.js';
 import { leerStats, recalcularStats } from '../stats.js';
-import { toast, escapeHtml } from '../ui.js';
+import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { META_CARACT, instalacionLograda } from '../metas.js';
 import { DESTINO_CONSULTA } from '../transformadores.js';
 
@@ -290,12 +290,18 @@ export async function aceptarDespachoPendiente(id, pDado){
       if(!m.requiereSerial) continue;
       const lista = __expandirSeriesPend(m);
       if(!lista.length) continue;
+      // Del servidor, no de la copia del teléfono: sin señal la copia puede no
+      // tener las series y el material quedaría aceptado sin marcarlas.
+      let snapSer;
       try{
-        const snapSer = await db.collection('kardex').doc('seriales').collection('items')
-          .where('itemId','==',m.itemId).where('estado','==','disponible').get();
-        const serSet = new Set(lista);
-        snapSer.docs.filter(d=>serSet.has(String(d.data().serial).trim())).forEach(d=>seriesRefs.push(d.ref));
-      }catch(e){ console.warn('[home] Error leyendo series:',e); }
+        snapSer = await db.collection('kardex').doc('seriales').collection('items')
+          .where('itemId','==',m.itemId).where('estado','==','disponible').get({ source: 'server' });
+      }catch(e){
+        console.warn('[home] Error leyendo series:',e);
+        throw new Error('sin señal no se pueden revisar las series del medidor. Inténtalo cuando tengas conexión.');
+      }
+      const serSet = new Set(lista);
+      snapSer.docs.filter(d=>serSet.has(String(d.data().serial).trim())).forEach(d=>seriesRefs.push(d.ref));
     }
 
     // La solicitud solo se puede pasar a "aprobado" si sigue pendiente (si
@@ -324,15 +330,15 @@ export async function aceptarDespachoPendiente(id, pDado){
     const libres = 480 - (p.items||[]).length - 3;
     const marcaSerie = {estado:'despachado',salidaId:ref.id,fechaSalida:now,usuarioDespacho:p.usuarioResponsable||nombreTec||''};
     seriesRefs.slice(0, Math.max(0, libres)).forEach(r=>batch.update(r, marcaSerie));
-    await batch.commit();
+    // Sin señal queda guardado en el teléfono y se avisa (antes se quedaba esperando)
+    const guardado = await guardarConEspera(batch.commit());
 
     const resto = seriesRefs.slice(Math.max(0, libres));
     for(let i=0;i<resto.length;i+=400){
-      try{
-        const b2 = db.batch();
-        resto.slice(i,i+400).forEach(r=>b2.update(r, marcaSerie));
-        await b2.commit();
-      }catch(e){ console.warn('[home] Error marcando series:',e); }
+      const b2 = db.batch();
+      resto.slice(i,i+400).forEach(r=>b2.update(r, marcaSerie));
+      // Sin esperar: sin señal se quedaría colgado; Firestore lo manda en orden al volver
+      b2.commit().catch(e=>console.warn('[home] Error marcando series:',e));
     }
 
     // 6. Actualizar UI
@@ -341,7 +347,9 @@ export async function aceptarDespachoPendiente(id, pDado){
     if(card) card.remove();
     if(!__pendientesTec.length) document.getElementById('despachos-pend-tec')?.remove();
 
-    alert('Material aceptado correctamente. Queda registrado en tu historial.');
+    alert(guardado === 'ok'
+      ? 'Material aceptado correctamente. Queda registrado en tu historial.'
+      : 'Material aceptado. Sin señal: quedó guardado en el teléfono y se enviará solo al volver la conexión.');
     return true;
   }catch(err){
     console.error('[home] Error al aceptar despacho:',err);
@@ -357,7 +365,7 @@ export async function rechazarDespachoPendiente(id, pDado){
   if(!confirm('¿Rechazar este material? Se le notificará a quien te lo entrega para corregir.')) return false;
   document.querySelectorAll('#despachos-pend-tec button').forEach(b=>b.disabled=true);
   try{
-    await db.collection('despachos_pendientes').doc(id).delete();
+    await guardarConEspera(db.collection('despachos_pendientes').doc(id).delete());
     __pendientesTec = __pendientesTec.filter(x=>x.id!==id);
     const card = document.querySelector(`#despachos-pend-tec button[onclick*="${id}"]`)?.closest('div[style*="border-radius:16px"]');
     if(card) card.remove();
@@ -1316,7 +1324,7 @@ window.__abrirDevolucion = async function(){
     const btn=ov.querySelector('#dev-enviar'); const lbl=ov.querySelector('#dev-enviar-lbl');
     btn.disabled=true; lbl.textContent='Enviando…';
     try{
-      await db.collection('devoluciones_pendientes').add({
+      const r = await guardarConEspera(db.collection('devoluciones_pendientes').doc().set({
         estado:'pendiente',
         area:campana,
         tecnicoUid:session.uid,
@@ -1324,9 +1332,9 @@ window.__abrirDevolucion = async function(){
         items,
         nota:nota||null,
         fecha:firebase.firestore.FieldValue.serverTimestamp(),
-      });
+      }));
       ov.remove();
-      toast('Devolución enviada. Bodega la revisará.','ok');
+      if (r === 'ok') toast('Devolución enviada. Bodega la revisará.','ok');
     }catch(e){
       btn.disabled=false; lbl.textContent='Enviar devolución';
       errEl.textContent='Error: '+e.message; errEl.style.display='block';

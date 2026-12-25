@@ -114,7 +114,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
           </button>
           <div>
             <div style="font-size:15px;font-weight:800">Declarar material usado</div>
-            <div style="font-size:11px;color:var(--text-4)">WO ${woLabel} · ${safeStr(orden.cliente)}</div>
+            <div style="font-size:11px;color:var(--text-4)">WO ${escapeHtml(woLabel)} · ${escapeHtml(safeStr(orden.cliente))}</div>
           </div>
         </div>
 
@@ -147,7 +147,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
               <div>
                 <div style="font-size:11px;color:var(--text-4);margin-bottom:2px">Seleccionado</div>
                 <div style="font-size:16px;font-weight:800;font-family:monospace;color:#22c55e">${escapeHtml(serialSeleccionado.serial)}</div>
-                <div style="font-size:10px;color:var(--text-4)">${safeStr(serialSeleccionado.itemNombre)}</div>
+                <div style="font-size:10px;color:var(--text-4)">${escapeHtml(safeStr(serialSeleccionado.itemNombre))}</div>
               </div>
               <button class="icon-btn" id="btn-quitar-serial" style="width:32px;height:32px">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -155,7 +155,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
             </div>` : `
             <div class="buscar-wrap" style="margin-bottom:8px">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" style="color:var(--text-4);flex-shrink:0"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input class="buscar-input" id="busq-serial" placeholder="Buscar por serial…" value="${busqSerial}" autocomplete="off"/>
+              <input class="buscar-input" id="busq-serial" placeholder="Buscar por serial…" value="${escapeHtml(busqSerial)}" autocomplete="off"/>
             </div>
             <div id="lista-seriales" style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:12px;overflow:hidden">
               ${renderListaSeriales()}
@@ -181,10 +181,10 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
                 return `
                 <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:${usado?'rgba(139,92,246,.06)':'var(--glass)'};border:1px solid ${usado?'rgba(139,92,246,.25)':'var(--border)'};border-radius:12px">
                   <div style="flex:1;min-width:0">
-                    <div style="font-size:13px;font-weight:600">${tc(e.item.name)}</div>
-                    <div style="font-size:10px;color:var(--text-4)">Disponible: ${e.cant} ${safeStr(e.item.unit,'')}</div>
+                    <div style="font-size:13px;font-weight:600">${escapeHtml(tc(e.item.name))}</div>
+                    <div style="font-size:10px;color:var(--text-4)">Disponible: ${e.cant} ${escapeHtml(safeStr(e.item.unit,''))}</div>
                   </div>
-                  <button class="btn-cant-mat" data-id="${e.item.id}" data-max="${e.cant}" data-unit="${safeStr(e.item.unit,'')}"
+                  <button class="btn-cant-mat" data-id="${e.item.id}" data-max="${e.cant}" data-unit="${escapeHtml(safeStr(e.item.unit,''))}"
                     style="min-width:56px;height:44px;border-radius:10px;border:2px solid ${usado?'rgba(139,92,246,.4)':'var(--border)'};background:${usado?'rgba(139,92,246,.1)':'var(--glass)'};color:${usado?'var(--bod-light)':'var(--text-3)'};font-size:${cant>=100?'14px':'18px'};font-weight:800;font-family:'Outfit',sans-serif;cursor:pointer;padding:0 10px">
                     ${cant > 0 ? cant : '—'}
                   </button>
@@ -257,7 +257,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
       <div class="serial-item" data-id="${s.id}" style="padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:#0d1117">
         <div>
           <div style="font-size:13px;font-weight:700;font-family:monospace">${escapeHtml(s.serial)}</div>
-          <div style="font-size:10px;color:var(--text-4)">${safeStr(s.itemNombre)}</div>
+          <div style="font-size:10px;color:var(--text-4)">${escapeHtml(safeStr(s.itemNombre))}</div>
         </div>
         <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-4)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="9 18 15 12 9 6"/></svg>
       </div>
@@ -356,6 +356,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
 
 // ── Modal de cantidad ─────────────────────────────
 function abrirModalCantidad({ nombre, max, unit, valorActual, onConfirm }) {
+  nombre = escapeHtml(nombre); unit = escapeHtml(unit);   // vienen del inventario (Excel)
   const m = document.createElement('div');
   m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;z-index:700;';
   m.innerHTML = `

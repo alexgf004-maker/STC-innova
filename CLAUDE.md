@@ -60,10 +60,25 @@ el técnico solo baja `stock`, aprueba su solicitud y marca series `despachado` 
 batch de `aceptarDespacho` (views/home.js): la regla `despachoAceptadoAhora` exige que en esa
 misma escritura se borre SU `despachos_pendientes/{id}` y nazca `salidas/{id}` con su uid; por
 eso cada update de stock lleva `ultimaSalida: <id>`. Serie `consumido` solo si su orden de
-Cambios (de su pareja) queda `hecha` en el mismo batch (consumo.js). Nombres que escribe el
+Cambios (de su pareja) queda `hecha` en el mismo batch (consumo.js, hoy solo lo usa OTC: en
+Cambios "Marcar como realizada" de la lista hace lo mismo que el mapa, SIN declarar material,
+porque consumo.js nunca encontraba los medidores del técnico y nadie leía los consumos). Nombres que escribe el
 teléfono (`tecnicoNombre`, `usuarioNombre`) deben ser el `displayName`/`username` del perfil.
 El técnico no puede cambiar `pareja` de una orden (AMI/Caracterización/retiros). `otc_ordenes`
 (módulo viejo, sin menú) y `audit_log`: solo oficina. Pruebas en el emulador antes de entregar.
+
+**Versión nueva (`version.json`)**: AL PUBLICAR cambia su texto (fecha.número). La app abierta
+lo revisa cada 10 min (js/version.js) y, si cambió, muestra la franja "Versión nueva de la app"
+con "Actualizar". Si se olvida, no pasa nada malo: solo no sale el aviso.
+
+**Sin señal**: todo guardado que hace el técnico va con `guardarConEspera` (ui.js), que a los 4 s
+avisa "quedó guardado en el teléfono" en vez de quedarse "Guardando…" (el técnico reintentaba y
+duplicaba). Para un `add()` usar `col.doc()` + `set()` (el id existe sin esperar al servidor).
+Aceptar material lee las series con `{source:'server'}`: sin señal se rechaza con aviso.
+
+**Lecturas**: cada pantalla del técnico pide solo lo suyo (su pareja, su uid, su día). Listas
+compartidas con `leer()` de js/vivo.js (un listener que sobrevive entre pantallas), no `.get()`
+de la colección entera en cada visita.
 
 **Texto de usuarios en pantalla**: todo nombre, placa, unidad o texto que venga de Firestore o
 de un Excel va con `escapeHtml` (o `esc`/`tcH`/`safeH` de cada vista) antes de un innerHTML.

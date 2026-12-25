@@ -42,7 +42,7 @@ export function hoyLocal() {
 // Franjas bajo la barra superior ("Sin internet", "Tienes material por recibir"):
 // van dentro de la página y empujan el contenido, pero los mapas se fijan a la
 // pantalla. --avisos-h dice cuánto miden juntas para que los mapas bajen también.
-const AVISOS = ['#aviso-conexion', '.am-franja'];
+const AVISOS = ['#aviso-version', '#aviso-conexion', '.am-franja'];
 let avisosH_ = null;
 function medirAvisos() {
   let h = 0;

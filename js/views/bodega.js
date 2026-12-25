@@ -5,7 +5,7 @@
  */
 
 import { db } from '../firebase.js';
-import { toast, escapeHtml, hoyLocal } from '../ui.js';
+import { toast, escapeHtml, hoyLocal, guardarConEspera } from '../ui.js';
 
 // ── Constantes (iguales al original) ─────────────
 const PLACAS = ['CPT-154','CPT-156','AU-250','AU-200','CNR-163','P568DA','P38DA6','SG-295','SG-297','AEC-240'];
@@ -210,7 +210,7 @@ async function loadData(miMontaje) {
     const esTec = role_ === 'tecnico';
     const [itemsSnap, salidasSnap, solicSnap] = await Promise.all([
       db.collection('kardex').doc('inventario').collection('items').get(),
-      db.collection('kardex').doc('movimientos').collection('salidas').get(),
+      esTec ? misSalidas() : db.collection('kardex').doc('movimientos').collection('salidas').get(),
       esTec ? db.collection('solicitudes_material').where('usuarioUid', '==', uid_).get()
             : db.collection('solicitudes_material').get(),
     ]);
@@ -274,6 +274,22 @@ async function loadData(miMontaje) {
 function getItems(area) { return allItems_.filter(i=>i.area===(area||areaFiltro_)); }
 
 // ── Calcular stock del técnico ────────────────────
+// El técnico solo baja SUS entregas (antes bajaba las de todos, desde siempre):
+// donde firmó o fue de pareja, por uid (nuevas) y por nombre (antiguas). Son
+// consultas de un solo campo (no piden índices) y se juntan sin repetir.
+async function misSalidas() {
+  const col = db.collection('kardex').doc('movimientos').collection('salidas');
+  const nombres = [...new Set([safeStr(session_.displayName, ''), safeStr(destino_, '')].filter(Boolean))];
+  const consultas = [col.where('tecnicoRecibeUid', '==', uid_), col.where('parejaUid', '==', uid_)];
+  for (const n of nombres) {
+    consultas.push(col.where('usuarioResponsable', '==', n), col.where('tecnicoNombre', '==', n), col.where('parejaAcompanante', '==', n));
+  }
+  const snaps = await Promise.all(consultas.map(q => q.get()));
+  const porId = new Map();
+  snaps.forEach(sn => sn.docs.forEach(d => porId.set(d.id, d)));
+  return { docs: [...porId.values()] };
+}
+
 function calcStockUsuario(usuario) {
   const stockU = {};
   salidas_.forEach(s=>{
@@ -808,10 +824,11 @@ function renderFormSolicitar() {
         parejaAcompanante: esCampanaNueva ? pareja : '',
         placaVehiculo: esCampanaNueva ? placaFinal : '',
       };
-      const ref=await db.collection('solicitudes_material').add(data);
+      const ref=db.collection('solicitudes_material').doc();
+      const r=await guardarConEspera(ref.set(data));   // sin señal: avisa y sigue
       solicitudes_.unshift({id:ref.id,...data});
       sel=[];pareja='';placa='';placaOtro='';render();
-      toast('Solicitud enviada','ok');
+      if(r==='ok') toast('Solicitud enviada','ok');
     } catch(err){errEl.textContent=`Error: ${err.message}`;errEl.style.display='block';setLoading('sol-btn-lbl','Enviar solicitud',false);}
   }
 

@@ -13,6 +13,7 @@ import { leerPadronTransformadores, olvidarTransformadores } from './transformad
 import { iniciarAvisoMaterial } from './aviso_material.js';
 import { iniciarAvisoVencimientos } from './aviso_vencimientos.js';
 import { iniciarAvisoConexion } from './conexion.js';
+import { iniciarAvisoVersion } from './version.js';
 
 const SESSION_KEY = 'innova_session';
 const LOGIN_PATH  = '/STC-innova/login.html';
@@ -564,6 +565,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   // Sin internet: franja arriba en todas las pantallas (lo que se ve puede no estar al día)
   vigilarAvisos();
   iniciarAvisoConexion();
+  // Versión nueva publicada: franja con "Actualizar" (la app abierta no se renueva sola)
+  iniciarAvisoVersion();
 
   // Material por recibir (técnico): aviso en cualquier pantalla, no solo el Inicio
   iniciarAvisoMaterial(session);
