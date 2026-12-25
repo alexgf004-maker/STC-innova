@@ -157,8 +157,9 @@ function renderShell() {
             <input class="form-input" id="cred-username" type="text" autocomplete="off" autocapitalize="none"/>
           </div>
           <div class="form-field">
-            <div class="form-label">Nuevo PIN (dejar vacío para no cambiar)</div>
+            <div class="form-label">PIN temporal (dejar vacío para no cambiar)</div>
             <input class="form-input" id="cred-pin" type="password" inputmode="numeric" maxlength="8" placeholder="••••"/>
+            <div style="font-size:11.5px;color:var(--text-4);margin-top:6px;line-height:1.4">Entra con este PIN una vez: al abrir la app elige uno propio. No se aceptan PIN fáciles (1234, 0000…).</div>
           </div>
           <div class="form-field">
             <div class="form-label">Confirmar PIN</div>
@@ -658,7 +659,7 @@ async function guardarCredenciales() {
     if (idx !== -1) usuarios[idx] = { ...usuarios[idx], ...update };
     closeSheet('sheet-credenciales');
     renderLista();
-    toast('Credenciales actualizadas', 'ok');
+    toast(pin ? 'Listo. Al abrir la app elegirá su propio PIN.' : 'Credenciales actualizadas', 'ok');
   } catch(err) {
     errEl.textContent = mensajeServidor(err, `Error: ${err.message}`);
     errEl.style.display = 'block';

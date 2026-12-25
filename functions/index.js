@@ -12,10 +12,12 @@
  *   - login:        el servidor revisa usuario + PIN (con límite de intentos) y
  *                   entrega un token de acceso de un solo uso.
  *   - cambiarPin:   el propio usuario cambia su PIN (revisa el actual).
- *   - adminPin:     el admin restablece el PIN de alguien.
+ *   - adminPin:     el admin restablece el PIN de alguien (temporal: al abrir la
+ *                   app la persona elige uno propio; no acepta PIN fáciles).
  *   - crearUsuario: admin o asistente crean un usuario (la cuenta de Firebase
  *                   queda con una contraseña al azar que nadie conoce).
- *   - migrarPines:  el admin pasa todos los PIN a la colección protegida.
+ *   - migrarPines:  el admin pasa todos los PIN a la colección protegida y marca
+ *                   a quien tenga un PIN fácil de antes (pinChanged false).
  *
  * Los PIN cifrados viven en `pins/{uid}` = { pinHash, pinSalt }. Las reglas de
  * Firestore deben negar todo acceso a `pins` y a `seguridad_intentos` desde
@@ -67,6 +69,22 @@ function iguales(a, b) {
   const x = Buffer.from(String(a || ''), 'utf8'), y = Buffer.from(String(b || ''), 'utf8');
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
+
+// Todos los PIN fáciles posibles de 4 a 8 números (unos 130). Con ellos se reconoce,
+// sin saber el PIN, a quien ya tenía uno fácil desde antes de la regla.
+const PINS_FACILES_TODOS = (() => {
+  const l = new Set(PINS_FACILES);
+  for (let n = 4; n <= 8; n++) {
+    for (let d = 0; d <= 9; d++) l.add(String(d).repeat(n));
+    for (let a = 0; a + n - 1 <= 9; a++) {
+      let sube = '', baja = '';
+      for (let i = 0; i < n; i++) { sube += a + i; baja += 9 - a - i; }
+      l.add(sube); l.add(baja);
+    }
+  }
+  return [...l].filter(pinFacil);
+})();
+const pinGuardadoFacil = g => !!g && PINS_FACILES_TODOS.some(p => iguales(hashPin(g.pinSalt, p), g.pinHash));
 
 // ── Límite de intentos ────────────────────────────
 async function revisarBloqueo(clave) {
@@ -159,6 +177,10 @@ exports.login = onCall(async req => {
 
   await limpiarFallos(claveU);
   if (!guardado.migrado) await moverPinLegado(uid, guardado.pinHash, guardado.pinSalt);
+  // PIN fácil de antes de la regla: la app le pide cambiarlo al abrir (pinChanged false)
+  if (pinFacil(pin) && u.pinChanged !== false) {
+    await userDoc.ref.set({ pinChanged: false, pinMotivo: 'facil' }, { merge: true });
+  }
 
   const token = await admin.auth().createCustomToken(uid, { role: u.role });
   return { token };
@@ -179,7 +201,7 @@ exports.cambiarPin = onCall(async req => {
     throw new HttpsError('permission-denied', 'El PIN actual no es correcto.');
   }
   await limpiarFallos(clave);
-  await guardarPin(yo.uid, nuevo, { pinChanged: true });
+  await guardarPin(yo.uid, nuevo, { pinChanged: true, pinMotivo: FV.delete() });
   return { ok: true };
 });
 
@@ -189,9 +211,11 @@ exports.adminPin = onCall(async req => {
   if (yo.role !== 'admin') throw new HttpsError('permission-denied', 'Solo el admin puede cambiar el PIN de otra persona.');
   const uid = String(req.data?.uid || ''), pin = String(req.data?.pin || '');
   if (!uid || !pinValido(pin)) throw new HttpsError('invalid-argument', 'El PIN debe tener de 4 a 8 números.');
+  if (pinFacil(pin)) throw new HttpsError('invalid-argument', 'Ese PIN es muy fácil de adivinar. Elige otro.');
   const u = await db().collection('users').doc(uid).get();
   if (!u.exists) throw new HttpsError('not-found', 'No existe ese usuario.');
-  await guardarPin(uid, pin);
+  // Temporal: lo conoce el admin; al abrir la app la persona elige uno propio
+  await guardarPin(uid, pin, { pinChanged: false, pinMotivo: 'temporal' });
   return { ok: true };
 });
 
@@ -254,5 +278,15 @@ exports.migrarPines = onCall(async req => {
     await batch.commit();
     movidos++;
   }
-  return { movidos };
+  // PIN fáciles de antes de la regla: al abrir la app se les pide cambiarlo.
+  // (Va aquí y no en una función nueva: la lista de funciones a publicar es fija.)
+  const marcados = [];
+  for (const d of snap.docs) {
+    const v = d.data();
+    if (v.active === false || v.pinChanged !== true) continue;
+    if (!pinGuardadoFacil(await leerPin(d.id))) continue;
+    await d.ref.set({ pinChanged: false, pinMotivo: 'facil' }, { merge: true });
+    marcados.push(String(v.displayName || v.username || d.id));
+  }
+  return { movidos, marcados: marcados.length, nombres: marcados };
 });

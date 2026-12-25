@@ -49,6 +49,13 @@ El PIN lo revisa el SERVIDOR (Cloud Functions en `functions/`, ver `functions/LE
 (`cambiarPin`), restablecer PIN del admin (`adminPin`) y crear usuarios (`crearUsuario`)
 también pasan por el servidor con `llamar()` de `js/firebase.js`. Los PIN cifrados viven en
 la colección `pins` (cerrada a la app por reglas); NUNCA volver a guardarlos en `users`.
+**PIN fáciles** (todos iguales, escalera, 1212…: `pinFacil` en functions): no se aceptan al
+cambiar ni al restablecer. `users.pinChanged:false` obliga a elegir PIN al abrir la app
+(solo con el dato del servidor: sin señal no se traba), y `users.pinMotivo` dice por qué:
+`facil` (lo marca `login` al entrar con uno fácil, y `migrarPines` revisa a todos comparando
+contra los ~130 fáciles posibles) o `temporal` (el que pone el admin en Usuarios).
+`migrarPines` corre una vez por equipo del admin (`innova_pines_migrados_v2`). La lista
+de funciones a publicar es fija en el workflow: una función nueva hay que agregarla ahí.
 Antes la contraseña de Firebase salía del uid + una clave fija y el PIN se revisaba en el
 teléfono: con la consola se entraba como otro usuario. El proveedor "Correo/contraseña" de
 Firebase Auth debe quedar DESACTIVADO (solo se entra con el token del servidor).

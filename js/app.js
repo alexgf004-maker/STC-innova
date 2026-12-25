@@ -65,7 +65,14 @@ function validarPinNuevo(pin, pinActual) {
 
 // obligatorio = true  -> pantalla bloqueante (primer ingreso)
 // obligatorio = false -> con botón cancelar (cambio voluntario)
-function abrirCambioPin(obligatorio) {
+// Por qué se pide el PIN nuevo (users.pinMotivo, lo pone el servidor)
+const MOTIVO_PIN = {
+  facil:    ['Cambia tu PIN', 'Tu PIN es muy fácil de adivinar (como 1234 o 0000). Elige uno nuevo, que solo tú conozcas, para continuar.'],
+  temporal: ['Crea tu PIN personal', 'El PIN con que entraste te lo dio el administrador. Elige uno propio, que solo tú conozcas, para continuar.'],
+};
+
+function abrirCambioPin(obligatorio, motivo) {
+  const [tituloM, textoM] = MOTIVO_PIN[motivo] || [];
   return new Promise((resolve) => {
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:900;background:#0a1628;overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:24px';
@@ -77,10 +84,10 @@ function abrirCambioPin(obligatorio) {
               <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
             </svg>
           </div>
-          <div style="font-size:19px;font-weight:800">${obligatorio ? 'Crea tu PIN personal' : 'Cambiar PIN'}</div>
+          <div style="font-size:19px;font-weight:800">${obligatorio ? (tituloM || 'Crea tu PIN personal') : 'Cambiar PIN'}</div>
           <div style="font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.5">
             ${obligatorio
-              ? 'Tu PIN es tu firma dentro del sistema. Define uno propio, que solo tú conozcas, para continuar.'
+              ? (textoM || 'Tu PIN es tu firma dentro del sistema. Define uno propio, que solo tú conozcas, para continuar.')
               : 'Elige un PIN nuevo. Solo tú debes conocerlo.'}
           </div>
         </div>
@@ -489,7 +496,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   const splash = document.getElementById('splash');
   const appEl  = document.getElementById('app');
 
-  let debeCambiarPin = false;
+  let debeCambiarPin = false, motivoPin = '';
   let sinAcceso = false;
 
   // Refrescar datos del usuario desde Firestore
@@ -509,15 +516,20 @@ window.addEventListener('DOMContentLoaded', async () => {
       session.pinChanged       = fresh.pinChanged === true;
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 
-      // Nunca ha personalizado su PIN -> obligarlo
-      debeCambiarPin = fresh.pinChanged !== true;
+      // Nunca ha personalizado su PIN, o el que tiene es fácil o temporal -> obligarlo.
+      // Solo con el dato del servidor: sin señal no podría guardar el PIN nuevo y
+      // se quedaría trabado en esa pantalla (se le pide la próxima vez, con señal).
+      debeCambiarPin = fresh.pinChanged !== true && !doc.metadata?.fromCache;
+      motivoPin = fresh.pinMotivo || '';
 
       // Admin: sacar de una vez los PIN que aún estén en las fichas de usuario
       // (que leen todos) y pasarlos a la colección protegida. Una vez por equipo.
-      if (fresh.role === 'admin' && !localStorage.getItem('innova_pines_migrados_v1')) {
+      // v2: además marca a quien tenga un PIN fácil de antes (se le pide cambiarlo).
+      if (fresh.role === 'admin' && !localStorage.getItem('innova_pines_migrados_v2')) {
         llamar('migrarPines').then(r => {
-          localStorage.setItem('innova_pines_migrados_v1', '1');
+          localStorage.setItem('innova_pines_migrados_v2', '1');
           if (r?.movidos) console.info('[app] PIN protegidos:', r.movidos);
+          if (r?.marcados) __appToast(`${r.marcados === 1 ? '1 persona tiene' : r.marcados + ' personas tienen'} un PIN fácil de adivinar: al abrir la app se les pedirá cambiarlo (${(r.nombres || []).slice(0, 6).join(', ')}${r.marcados > 6 ? '…' : ''}).`, 'warn', 12000);
         }).catch(e => console.warn('[app] migrarPines:', e.message));
       }
     }
@@ -558,7 +570,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // ── PIN obligatorio: bloquea hasta que defina uno propio ──
   if (debeCambiarPin) {
-    await abrirCambioPin(true);
+    await abrirCambioPin(true, motivoPin);
     setupTopbar(session);
   }
 
