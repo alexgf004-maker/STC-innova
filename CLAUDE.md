@@ -417,11 +417,24 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     Factibilidades) × día/semana (lun–dom)/mes con flechas. La meta de un
     periodo = meta diaria × días TRABAJADOS (con al menos una realizada), así
     una pareja que no salió no baja el cumplimiento; hoy, en la vista del día,
-    salen también las parejas asignadas sin nada todavía. Cambios se puede ver
-    por técnico (`parejaDelDia`; cada integrante suma la orden, por eso el
-    resumen de arriba siempre cuenta por pareja). Consulta por rango de
-    `fechaHecha` (retiros: `fechaHecho`) con get() al abrir; los periodos ya
-    cerrados quedan en memoria. Excel con hojas Resumen y Por día.
+    salen también las parejas asignadas sin nada todavía. Cambios y
+    Caracterización se pueden ver por técnico: cada integrante suma lo de su
+    pareja ese día (por eso el resumen de arriba siempre cuenta por pareja).
+    Quién iba en cada pareja cada día = `personal` de la revisión del vehículo
+    (`cambios_revisiones` / `caracterizacion_revisiones`, por `fecha`) +
+    `parejaDelDia` (Cambios) + quien marcó algo de esa pareja ese día.
+    Consulta por rango de `fechaHecha` (retiros: `fechaHecho`; visitas de
+    Cambios: `fechaVisita`) con get() al abrir; los periodos ya cerrados
+    quedan en memoria. Excel con hojas Resumen y Por día (con horario).
+  - **Ficha** (tocar una pareja o técnico): cumplimiento y puesto, puntos
+    arriba/abajo del periodo anterior, promedio al día contra el equipo,
+    días con la meta, mejor día, horario (primera y última marcada) y ritmo
+    por hora, gráfica día por día (columnas + línea del promedio del equipo +
+    meta punteada), horas del día, detalle por área (Cambios: aprobadas y
+    visitas; Caracterización: titular/suplentes/sin lograr y retiros;
+    Factibilidades: factibles y visitas previas), quién marcó / parejas en que
+    trabajó y tabla por día. Las horas salen de la hora en que se MARCÓ en el
+    teléfono (no de cuando se hizo de verdad).
 
 **Bodega**: los técnicos reciben material (medidores, insumos) y lo van
 consumiendo en campo; hay que poder ver existencias, registrar salidas, y
