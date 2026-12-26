@@ -397,12 +397,31 @@ salen dos necesidades reales del negocio:
     verde "Ya cambiada" sin tocar el estado real de trabajo.
 
 **Metas**: cada área tiene una meta diaria de referencia para saber si el
-ritmo de trabajo va bien. Cambios y Caracterización la tienen fija en el
-código (15 y, para Caracterización, 7 instalaciones + 12 retiros por
-separado — llevan metas independientes porque son trabajos distintos; el valor
-vive SOLO en `js/metas.js` → `META_CARACT`). AMI
-la tiene configurable por el admin, pareja por pareja, porque el volumen de
-la ruta diaria varía.
+ritmo de trabajo va bien. Cambios (15 por pareja) y Caracterización (7
+instalaciones + 12 retiros por pareja, metas separadas porque son trabajos
+distintos) las cambia la oficina desde **Productividad** y se guardan en
+`metas_config/general` ({cambios, caractInst, caractRet}; regla: leen los
+activos, escribe la oficina, enteros de 1 a 1000). Factibilidades sigue en
+`factibilidades_config/general.meta` (13 por defecto), editable desde su
+pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
+(`ami_config`) porque el volumen de la ruta diaria varía; no está en Productividad.
+  - **Una sola fuente: `js/metas.js`**. `metas()` devuelve las vigentes,
+    `cargarMetas()` las lee (cada 10 min; app.js la pide al entrar) y si no
+    se pueden leer quedan las de siempre (`METAS_DEFECTO`). `META_CARACT`
+    tiene getters: siempre da la vigente. NUNCA volver a poner un 15 / 7 / 12
+    fijo en una pantalla ni guardar la meta en una const de módulo: leerla al
+    pintar. Ahí mismo están los criterios de conteo (`cambioRealizado`,
+    `instalacionLograda`, `retiroHecho`) para que todas las pantallas cuenten igual.
+  - **Productividad** (`js/views/productividad.js`, solo admin/asistente,
+    pestaña "Metas" del menú): área (Cambios, Caracterización,
+    Factibilidades) × día/semana (lun–dom)/mes con flechas. La meta de un
+    periodo = meta diaria × días TRABAJADOS (con al menos una realizada), así
+    una pareja que no salió no baja el cumplimiento; hoy, en la vista del día,
+    salen también las parejas asignadas sin nada todavía. Cambios se puede ver
+    por técnico (`parejaDelDia`; cada integrante suma la orden, por eso el
+    resumen de arriba siempre cuenta por pareja). Consulta por rango de
+    `fechaHecha` (retiros: `fechaHecho`) con get() al abrir; los periodos ya
+    cerrados quedan en memoria. Excel con hojas Resumen y Por día.
 
 **Bodega**: los técnicos reciben material (medidores, insumos) y lo van
 consumiendo en campo; hay que poder ver existencias, registrar salidas, y

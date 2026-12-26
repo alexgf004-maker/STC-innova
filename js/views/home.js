@@ -8,10 +8,9 @@ import { db } from '../firebase.js';
 import { leer, actual, tecnicosActivos } from '../vivo.js';
 import { leerStats, recalcularStats } from '../stats.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
-import { META_CARACT, instalacionLograda } from '../metas.js';
+import { META_CARACT, instalacionLograda, metas, cargarMetas } from '../metas.js';
 import { DESTINO_CONSULTA } from '../transformadores.js';
 
-const META_DIARIA = 15;
 
 export async function init(container, session) {
   const { role, asignacionActual } = session;
@@ -441,8 +440,9 @@ async function cargarDatosTecnico(session, area, destino) {
     }
 
     // ── Meta del día ──────────────────────────────────
-    // Cambios: 15 fija · Caracterización: js/metas.js · AMI: configurable (ami_config)
+    // Cambios y Caracterización: js/metas.js (las cambia la oficina en Productividad) · AMI: ami_config
     try {
+      await cargarMetas();
       const claveHoy = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
       const esDeHoy = (ts) => { const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null); if (!d) return false; return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` === claveHoy; };
       const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -480,7 +480,7 @@ async function cargarDatosTecnico(session, area, destino) {
       } else {
         let meta = 0, hechasHoy = 0;
         if (area === 'CAMBIOS') {
-          meta = 15;
+          meta = metas().cambios;
           hechasHoy = ordenes.filter(o => (o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada') && esDeHoy(o.fechaHecha)).length;
         } else if (area === 'AMI') {
           try {

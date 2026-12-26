@@ -14,6 +14,7 @@ import { iniciarAvisoMaterial } from './aviso_material.js';
 import { iniciarAvisoVencimientos } from './aviso_vencimientos.js';
 import { iniciarAvisoConexion } from './conexion.js';
 import { iniciarAvisoVersion } from './version.js';
+import { cargarMetas } from './metas.js';
 import { cargarXLSX } from './libs.js';
 
 const SESSION_KEY = 'innova_session';
@@ -573,6 +574,9 @@ window.addEventListener('DOMContentLoaded', async () => {
     await abrirCambioPin(true, motivoPin);
     setupTopbar(session);
   }
+
+  // Metas del día (Productividad): se piden ya, sin esperar, para que las pantallas las tengan
+  cargarMetas();
 
   initRouter(session);
 

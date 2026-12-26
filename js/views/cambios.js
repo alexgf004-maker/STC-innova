@@ -15,6 +15,7 @@ import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { etiquetaOrden, textoEspecial, esTelegestionado } from '../especiales.js';
 import { xlsxListo } from '../libs.js';
+import { metas, cargarMetas } from '../metas.js';
 
 // ── Caché ─────────────────────────────────────────
 const cache = {
@@ -100,6 +101,10 @@ export async function init(container, session) {
   filtroOrd_ = 'pendientes'; parejaFiltro_ = 'todas'; busqOrd_ = ''; limiteOrd_ = 40;
 
   renderShell();
+  // Meta del día: la vigente (la cambia la oficina en Productividad). Ya viene
+  // cargada desde app.js; si no, se repinta al llegar.
+  const metaAntes = metas().cambios;
+  cargarMetas().then(m => { if (container_ === container && m.cambios !== metaAntes && (activeTab === 'resumen' || activeTab === 'panel')) renderTab(); });
   await Promise.all([loadCalendario(), loadOrdenes(), loadAsignaciones()]);
 
   // Escuchar actualizaciones desde el mapa. Se registra UNA sola vez:
@@ -639,7 +644,7 @@ function renderResumenTecnico() {
   const pendientes    = miLista.filter(o => !o.estadoCampo && !isBlocked(o));
   const urgentes      = pendientes.filter(o => o.urgente);
   const bloqueadas    = miLista.filter(o => !o.estadoCampo && isBlocked(o));
-  const META_DIARIA   = 15;
+  const META_DIARIA   = metas().cambios;   // js/metas.js (Productividad)
   const pct           = Math.min(100, Math.round((hechasHoy.length / META_DIARIA) * 100));
   const hoyLista = [...hechasHoy, ...visitasHoy].sort((a, b) =>
     ((b.fechaHecha || b.fechaVisita)?.seconds || 0) - ((a.fechaHecha || a.fechaVisita)?.seconds || 0));
@@ -738,7 +743,7 @@ function renderPanel() {
   const enCampo = Object.keys(asignaciones_).sort();
   const hechasHoyDe = p => ordenes.filter(o => o.pareja === p && (o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada') && esDeHoy(o.fechaHecha)).length;
   const totalHoy = enCampo.reduce((a, p) => a + hechasHoyDe(p), 0);
-  const metaHoy  = enCampo.length * 15;
+  const metaHoy  = enCampo.length * metas().cambios;
 
   const revisar = [
     porConfirmar.length  ? filaAtencion('warn',   ICO_CM.check,  `${porConfirmar.length} por confirmar`, 'Confirmar por día o todas', 'window.__cambios.abrirConfirmar()') : '',
@@ -764,7 +769,7 @@ function renderPanel() {
           <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
         </div>
         <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${totalHoy}${metaHoy ? `<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${metaHoy}</span>` : ''}</div>
-        <div style="font-size:12px;color:rgba(255,255,255,.8);margin-top:8px">${enCampo.length ? `${enCampo.length} pareja${enCampo.length > 1 ? 's' : ''} en campo · meta 15 por pareja` : 'No hay parejas asignadas a Cambios hoy'}</div>
+        <div style="font-size:12px;color:rgba(255,255,255,.8);margin-top:8px">${enCampo.length ? `${enCampo.length} pareja${enCampo.length > 1 ? 's' : ''} en campo · meta ${metas().cambios} por pareja` : 'No hay parejas asignadas a Cambios hoy'}</div>
         ${enCampo.length ? `
         <div style="height:1px;background:rgba(255,255,255,.18);margin:14px 0 12px"></div>
         <div class="flex-col" style="gap:12px">

@@ -18,7 +18,7 @@ import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { leer } from '../vivo.js';
 import { toast, escapeHtml, hoyLocal } from '../ui.js';
-import { META_CARACT } from '../metas.js';
+import { META_CARACT, cargarMetas, metasListas } from '../metas.js';
 import { esConsultaTransformadores } from '../transformadores.js';
 import { xlsxListo } from '../libs.js';
 
@@ -273,6 +273,8 @@ export async function init(container, session) {
   session_ = session;
   esAdmin_ = (session.role === 'admin' || session.role === 'asistente');
   pestana_ = esAdmin_ ? 'panel' : 'resumen';
+  // Metas vigentes (las cambia la oficina en Productividad): si aún no cargaban, se repinta al llegar
+  if (!metasListas()) cargarMetas().then(() => { if (container_ === container && (pestana_ === 'panel' || pestana_ === 'resumen')) render(); });
   filtroInst_ = 'porhacer'; filtroRet_ = 'porretirar'; parejaF_ = 'todas'; limite_ = 40;
   datosListos_ = false; ordenes_ = []; retiros_ = [];
   container.scrollTop = 0;
@@ -617,8 +619,7 @@ function renderResumen() { render(); }
 function renderLista() { render(); }
 
 // ── Panel (admin/asistente) ──
-const META_PAREJA = META_CARACT.instalaciones;   // ver js/metas.js (la misma del Inicio)
-const META_RETIROS = META_CARACT.retiros;
+// Metas: META_CARACT (js/metas.js), las mismas del Inicio; se leen al pintar (las cambia la oficina)
 
 function renderPanel() {
   const el = container_.querySelector('#crc-resumen');
@@ -662,8 +663,8 @@ function renderPanel() {
         <div class="ds-pcard-lbl">Instalaciones hoy</div>
         <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
       </div>
-      <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${instHoy}${nombres.length ? `<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${nombres.length * META_PAREJA}</span>` : ''}</div>
-      <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:8px">${nombres.length ? `${retHoy} retiro${retHoy !== 1 ? 's' : ''} hoy · meta ${META_PAREJA} instalaciones por pareja` : 'Aún no hay parejas con puntos asignados'}</div>
+      <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${instHoy}${nombres.length ? `<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${nombres.length * META_CARACT.instalaciones}</span>` : ''}</div>
+      <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:8px">${nombres.length ? `${retHoy} retiro${retHoy !== 1 ? 's' : ''} hoy · meta ${META_CARACT.instalaciones} instalaciones por pareja` : 'Aún no hay parejas con puntos asignados'}</div>
       ${nombres.length ? `
       <div style="height:1px;background:rgba(255,255,255,.2);margin:14px 0 12px"></div>
       <div class="flex-col" style="gap:12px">
@@ -674,9 +675,9 @@ function renderPanel() {
             <div style="display:flex;align-items:baseline;gap:8px">
               <span style="font-size:13px;font-weight:600;color:#fff">${escapeHtml(p)}</span>
               <span style="font-size:11.5px;color:rgba(255,255,255,.75);flex:1">${d.ret ? `${d.ret} retiro${d.ret > 1 ? 's' : ''}` : ''}</span>
-              <span style="font-size:14px;font-weight:700;color:#fff">${d.inst}<span style="font-size:11px;font-weight:500;color:rgba(255,255,255,.7)"> / ${META_PAREJA}</span></span>
+              <span style="font-size:14px;font-weight:700;color:#fff">${d.inst}<span style="font-size:11px;font-weight:500;color:rgba(255,255,255,.7)"> / ${META_CARACT.instalaciones}</span></span>
             </div>
-            <div class="ds-bar on-grad" style="margin-top:6px;height:5px"><i style="width:${Math.min(100, Math.round(d.inst / META_PAREJA * 100))}%;background:#fff"></i></div>
+            <div class="ds-bar on-grad" style="margin-top:6px;height:5px"><i style="width:${Math.min(100, Math.round(d.inst / META_CARACT.instalaciones * 100))}%;background:#fff"></i></div>
           </div>`;
         }).join('')}
       </div>` : ''}
@@ -745,8 +746,8 @@ function renderResumenTec() {
   }
   const instHoy = ordenes_.filter(o => esLograda(o) && o.logranoEn && o.fechaHecha && claveDia(o.fechaHecha) === hoy);
   const retHoy  = retiros_.filter(r => retHecho(r) && r.fechaHecho && claveDia(r.fechaHecho) === hoy);
-  const pi = Math.min(100, Math.round(instHoy.length / META_PAREJA * 100));
-  const pr = Math.min(100, Math.round(retHoy.length / META_RETIROS * 100));
+  const pi = Math.min(100, Math.round(instHoy.length / META_CARACT.instalaciones * 100));
+  const pr = Math.min(100, Math.round(retHoy.length / META_CARACT.retiros * 100));
   const porHacer = ordenes_.filter(esPorHacer).length;
   const retPend = retiros_.filter(r => !retHecho(r)).length;
   const visitas = ordenes_.reduce((s, o) => s + (Array.isArray(o.visitas) ? o.visitas.length : 0), 0);
@@ -764,14 +765,14 @@ function renderResumenTec() {
       <div style="margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
           <span style="font-size:13px;color:rgba(255,255,255,.85);font-weight:500">Instalaciones</span>
-          <span style="font-size:17px;font-weight:700;color:#fff">${instHoy.length} / ${META_PAREJA}</span>
+          <span style="font-size:17px;font-weight:700;color:#fff">${instHoy.length} / ${META_CARACT.instalaciones}</span>
         </div>
         <div class="ds-bar on-grad"><i style="width:${pi}%;background:#fff"></i></div>
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
           <span style="font-size:13px;color:rgba(255,255,255,.85);font-weight:500">Retiros</span>
-          <span style="font-size:17px;font-weight:700;color:#fff">${retHoy.length} / ${META_RETIROS}</span>
+          <span style="font-size:17px;font-weight:700;color:#fff">${retHoy.length} / ${META_CARACT.retiros}</span>
         </div>
         <div class="ds-bar on-grad"><i style="width:${pr}%;background:#fff"></i></div>
       </div>

@@ -62,6 +62,12 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(campos);
     }
 
+    // Meta de Productividad: si viene, número entero de 1 a 1000
+    function metaValida(k) {
+      return !(k in request.resource.data)
+        || (request.resource.data[k] is int && request.resource.data[k] >= 1 && request.resource.data[k] <= 1000);
+    }
+
     // [CAMBIO 1] La asistente gestiona usuarios, pero no puede crear ni editar
     // administradores, ni convertir a nadie (ni a sí misma) en admin.
     function gestionaUsuario() {
@@ -371,6 +377,15 @@ service cloud.firestore {
     match /ami_config/{docId} {
       allow read: if isActive();
       allow write: if isAdminOrAsistente();
+    }
+
+    // Metas diarias por área (Productividad, js/metas.js). Las leen todos (el
+    // técnico ve su meta del día); las cambia la oficina, solo con números de 1 a 1000.
+    match /metas_config/{docId} {
+      allow read: if isActive();
+      allow write: if isAdminOrAsistente()
+        && request.resource.data.keys().hasOnly(['cambios', 'caractInst', 'caractRet', 'actualizadoPor', 'actualizado'])
+        && metaValida('cambios') && metaValida('caractInst') && metaValida('caractRet');
     }
 
     // OTC: módulo viejo que ya no se abre desde ningún menú. Solo la oficina

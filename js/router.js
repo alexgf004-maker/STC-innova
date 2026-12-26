@@ -12,12 +12,14 @@ const NAV_CONFIGS = {
     { id: 'home',     label: 'Inicio',    icon: 'home' },
     { id: 'areas',    label: 'Áreas',     icon: 'zap',   color: 'cm'  },
     { id: 'bodega',   label: 'Bodega',    icon: 'box',   color: 'bod' },
+    { id: 'productividad', label: 'Metas', icon: 'trend' },
     { id: 'usuarios', label: 'Usuarios',  icon: 'users' },
   ],
   asistente: [
     { id: 'home',     label: 'Inicio',    icon: 'home' },
     { id: 'areas',    label: 'Áreas',     icon: 'zap',   color: 'cm'  },
     { id: 'bodega',   label: 'Bodega',    icon: 'box',   color: 'bod' },
+    { id: 'productividad', label: 'Metas', icon: 'trend' },
     { id: 'usuarios', label: 'Usuarios',  icon: 'users' },
   ],
   tecnico_cambios: [
@@ -111,7 +113,7 @@ export async function navigateTo(tabId, _esRegreso) {
 
   // Las pestañas principales del navbar reinician el historial (nuevo inicio).
   // Las sub-vistas (mapas, cambios, caracterizacion) se apilan para poder regresar.
-  const TABS_PRINCIPALES = ['home','areas','bodega','usuarios'];
+  const TABS_PRINCIPALES = ['home','areas','bodega','productividad','usuarios'];
   if (!_esRegreso) {
     if (TABS_PRINCIPALES.includes(tabId)) {
       navHistory.length = 0;                 // reiniciar
