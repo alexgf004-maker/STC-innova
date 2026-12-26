@@ -11,7 +11,7 @@ import {
   esHoyClave, horaTxt, horaCorta, periodoAnteriorTxt, delPeriodoAnterior, nivelCalor, NIVELES_CALOR, datosTendencia,
 } from './prod_datos.js';
 import { metas } from './metas.js';
-import { columnas, lineas, leyendaCalor, tinta, GRIS } from './prod_graficas.js';
+import { columnas, lineas, anillo, leyendaCalor, tinta, GRIS } from './prod_graficas.js';
 
 const ICO = {
   izq: '<polyline points="15 18 9 12 15 6"/>',
@@ -23,15 +23,12 @@ const svg = (p, s = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="current
 const iniciales = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 const cargando = '<div class="loading-placeholder"><div class="loading-bar"></div><div class="loading-bar short"></div></div>';
 
-export function lineaMeta(t, n, m, metaDia) {
-  return `
-    <div style="margin-top:12px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
-        <span style="font-size:13px;color:rgba(255,255,255,.85)">${t} <span style="font-size:11px;color:rgba(255,255,255,.6)">· meta ${metaDia} al día</span></span>
-        <span style="font-size:17px;font-weight:700;color:#fff">${num(n)} / ${num(m)}${m ? ` <span style="font-size:12px;font-weight:600;color:rgba(255,255,255,.8)">${pctTxt(n / m)}</span>` : ''}</span>
-      </div>
-      <div class="ds-bar on-grad" style="margin-top:6px;height:6px"><i style="width:${m ? Math.min(100, Math.round(n / m * 100)) : 0}%"></i></div>
-    </div>`;
+// Anillo con su nombre y números (Caracterización: uno para instalaciones y otro para retiros)
+export function anilloItem(t, n, m, metaDia) {
+  return `<div class="pd-hero-it">
+    ${anillo(m ? n / m : 0, { size: 84, grosor: 8, texto: m ? pctTxt(n / m) : '—' })}
+    <div class="pd-hero-txt"><b>${t}</b><span>${num(n)} de ${num(m)}</span><span>meta ${metaDia} al día</span></div>
+  </div>`;
 }
 
 export function medidaHtml() {
@@ -95,13 +92,12 @@ export function pintarFicha(cuerpo, ctx) {
     kpi('Mejor día', mejor ? num(mejor.v) : '—', mejor ? esc(fechaLarga(mejor.dia)) : ''),
     kpi('Ritmo', hor.ritmo ? `${dec(hor.ritmo)}<span class="pd-kpi-de"> por hora</span>` : '—', hor.inicio != null ? `${esc(horaTxt(hor.inicio))} a ${esc(horaTxt(hor.fin))} en promedio` : ''),
   ];
-  const cabNumeros = esCr
-    ? `${num(f.inst)} de ${num(f.metaInst)} instalaciones · ${num(f.ret)} de ${num(f.metaRet)} retiros`
-    : `${num(f.n)} ${esc(a.que)} de ${num(f.meta)}`;
   const sub = porPersona
     ? (E.area === 'fact' ? 'Técnico de Factibilidades' : `${f.personas.length > 1 ? 'Parejas' : 'Pareja'}: ${f.personas.join(', ')}`)
     : (f.personas.length ? f.personas.join(' · ') : 'Sin integrantes registrados');
   const multi = E.periodo !== 'dia';
+  const diasTxt = diasTrab ? `${diasTrab} día${diasTrab === 1 ? '' : 's'} trabajado${diasTrab === 1 ? '' : 's'}`
+    : `Todavía sin ${esCr ? 'instalaciones ni retiros' : esc(a.que)} ${E.periodo === 'dia' ? 'este día' : 'en este periodo'}`;
 
   cuerpo.innerHTML = `
     ${volver}
@@ -114,11 +110,22 @@ export function pintarFicha(cuerpo, ctx) {
         </div>
         ${filas.length > 1 ? `<div class="ds-pcard-badge" style="flex-shrink:0">Puesto ${pos + 1} de ${filas.length}</div>` : ''}
       </div>
-      <div class="pd-ficha-pct">${(f.meta || f.metaInst) ? pctTxt(f.p) : '—'}<span>${esCr ? 'de la meta (promedio)' : 'de la meta'}</span></div>
-      <div class="pd-ficha-num">${diasTrab ? `${cabNumeros} · ${diasTrab} día${diasTrab === 1 ? '' : 's'} trabajado${diasTrab === 1 ? '' : 's'}` : `Todavía sin ${esCr ? 'instalaciones ni retiros' : esc(a.que)} ${E.periodo === 'dia' ? 'este día' : 'en este periodo'}`}</div>
-      ${deltaHtml}
-      ${esCr ? `${lineaMeta('Instalaciones', f.inst, f.metaInst, metas().caractInst)}${lineaMeta('Retiros', f.ret, f.metaRet, metas().caractRet)}`
-             : `<div class="ds-bar on-grad" style="margin-top:12px;height:6px"><i style="width:${Math.min(100, Math.round(f.p * 100))}%"></i></div>`}
+      ${esCr ? `
+        <div class="pd-hero pd-hero-2">
+          ${anilloItem('Instalaciones', f.inst, f.metaInst, metas().caractInst)}
+          ${anilloItem('Retiros', f.ret, f.metaRet, metas().caractRet)}
+        </div>
+        <div class="pd-ficha-num">${f.metaInst ? `${pctTxt(f.p)} de la meta en promedio · ` : ''}${diasTxt}</div>
+        ${deltaHtml}` : `
+        <div class="pd-hero">
+          ${anillo(f.meta ? f.p : 0, { texto: f.meta ? pctTxt(f.p) : '—', sub: 'de la meta' })}
+          <div class="pd-hero-txt">
+            <b>${num(f.n)} ${esc(a.que)}</b>
+            <span>de ${num(f.meta)} que pedía la meta</span>
+            <span>${diasTxt}</span>
+            ${deltaHtml}
+          </div>
+        </div>`}
     </div>
     <div class="pd-kpis">${kpis.join('')}</div>
     ${multi ? `
@@ -253,12 +260,13 @@ export function pintarHoras(el, recs, a) {
   const hs = [...cuenta.keys()];
   const desde = Math.min(7, ...hs), hasta = Math.max(17, ...hs);
   const que = E.area === 'caract' ? 'instalaciones y retiros' : a.que;
-  const items = [];
-  for (let h = desde; h <= hasta; h++) {
-    const v = cuenta.get(h) || 0;
-    items.push({ marca: horaCorta(h), v, tip: [`${num(v)} ${que}`, `De ${horaTxt(h * 60)} a ${horaTxt((h + 1) * 60)}`] });
-  }
-  columnas(el, { color: a.color, items, H: 140, aria: `Cuántas se marcaron en cada hora del día, de ${desde} a ${hasta} horas` });
+  const marcas = [], valores = [];
+  for (let h = desde; h <= hasta; h++) { marcas.push(horaCorta(h)); valores.push(cuenta.get(h) || 0); }
+  lineas(el, {
+    marcas, H: 150, series: [{ nombre: que, color: a.color, valores, area: true }],
+    tips: i => [`De ${horaTxt((desde + i) * 60)} a ${horaTxt((desde + i + 1) * 60)}`],
+    aria: `Cuántas se marcaron en cada hora del día, de ${desde} a ${hasta} horas`,
+  });
 }
 
 // Tendencia del sujeto contra el equipo. Trae varias semanas o meses de datos,

@@ -426,33 +426,43 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     (retiros: `fechaHecho`; visitas de Cambios: `fechaVisita`) con get(); los
     periodos ya cerrados quedan en memoria y el periodo en curso se reusa 2 min.
     Tres vistas (recuerda la última en localStorage `pd_vista`):
-    - **Resumen**: el equipo por pareja (Factibilidades por técnico):
-      indicadores (jornadas, promedio al día, jornadas con la meta, contra el
-      periodo anterior), promedio por día, por día de la semana (mes), mapa de
-      calor pareja × día y la lista. Excel: Resumen y Por día.
+    - **Resumen**: el equipo por pareja (Factibilidades por técnico): anillo
+      de cumplimiento, indicadores (jornadas, promedio al día con línea chica,
+      jornadas con la meta, contra el periodo anterior), acumulado contra la
+      meta (lo hecho sumado día a día contra meta × parejas que trabajaron cada
+      día; dice cuánto van arriba/abajo), promedio por día (área), por día de
+      la semana (mes), mapa de calor pareja × día y la lista. Excel: Resumen y Por día.
     - **Técnicos**: cada técnico (tarjetas en el teléfono, primeras 8 y "Ver
       todos"; tabla ordenable en PC), buscador, orden (cumplimiento, promedio,
       ritmo, quién empieza antes, calidad, más mejoró), línea chica día por día,
-      y gráficas para comparar: promedio al día (meta + equipo), jornada
-      promedio (primera a última marcada), calidad (Cambios: efectividad =
-      realizadas / (realizadas + visitas); Caracterización: logradas / cerradas;
-      Factibilidades: factibles) y mapa de calor técnico × día.
+      y gráficas para comparar: dispersión cumplimiento × calidad (cuatro
+      cuartos: meta 100% y promedio del equipo; un toque muestra el dato, el
+      segundo abre la ficha), antes y ahora (pesas: % del periodo anterior →
+      este), promedio al día (paletas, meta + equipo), jornada promedio (primera
+      a última marcada) y mapa de calor técnico × día. Calidad: Cambios
+      efectividad = realizadas / (realizadas + visitas); Caracterización
+      logradas / cerradas; Factibilidades % factibles. En estas gráficas los
+      técnicos con números idénticos (una pareja que siempre fue junta) salen
+      juntos: "Ana y Beto".
     - **Tendencia**: Semana = últimas 8 semanas, Mes = 4 meses, Día = 14 días
-      (sacados de las semanas). Cumplimiento del equipo, total, parejas que
-      trabajaron, y cada técnico con su línea, el % del último periodo con
+      (sacados de las semanas). Cumplimiento del equipo (área), total
+      (columnas), parejas que trabajaron (línea), y cada técnico con su línea, el % del último periodo con
       trabajo y el cambio contra su periodo anterior (en Día, hoy no se compara
       porque va en curso); más mejoró / más bajó / mejor promedio. Excel.
     Archivos: `js/prod_datos.js` (estado `E`, fechas, consultas y cálculos),
-    `js/prod_graficas.js` (SVG propio: columnas, líneas, mapa de calor,
-    jornada, barras horizontales, línea chica; tooltips con textContent),
+    `js/prod_graficas.js` (SVG propio: columnas, líneas/áreas, dispersión,
+    pesas, anillo, mapa de calor, jornada, barras/paletas horizontales, línea
+    chica; tooltips con textContent). Cada forma según lo que muestra: en el
+    tiempo líneas/áreas, comparar cantidades barras, antes→después pesas, dos
+    medidas por persona dispersión, un % contra su meta anillo.
     `js/prod_ficha.js` (la ficha). Mapa de calor: 4 tonos del color del área
     según la meta (<50, 50-79, 80-99, ≥100%) y borde vacío = no trabajó.
-  - **Ficha** (tocar una pareja o técnico en cualquier vista): cumplimiento y
-    puesto, puntos arriba/abajo del periodo anterior, promedio al día contra
+  - **Ficha** (tocar una pareja o técnico en cualquier vista): anillo de
+    cumplimiento y puesto, puntos arriba/abajo del periodo anterior, promedio al día contra
     el equipo, días con la meta, mejor día, horario (primera y última marcada)
     y ritmo por hora, día por día (columnas + promedio del equipo + meta),
     en Mes calendario del mes (tocar un día) y por día de la semana contra el
-    equipo, horas del día, tendencia de 8 semanas (o 4 meses) contra el equipo
+    equipo, horas del día (área), tendencia de 8 semanas (o 4 meses) contra el equipo
     (trae varios periodos: la primera vez se pide con un botón, después sola),
     detalle por área (Cambios: aprobadas y visitas; Caracterización:
     titular/suplentes/sin lograr y retiros; Factibilidades: factibles y visitas
