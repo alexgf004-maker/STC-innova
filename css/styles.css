@@ -4119,3 +4119,25 @@ body:has(.ad-chip.sel) .ad-zona:hover { border-color: var(--tema-acento); }
 .rc-bit-tx small { display: block; font-size: 12.5px; color: var(--text-3); margin: 1px 0 4px; overflow-wrap: anywhere; }
 .rc-bit-vacio, .rc-hist-nota { font-size: 12.5px; color: var(--text-3); padding: 10px 4px 14px; }
 .rc-bit-fila { grid-template-columns: 66px 14px minmax(0, 1fr); } .rc-bit-h { white-space: nowrap; font-size: 12px; } .rc-bit-fila + .rc-bit-fila::before { left: 80px; }
+
+/* ── Revisión del vehículo A (rediseño): secciones en lista con Sí / No y contador ── */
+.mn-bloque-tit { color: var(--text); }
+.mn-bloque-meta:not(:empty) { padding: 3px 10px; border-radius: 99px; background: var(--glass-in); border: 1px solid var(--border); }
+.mn-bloque-meta:has(span:empty) { display: none; }
+.mn-bloque.listo .mn-bloque-meta { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); border-color: transparent; }
+.mn-bloque-cab.plegable { cursor: pointer; }
+.mn-bloque-cab.plegable::after { content: ''; width: 8px; height: 8px; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); transform: rotate(45deg); margin: -4px 4px 0 2px; transition: transform .2s; flex-shrink: 0; }
+.mn-bloque.plegado .mn-bloque-cab.plegable::after { transform: rotate(-45deg); margin-top: 0; }
+.mn-bloque.plegado > :not(.mn-bloque-cab) { display: none; }
+.mn-bloque.plegado .mn-bloque-cab { margin-bottom: 0; }
+.mn-bloque .mn-ck { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; margin: 0; padding: 10px 2px; }
+.mn-bloque .mn-ck.si, .mn-bloque .mn-ck.no { background: transparent; border-color: var(--border); }
+.mn-ck-txt { color: var(--text); font-size: 14px; }
+.mn-ck.no .mn-ck-txt { color: var(--crit-light); }
+.mn-bloque .mn-ck.falta { background: color-mix(in srgb, var(--warn-light) 9%, transparent); box-shadow: inset 3px 0 0 var(--warn-light); padding-left: 10px; }
+.mn-seg.mn-sn-par { gap: 0; padding: 0; border-radius: 99px; border: 1px solid var(--border-md); background: var(--glass-in); overflow: hidden; }
+.mn-seg.mn-sn-par .mn-sn { height: 36px; min-width: 54px; padding: 0 12px; border: 0; border-radius: 0; color: var(--text-3); }
+.mn-seg.mn-sn-par .mn-sn + .mn-sn { border-left: 1px solid var(--border-md); }
+.mn-seg.mn-sn-par .mn-sn.si.on { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); box-shadow: none; }
+.mn-seg.mn-sn-par .mn-sn.no.on { background: color-mix(in srgb, var(--crit-light) 20%, transparent); color: var(--crit-light); box-shadow: none; }
+.mn-seg.mn-sn-par .mn-sn svg { display: none; }

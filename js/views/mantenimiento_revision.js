@@ -261,6 +261,18 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     .catch(() => pintarGente());   // sin señal: solo quien la llena
   pintarMiFirma();
 
+  // Rediseño A: tocar el título de una sección la pliega; la de puntos y la de
+  // herramientas se pliegan solas al quedar completas (se ve lo que falta)
+  c.querySelectorAll('#mnr-b-p .mn-bloque-cab, #mnr-b-h .mn-bloque-cab').forEach(h => {
+    h.classList.add('plegable');
+    h.onclick = () => h.parentElement.classList.toggle('plegado');
+  });
+  const yaListo = new Set();
+  const plegarSiListo = (id, listo) => {
+    const el = c.querySelector('#' + id);
+    if (listo && !yaListo.has(id)) { yaListo.add(id); el.classList.add('plegado'); }
+    if (!listo) yaListo.delete(id);
+  };
   // Cuántos van marcados (por bloque y en total)
   const contar = () => {
     const np = st.puntos.filter(p => p.ok !== null).length, nh = st.herramientas.filter(h => h.ok !== null).length;
@@ -270,6 +282,8 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
     c.querySelector('#mnr-n-h').textContent = `${nh} de ${st.herramientas.length}`;
     c.querySelector('#mnr-b-p').classList.toggle('listo', np === st.puntos.length);
     c.querySelector('#mnr-b-h').classList.toggle('listo', nh === st.herramientas.length);
+    plegarSiListo('mnr-b-p', np === st.puntos.length);
+    plegarSiListo('mnr-b-h', nh === st.herramientas.length);
     c.querySelector('#mnr-b-veh').classList.toggle('listo', !!st.vehiculoId && st.km !== '');
     c.querySelector('#mnr-prog-txt').textContent = `Marcados ${hechos} de ${tot}`;
     c.querySelector('#mnr-prog-bar').style.width = `${tot ? Math.round(hechos * 100 / tot) : 0}%`;
@@ -347,6 +361,7 @@ export function abrirRevision({ session, cfg, revisionesHoy = [], onGuardada, de
       if (x.ok === null) { faltan.push(par.closest('.mn-ck')); par.closest('.mn-ck').classList.add('falta'); }
     });
     if (faltan.length) {
+      faltan.forEach(f => f.closest('.mn-bloque')?.classList.remove('plegado'));
       toast(`Faltan ${faltan.length} por marcar (Sí o No)`, 'warn');
       faltan[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
