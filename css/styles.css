@@ -3785,3 +3785,48 @@ html[data-modo="claro"] .toast { box-shadow: 0 16px 36px -14px rgba(15,23,42,.35
 .toast.ok .toast-t { background: var(--ok); } .toast.error .toast-t { background: var(--crit-light); } .toast.warn .toast-t { background: var(--warn-light); }
 @keyframes toast-tiempo { to { transform: scaleX(0); } }
 @media (min-width: 768px) { #toast-container { left: auto; right: 24px; bottom: 24px; width: 380px; } }
+
+/* ── Entrada "Credencial" (rediseño) ── */
+body.con-credencial .login-logo { display: none; }
+.cred-carne { position: relative; overflow: hidden; width: 100%; max-width: 380px; margin-bottom: 10px; padding: 20px; border-radius: 26px; color: #fff;
+  --cred: var(--tema-acento, #3b82f6);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--cred) 60%, #0b1220), #0b1220 72%);
+  box-shadow: 0 22px 50px -18px rgba(0,0,0,.6); animation: fadeUp .5s cubic-bezier(.16,1,.3,1) both; }
+body[data-area="cm"] .cred-carne { --cred: #14b8a6; } body[data-area="cr"] .cred-carne { --cred: #ef4444; }
+body[data-area="rc"] .cred-carne { --cred: #f59e0b; } body[data-area="fb"] .cred-carne { --cred: #ec4899; }
+body[data-area="mn"] .cred-carne { --cred: #f97316; } body[data-area="am"] .cred-carne { --cred: #8b5cf6; }
+.cred-brillo { position: absolute; right: -50px; top: -50px; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--cred) 65%, transparent), transparent 70%); }
+.cred-top, .cred-persona, .cred-pie { position: relative; }
+.cred-top { display: flex; align-items: center; gap: 10px; }
+.cred-logo { width: 34px; height: 34px; border-radius: 11px; background: rgba(255,255,255,.15); display: flex; align-items: center; justify-content: center; }
+.cred-logo svg { width: 18px; height: 18px; }
+.cred-top b { font-size: 13px; letter-spacing: .08em; }
+.cred-top small { margin-left: auto; font-size: 11px; letter-spacing: .12em; opacity: .7; }
+.cred-persona { display: flex; align-items: center; gap: 14px; margin-top: 24px; }
+.cred-av { width: 62px; height: 62px; border-radius: 18px; flex-shrink: 0; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
+.cred-persona b { display: block; font-size: 21px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.cred-persona div div { font-size: 13px; opacity: .82; margin-top: 2px; }
+.cred-pie { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; font-size: 11.5px; opacity: .85; }
+.cred-otro { border: none; background: none; color: var(--tema-acento, #60a5fa); font-family: inherit; font-size: 13px; font-weight: 600; margin: 0 0 14px; cursor: pointer; }
+.cred-aviso { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--glass-in); border: 1px solid var(--border); }
+.cred-aviso svg { width: 20px; height: 20px; flex-shrink: 0; color: var(--tema-acento, #60a5fa); }
+.cred-aviso b { display: block; font-size: 13.5px; color: var(--text); }
+.cred-aviso span { display: block; font-size: 12px; color: var(--text-3); }
+.cred-pin-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.cred-pin-cab .login-ver-pin { position: static; transform: none; }
+.cred-pin-real { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.cred-puntos { display: flex; justify-content: center; gap: 14px; height: 30px; align-items: center; margin: 4px 0 14px; }
+.cred-puntos i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-md); transition: background .15s, transform .15s; font-style: normal; }
+.cred-puntos i.lleno { background: var(--tema-acento, #3b82f6); border-color: transparent; transform: scale(1.1); }
+.cred-puntos.ver i { width: 26px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: #fff; }
+.cred-puntos.ver i:not(.lleno) { color: transparent; }
+.login-input.error ~ .x, .login-error.show ~ * .cred-puntos i { border-color: var(--crit); }
+.cred-teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cred-teclado button { height: 54px; border-radius: 16px; border: 1px solid var(--border); background: var(--glass-in); color: var(--text); font-family: inherit; font-size: 22px; font-weight: 500;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .08s, background .12s; }
+.cred-teclado button:active { transform: scale(.95); background: var(--glass-hov); }
+.cred-teclado button.ok { background: var(--marca, linear-gradient(135deg,#3b82f6,#22d3ee)); border: none; color: #fff; }
+html[data-modo="claro"] .login-card { background: #fff; box-shadow: 0 20px 50px -24px rgba(15,23,42,.3); }
+.cred-aviso[hidden], .cred-carne[hidden], .cred-otro[hidden], .login-field[hidden], .login-head[hidden] { display: none !important; }
+body.con-credencial .btn-login { background: var(--marca); box-shadow: var(--marca-sh); }
+.btn-login.anim-up:disabled { animation: none; opacity: .4; }   /* la animación de entrada dejaba opacidad 1 y no se notaba deshabilitado */

@@ -28,15 +28,35 @@
     <p>Servicios Técnicos y Comerciales</p>
   </div>
 
-  <!-- Tarjeta de acceso -->
+  <!-- Credencial (rediseño): si este teléfono recuerda a alguien, su carné
+       con nombre, puesto y área; si no, el campo de usuario. -->
+  <div class="cred-carne" id="cred-carne" hidden>
+    <i class="cred-brillo"></i>
+    <div class="cred-top">
+      <span class="cred-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+      <b>INNOVA STC</b><small>CREDENCIAL</small>
+    </div>
+    <div class="cred-persona">
+      <span class="cred-av" id="cred-av"></span>
+      <div style="min-width:0"><b id="cred-nombre"></b><div id="cred-puesto"></div></div>
+    </div>
+    <div class="cred-pie"><span id="cred-dest"></span><span id="cred-user"></span></div>
+  </div>
+  <button type="button" class="cred-otro" id="cred-otro" hidden>¿No eres tú? Entrar con otro usuario</button>
+
   <div class="login-card">
-    <div class="login-head anim-up">
+    <div class="login-head anim-up" id="login-head">
       <div class="login-title">Iniciar sesión</div>
       <div class="login-sub">Ingresa con tu usuario y tu PIN</div>
     </div>
 
+    <div class="cred-aviso anim-up" id="cred-aviso" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17H2v-5h9V7h5.5l3.5 5h1a1 1 0 011 1v4h-1"/><circle cx="6.2" cy="17.5" r="2.2"/><circle cx="17.8" cy="17.5" r="2.2"/></svg>
+      <div><b>Antes de salir</b><span>Revisa el vehículo y el material que te despacharon.</span></div>
+    </div>
+
     <!-- Usuario -->
-    <div class="login-field anim-up d1">
+    <div class="login-field anim-up d1" id="campo-usuario">
       <label class="login-field-label" for="inp-user">Usuario</label>
       <div class="login-input-wrap">
         <svg class="login-input-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -47,18 +67,25 @@
       </div>
     </div>
 
-    <!-- PIN -->
+    <!-- PIN: puntos + teclado numérico (el campo real queda oculto) -->
     <div class="login-field anim-up d2">
-      <label class="login-field-label" for="inp-pin">PIN de acceso</label>
-      <div class="login-input-wrap">
-        <svg class="login-input-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-        <input id="inp-pin" class="login-input" type="password"
-               inputmode="numeric" maxlength="8"
-               placeholder="••••" autocomplete="off"/>
+      <div class="cred-pin-cab">
+        <span class="login-field-label" style="margin:0">Tu PIN</span>
         <button type="button" class="login-ver-pin" id="btn-ver-pin" title="Mostrar PIN" aria-label="Mostrar PIN">
           <svg class="ojo-abierto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           <svg class="ojo-cerrado" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
         </button>
+      </div>
+      <div class="cred-puntos" id="cred-puntos" aria-hidden="true"></div>
+      <input id="inp-pin" class="cred-pin-real" type="password" inputmode="numeric" maxlength="8"
+             autocomplete="off" aria-label="PIN de acceso"/>
+      <div class="cred-teclado" id="cred-teclado">
+        <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+        <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+        <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+        <button type="button" data-k="borrar" aria-label="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M21 4H8l-7 8 7 8h13a2 2 0 002-2V6a2 2 0 00-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg></button>
+        <button type="button" data-k="0">0</button>
+        <button type="button" data-k="ok" class="ok" aria-label="Ingresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
       </div>
     </div>
 
@@ -66,7 +93,7 @@
     <label class="remember-label anim-up d2">
       <input type="checkbox" id="chk-remember"/>
       <span class="remember-switch"></span>
-      <span class="remember-txt">Recordar usuario en este teléfono</span>
+      <span class="remember-txt">Recordar mi credencial en este teléfono</span>
     </label>
 
     <!-- Error -->
@@ -88,18 +115,50 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <script type="module" src="js/auth.js"></script>
 <script>
-  // Mostrar u ocultar el PIN (solo cambia cómo se ve el campo)
+  // PIN con teclado en pantalla: escribe en el campo real (oculto) y avisa
+  // con 'input' para que js/auth.js valide igual que antes. En PC también
+  // sirve el teclado físico. El ojo muestra los números en vez de puntos.
   (function () {
-    var btn = document.getElementById('btn-ver-pin');
     var pin = document.getElementById('inp-pin');
-    btn.addEventListener('click', function () {
-      var ver = pin.type === 'password';
-      pin.type = ver ? 'text' : 'password';
-      btn.classList.toggle('visible', ver);
-      btn.setAttribute('aria-label', ver ? 'Ocultar PIN' : 'Mostrar PIN');
-      btn.title = ver ? 'Ocultar PIN' : 'Mostrar PIN';
-      pin.focus();
+    var puntos = document.getElementById('cred-puntos');
+    var ver = document.getElementById('btn-ver-pin');
+    var mostrar = false;
+    function pintar() {
+      var v = pin.value, n = Math.max(4, v.length), h = '';
+      for (var i = 0; i < n; i++) h += '<i class="' + (i < v.length ? 'lleno' : '') + '">' + (mostrar && i < v.length ? v[i] : '') + '</i>';
+      puntos.innerHTML = h;
+      puntos.classList.toggle('ver', mostrar);
+    }
+    function poner(v) {
+      pin.value = v.replace(/\D/g, '').slice(0, 8);
+      pin.dispatchEvent(new Event('input', { bubbles: true }));
+      pintar();
+    }
+    document.getElementById('cred-teclado').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var k = b.getAttribute('data-k');
+      if (k === 'borrar') poner(pin.value.slice(0, -1));
+      else if (k === 'ok') document.getElementById('btn-login').click();
+      else poner(pin.value + k);
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch (x) {} }
     });
+    document.addEventListener('keydown', function (e) {
+      if (document.activeElement && document.activeElement.id === 'inp-user') return;
+      if (/^[0-9]$/.test(e.key)) { poner(pin.value + e.key); e.preventDefault(); }
+      else if (e.key === 'Backspace') { poner(pin.value.slice(0, -1)); e.preventDefault(); }
+      else if (e.key === 'Enter') { document.getElementById('btn-login').click(); }
+    });
+    ver.addEventListener('click', function () {
+      mostrar = !mostrar;
+      ver.classList.toggle('visible', mostrar);
+      ver.setAttribute('aria-label', mostrar ? 'Ocultar PIN' : 'Mostrar PIN');
+      ver.title = mostrar ? 'Ocultar PIN' : 'Mostrar PIN';
+      pintar();
+    });
+    // auth.js borra el PIN tras un error: repintar los puntos
+    new MutationObserver(pintar).observe(document.getElementById('login-error'), { attributes: true, childList: true });
+    pin.addEventListener('input', pintar);
+    pintar();
   })();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/STC-innova/sw.js');
