@@ -101,6 +101,7 @@ function renderTecnico(container, session, esInicio) {
     const titulo = container.querySelector('#mnt-hoy'), heroSub = container.querySelector('#mnt-hoy-sub'), btn = container.querySelector('#mnt-accion');
     const sub = container.querySelector('#mnt-ahora-s'), ahoraT = container.querySelector('#mnt-ahora-t');
     btn.onclick = null;
+    btn.hidden = false;
     if (abierta) {
       titulo.textContent = abierta.subestacion || 'Sin subestación';
       ahoraT.textContent = 'Jornada abierta';
@@ -135,14 +136,16 @@ function renderTecnico(container, session, esInicio) {
           : `Falta la firma de ${faltan.map(p => p.nombre).join(', ')} (vehículo ${sinFirmas.vehiculo}), desde su teléfono.`;
       } else if (!puedeIniciarJornada(cfg, session.uid)) {
         // La oficina nombró a otro encargado de la cuadrilla: él inicia la jornada y aquí se firma
-        btn.textContent = sinRevision ? 'Revisar el vehículo' : 'Solo el encargado inicia la jornada';
-        btn.onclick = sinRevision ? revisar : null;
-        btn.disabled = !sinRevision;
+        // Sin revisión, el botón ya está en la tarjeta grande de arriba
+        btn.textContent = 'Solo el encargado inicia la jornada';
+        btn.hidden = sinRevision;
         sub.textContent = `La jornada la inicia ${cfg.encargado.nombre || 'el encargado'}, encargado/a de la cuadrilla. Cuando te marque, aquí te aparece para firmar.`;
       } else {
-        btn.textContent = sinRevision ? 'Primero revisa el vehículo' : deHoy.length ? 'Iniciar otra jornada' : 'Iniciar jornada';
-        btn.onclick = () => sinRevision ? revisar() : abrirJornada({ session, cfg });
-        if (sinRevision) sub.textContent = 'Antes de salir, haz la revisión del vehículo. Sin ella no se puede iniciar la jornada.';
+        btn.textContent = deHoy.length ? 'Iniciar otra jornada' : 'Iniciar jornada';
+        btn.onclick = () => abrirJornada({ session, cfg });
+        // Sin revisión, el aviso y su botón ya están en la tarjeta grande de arriba
+        btn.hidden = sinRevision;
+        if (sinRevision) sub.textContent = 'Aquí inicias la jornada cuando termines la revisión.';
       }
     }
     if (!btn.onclick) btn.disabled = true;   // no es el encargado (sin nada que hacer)
