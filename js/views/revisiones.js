@@ -42,7 +42,7 @@ const ICO = {
   doc:    '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
 };
 
-let container_, session_, a_ = REVISIONES_OFICINA[0], tab_ = 'dia', dia_ = '';
+let container_, session_, a_ = REVISIONES_OFICINA[0], tab_ = 'km', dia_ = '';   // Garaje primero (diseño elegido)
 let revs_ = null, parejas_ = null, tecnicos_ = null, cfg_ = null, error_ = '';
 let flota_ = null, offFlota_ = null;   // la lista única de vehículos (no depende del área)
 let offArea_ = [], offDia_ = null;
@@ -82,8 +82,8 @@ export function init(container, session) {
       </div>
       <div id="rv-activa"></div>
       <div class="area-tabs" style="margin-bottom:14px">
-        <button class="area-tab rv-tab" data-tab="dia">Revisiones</button>
         <button class="area-tab rv-tab" data-tab="km">Garaje</button>
+        <button class="area-tab rv-tab" data-tab="dia">Revisiones del día</button>
         <button class="area-tab rv-tab" data-tab="ajustes">Ajustes</button>
       </div>
       <div id="rv-cont"></div>

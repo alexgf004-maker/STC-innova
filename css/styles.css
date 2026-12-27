@@ -4406,3 +4406,57 @@ html[data-modo="claro"] .tab-pildora { background: #fff !important; box-shadow: 
 .cm-est.active span, .crc-scope .cm-est.active span, .ami-scope .cm-est.active span, .fb-scope .cm-est.active span, #bod-content .cm-est.active span {
   background: color-mix(in srgb, var(--tema-acento) 22%, transparent) !important; color: inherit !important;
 }
+
+/* ═══ Rediseño · Menú lateral de la oficina (PC) como el diseño ═══ */
+.solo-pc, .nav-grp, .nav-pie { display: none; }
+@media (min-width: 768px) {
+  .solo-pc { display: initial; }
+  .nav-item.solo-pc { display: flex; }
+  .solo-cel { display: none; }
+  .navbar { background: rgba(255,255,255,.03) !important; width: 230px; min-width: 230px; display: flex; flex-direction: column; }
+  html[data-modo="claro"] .navbar { background: rgba(255,255,255,.6) !important; }
+  .navbar::before { content: 'INNOVA STC'; font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text);
+    border-bottom: none; padding: 2px 8px 22px; }
+  .nav-pill { flex: 1; min-height: 0; }
+  .nav-item { border-radius: 12px !important; color: var(--text-3) !important; }
+  .nav-item.active { background: color-mix(in srgb, var(--tema-acento) 16%, transparent) !important; color: var(--tema-acento) !important; }
+  .nav-item.active .nav-ico svg { stroke: var(--tema-acento) !important; }
+  .nav-item .nav-badge { position: static !important; margin-left: auto; box-shadow: none !important; }
+  .nav-grp { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); font-weight: 700; margin: 16px 12px 6px; opacity: .8; }
+  .nav-item.nav-sub { height: 36px !important; }
+  .nav-item.nav-sub .nav-lbl { font-size: 13.5px !important; font-weight: 600 !important; }
+  .nav-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .nav-pie { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 16px; }
+  .nav-modo { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+    background: var(--glass); border: 1px solid var(--border); font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+  .nav-modo svg { color: var(--tema-acento); }
+  .nav-modo i { margin-left: auto; width: 34px; height: 20px; border-radius: 10px; background: rgba(var(--w),.16); position: relative; transition: background .2s; }
+  .nav-modo i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  html[data-modo="claro"] .nav-modo i { background: var(--tema-acento); }
+  html[data-modo="claro"] .nav-modo i::after { transform: translateX(14px); }
+  .nav-yo { display: flex; align-items: center; gap: 10px; padding: 4px 6px; cursor: pointer; }
+  .nav-yo-av { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+    background: color-mix(in srgb, var(--tema-acento) 18%, transparent); color: var(--tema-acento); flex-shrink: 0; }
+  .nav-yo b { display: block; font-size: 13.5px; line-height: 1.2; color: var(--text); }
+  .nav-yo small { display: block; font-size: 12px; color: var(--text-3); }
+  /* Oficina en PC: la barra de arriba sin logo ni nombre (ya están en el menú) */
+  body:not(.es-tec) .topbar-logo, body:not(.es-tec) .topbar-title { visibility: hidden; }
+  body:not(.es-tec) .topbar { border-bottom-color: transparent; padding-bottom: 0; }
+  body:not(.es-tec) .topbar-menu { top: calc(100% + 6px); }
+}
+/* Oficina · Áreas: una sola tinta (azul); el área se reconoce por su nombre e ícono */
+.ar-ic { background: rgba(var(--w),.08) !important; color: var(--text-2) !important; box-shadow: none !important; }
+.ar-ic svg { stroke: currentColor !important; }
+.ar-barra i { background: var(--tema-acento) !important; box-shadow: none !important; }
+@media (min-width: 768px) {
+  .nav-item .nav-ico { position: static !important; }
+  .nav-item { position: relative; }
+  .nav-item .nav-badge { position: absolute !important; top: 50% !important; right: 12px !important; left: auto !important; transform: translateY(-50%); margin: 0; }
+}
+/* Oficina · Bodega: barras de existencia en la tinta de la pantalla (amarillo/rojo solo si falta) */
+.bo-tabla tr:not(.warn):not(.crit) .bo-t-bar i { background: var(--tema-acento); }
+.bod-camp.active { color: var(--text) !important; background: color-mix(in srgb, var(--tema-acento) 16%, transparent) !important; border-color: color-mix(in srgb, var(--tema-acento) 45%, transparent) !important; }
+.bod-stat.sel { border-color: color-mix(in srgb, var(--tema-acento) 50%, transparent) !important; background: color-mix(in srgb, var(--tema-acento) 8%, rgba(255,255,255,.06)) !important; box-shadow: none !important; }
+/* Oficina · Revisiones: el interruptor y su tarjeta en la tinta de la pantalla */
+.rv-activa, .rv-activa.on { background: var(--glass) !important; border-color: var(--border) !important; }
+.rv-switch.on { background: var(--tema-acento) !important; box-shadow: none !important; }

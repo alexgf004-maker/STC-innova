@@ -12,14 +12,14 @@ const NAV_CONFIGS = {
     { id: 'home',     label: 'Inicio',    icon: 'home' },
     { id: 'areas',    label: 'Áreas',     icon: 'zap',   color: 'cm'  },
     { id: 'bodega',   label: 'Bodega',    icon: 'box',   color: 'bod' },
-    { id: 'productividad', label: 'Metas', icon: 'trend' },
+    { id: 'productividad', label: 'Metas', pcLabel: 'Productividad', icon: 'trend' },
     { id: 'usuarios', label: 'Usuarios',  icon: 'users' },
   ],
   asistente: [
     { id: 'home',     label: 'Inicio',    icon: 'home' },
     { id: 'areas',    label: 'Áreas',     icon: 'zap',   color: 'cm'  },
     { id: 'bodega',   label: 'Bodega',    icon: 'box',   color: 'bod' },
-    { id: 'productividad', label: 'Metas', icon: 'trend' },
+    { id: 'productividad', label: 'Metas', pcLabel: 'Productividad', icon: 'trend' },
     { id: 'usuarios', label: 'Usuarios',  icon: 'users' },
   ],
   tecnico_cambios: [
@@ -279,6 +279,22 @@ function aplicarTemaArea(tabId) {
   }, 650);
 }
 
+// Menú lateral de la oficina en PC (rediseño): Revisiones, accesos directos a
+// cada área, interruptor de modo claro y la tarjeta de la cuenta abajo.
+function navExtrasOficina() {
+  const AREAS_NAV = [['cambios', 'Cambios', '#2dd4bf'], ['caracterizacion', 'Caracterización', '#f87171'], ['reclamos', 'Reclamos SIGET', '#fbbf24'], ['factibilidades', 'Factibilidades', '#f472b6'], ['mantenimiento', 'Mantenimiento', '#fb923c']];
+  return `
+    <div class="nav-item solo-pc" data-tab="revisiones" onclick="window.__router.navigateTo('revisiones')">
+      <div class="nav-ico">${getNavIcon('truck')}</div><span class="nav-lbl">Revisiones</span>
+    </div>
+    <div class="nav-grp solo-pc">Áreas</div>
+    ${AREAS_NAV.map(([id, n, c]) => `<div class="nav-item nav-sub solo-pc" data-tab="${id}" onclick="window.__router.navigateTo('${id}')"><i class="nav-dot" style="background:${c}"></i><span class="nav-lbl">${n}</span></div>`).join('')}
+    <div class="nav-pie solo-pc">
+      <div class="nav-modo" role="switch" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Modo claro</span><i></i></div>
+      <div class="nav-yo" role="button" tabindex="0"><div class="nav-yo-av"></div><div><b></b><small></small></div></div>
+    </div>`;
+}
+
 function buildNavbar(session) {
   const { role, asignacionActual } = session;
   const area = asignacionActual?.area || null;
@@ -316,9 +332,20 @@ function buildNavbar(session) {
         ${getNavIcon(item.icon)}
         <span class="nav-badge" data-badge-for="${item.id}" style="display:none;position:absolute;top:-4px;right:6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;box-shadow:0 0 0 2px #0d1626"></span>
       </div>
-      <span class="nav-lbl">${item.label}</span>
+      <span class="nav-lbl">${item.pcLabel ? `<span class="solo-cel">${item.label}</span><span class="solo-pc">${item.pcLabel}</span>` : item.label}</span>
     </div>
-  `).join('')}</div>`;
+  `).join('')}${(role === 'admin' || role === 'asistente') ? navExtrasOficina() : ''}</div>`;
+  if (role === 'admin' || role === 'asistente') {
+    const yo = navbar.querySelector('.nav-yo');
+    if (yo) {
+      yo.querySelector('b').textContent = session.displayName || '';
+      yo.querySelector('small').textContent = role === 'admin' ? 'Coordinadora' : 'Asistente';
+      yo.querySelector('.nav-yo-av').textContent = String(session.displayName || '').trim().split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase();
+      yo.onclick = e => { e.stopPropagation(); document.getElementById('btn-cuenta')?.click(); };
+    }
+    const modo = navbar.querySelector('.nav-modo');
+    if (modo) modo.onclick = () => document.getElementById('menu-modo')?.click();
+  }
   // Repintar badges guardados (por si el listener ya tenía datos)
   if (window.__pintarBadgeSolicitudes) window.__pintarBadgeSolicitudes();
 }
