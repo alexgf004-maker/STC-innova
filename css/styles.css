@@ -4302,3 +4302,54 @@ body.es-tec[data-tab="home"] .topbar-campana { display: flex; position: relative
 .md-tl-solo .md-tl-eje i { display: none; }
 .pa-kpis.igual .pa-kpi { display: flex; flex-direction: column; }
 .pa-kpis.igual .pa-kpi b { margin-top: auto; }
+
+/* ═══════════════════════════════════════════════════════════════
+   Rediseño · Fondo "Aura sobrio" (el diseño elegido):
+   fondo casi negro igual para todas las áreas + dos resplandores suaves
+   del color del área arriba (izquierda y derecha). Las tarjetas son vidrio
+   neutro (blanco muy tenue), ya no azul ni teñidas del área.
+   ═══════════════════════════════════════════════════════════════ */
+html:not([data-modo="claro"]) body,
+html:not([data-modo="claro"]) body[data-area] {
+  --tema-base: #060912;
+  --tema-glow: transparent; --tema-glow2: transparent; --tema-glow3: transparent;
+  --glass: #12151d; --glass-in: #1a1d26; --glass-hov: #1d212b;
+  --border: rgba(255,255,255,.11); --border-md: rgba(255,255,255,.16);
+  --nav-bg: #0c0f17; --sheet-bg: #11141c;
+}
+html[data-modo="claro"] body,
+html[data-modo="claro"] body[data-area] {
+  --tema-base: #f3f5f9;
+  --tema-glow: transparent; --tema-glow2: transparent; --tema-glow3: transparent;
+}
+#bg { background: var(--tema-base) !important; overflow: hidden; }
+#bg::before, #bg::after { content: ''; position: absolute; border-radius: 50%; background: var(--tema-acento);
+  filter: blur(70px); transition: background .6s ease; }
+#bg::before { width: 330px; height: 330px; top: -170px; left: -110px; opacity: .42; }
+#bg::after  { width: 260px; height: 260px; top: -40px; right: -190px; opacity: .2; }
+html[data-modo="claro"] #bg::before { opacity: .2; }
+html[data-modo="claro"] #bg::after  { opacity: .12; }
+@media (min-width: 768px) {   /* PC: el resplandor un poco más grande, sigue arriba */
+  #bg::before { width: 520px; height: 420px; top: -260px; left: 120px; opacity: .32; }
+  #bg::after  { width: 420px; height: 340px; top: -160px; right: -160px; opacity: .16; }
+}
+/* Tarjetas de la página: vidrio que deja ver el resplandor, como en el diseño */
+html:not([data-modo="claro"]) :is(.ds-card, .md-hero, .md-tl-caja, .pa-kpi, .pa-par, .cm-ord, .ds-m, .ds-act, .dev-module, .bt-recibir, .bt-hist) {
+  background: rgba(255,255,255,.06);
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+}
+html[data-modo="claro"] :is(.ds-card, .md-hero, .md-tl-caja, .pa-kpi, .pa-par, .cm-ord, .ds-m, .ds-act, .dev-module, .bt-recibir, .bt-hist) {
+  background: rgba(255,255,255,.74);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+}
+/* La barra de arriba y la de abajo, neutras (sin el degradado azul de antes) */
+.topbar { background: transparent !important; }
+@media (max-width: 767px) {
+  html:not([data-modo="claro"]) .nav-pill { background: rgba(16,20,32,.75) !important; }
+}
+/* Técnico: el aviso de material ya no es una franja arriba de cada pantalla
+   (no está en el diseño). Queda la campana con su punto en todas sus
+   pantallas, el paso "Llegó material" en el Inicio y la tarjeta en Bodega;
+   la ventana para aceptar sigue saliendo sola. */
+body.es-tec .am-franja { display: none !important; }
+body.es-tec .topbar-campana { display: flex; position: relative; width: 40px; height: 40px; border-radius: 14px; color: var(--text); font: inherit; }

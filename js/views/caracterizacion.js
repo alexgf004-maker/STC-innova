@@ -272,7 +272,7 @@ export async function init(container, session) {
   container_ = container;
   session_ = session;
   esAdmin_ = (session.role === 'admin' || session.role === 'asistente');
-  pestana_ = esAdmin_ ? 'panel' : 'resumen';
+  pestana_ = esAdmin_ ? 'panel' : 'instalacion';   // técnico: la lista primero (como Cambios)
   // Metas vigentes (las cambia la oficina en Productividad): si aún no cargaban, se repinta al llegar
   if (!metasListas()) cargarMetas().then(() => { if (container_ === container && (pestana_ === 'panel' || pestana_ === 'resumen')) render(); });
   filtroInst_ = 'porhacer'; filtroRet_ = 'porretirar'; parejaF_ = 'todas'; limite_ = 40;

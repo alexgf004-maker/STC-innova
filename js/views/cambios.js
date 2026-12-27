@@ -94,7 +94,7 @@ export async function init(container, session) {
   session_   = session;
   role_      = session.role;
   pareja_    = session.asignacionActual?.destino || null;
-  activeTab  = role_ === 'tecnico' ? 'resumen' : 'panel';
+  activeTab  = role_ === 'tecnico' ? 'ordenes' : 'panel';   // técnico: la lista (diseño Tarjetas) primero
   filtroOrd_ = 'pendientes'; parejaFiltro_ = 'todas'; busqOrd_ = ''; limiteOrd_ = 40;
 
   renderShell();
@@ -145,7 +145,7 @@ async function loadAsignaciones() {
 function renderShell() {
   const isTecnico = role_ === 'tecnico';
   const tabs = isTecnico
-    ? [{ id:'resumen', label:'Resumen' }, { id:'ordenes', label:'Órdenes' }]
+    ? [{ id:'ordenes', label:'Órdenes' }, { id:'resumen', label:'Resumen' }]
     : [{ id:'panel',   label:'Panel'   }, { id:'ordenes', label:'Órdenes' }, { id:'mapa', label:'Mapa' }, { id:'gestion', label:'Gestión' }];
 
   container_.innerHTML = `
