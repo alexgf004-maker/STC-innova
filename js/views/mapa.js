@@ -17,6 +17,8 @@ import { fichaBloqueada } from './ficha_bloqueada.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { etiquetaOrden, textoEspecial, iconoEspecial, esTelegestionado, iconoTelegestionado } from '../especiales.js';
 import { xlsxListo } from '../libs.js';
+import { mostrarListo } from '../listo.js';
+import { metas, cargarMetas } from '../metas.js';
 
 const PAREJA_COLORS = {
   'Pareja 1': '#2dd4bf',
@@ -1003,11 +1005,40 @@ async function confirmarRealizada() {
     plotMarkers();
     updateStatChip();
     window.dispatchEvent(new CustomEvent('cambios:updated'));
-    toast('Orden realizada', 'ok');
+    if (role_ === 'tecnico') pantallaListo(o); else toast('Orden realizada', 'ok');
   } catch (err) {
     console.error('[mapa] Error marcando hecha:', err);
     toast('Error al guardar', 'error');
   }
+}
+
+// "¡Listo!" tras marcar realizada: avance de la meta de hoy y la siguiente
+// orden pendiente más cercana (a la ubicación del técnico o, si no hay GPS,
+// a la orden recién cerrada).
+async function pantallaListo(hecha) {
+  try { await cargarMetas(); } catch (e) { /* usa la meta por defecto */ }
+  const hoy = new Date().toDateString();
+  const fecha = ts => ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null);
+  const hechasHoy = ordenes_.filter(x => (x.estadoCampo === 'hecha' || x.estadoCampo === 'aprobada') && fecha(x.fechaHecha)?.toDateString() === hoy).length;
+  const desde = geoMarker_ ? geoMarker_.getLatLng() : (hecha ? L.latLng(parseFloat(hecha.latitud), parseFloat(hecha.longitud)) : null);
+  let sig = null, mejor = Infinity;
+  ordenes_.forEach(x => {
+    if (x.estadoCampo || (hecha && x.id === hecha.id) || lecturaQueBloquea_(x)) return;
+    const d = desde ? map_.distance(desde, [parseFloat(x.latitud), parseFloat(x.longitud)]) : 0;
+    const peso = (x.urgente ? -1e7 : 0) + (isFinite(d) ? d : 1e9);
+    if (peso < mejor) { mejor = peso; sig = x; }
+  });
+  let dist = '';
+  if (sig && geoMarker_) {
+    const m = map_.distance(geoMarker_.getLatLng(), [parseFloat(sig.latitud), parseFloat(sig.longitud)]);
+    if (isFinite(m)) dist = m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+  }
+  mostrarListo({
+    sub: hecha ? `${etiquetaOrden(hecha)} quedó realizada` : 'Orden realizada',
+    hechasHoy, meta: Number(metas().cambios) || 0,
+    siguiente: sig ? { titulo: etiquetaOrden(sig), cliente: sig.cliente || '', dist } : null,
+    onSiguiente: sig ? () => { try { map_.setView([parseFloat(sig.latitud), parseFloat(sig.longitud)], 17); } catch (e) {} verOrden(sig.id); } : null,
+  });
 }
 
 function marcarVisita(id) {
@@ -1810,10 +1841,11 @@ function sheetsMapaHTML() {
     <div class="sheet-backdrop" id="sheet-realizada">
       <div class="sheet">
         <div class="sheet-handle"></div>
-        <div class="sheet-title">¿Marcar como realizada?</div>
+        <div class="sheet-confirma-ic ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" width="30" height="30"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="sheet-title" style="text-align:center">¿Marcar como realizada?</div>
         <div class="sheet-body">
-          <p style="font-size:13px;color:var(--text-3);margin-bottom:20px;line-height:1.6">
-            La orden queda como realizada y pasa a confirmación.
+          <p style="font-size:13.5px;color:var(--text-3);margin-bottom:20px;line-height:1.6;text-align:center">
+            La orden queda como realizada y pasa a confirmación de la oficina.
           </p>
           <div style="display:flex;flex-direction:column;gap:8px">
             <button class="btn-action cm" id="btn-confirmar-realizada" onclick="window.__mapa.confirmarRealizada()">

@@ -3634,3 +3634,40 @@ html[data-modo="claro"] .mp-aviso { color: #78350f; background: #fef3c7; }
 .mp-pista { text-align: center; font-size: 11px; color: var(--text-4); margin-top: 8px; }
 .mp-acc .btn-action.cm { background: var(--marca); color: #fff; border: none; box-shadow: var(--marca-sh); }
 .mp-cli .pareja-chip { flex-shrink: 0; white-space: nowrap; }
+
+/* ── Pantalla "¡Listo!" y confirmación con icono grande (rediseño) ── */
+.sheet-confirma-ic { width: 64px; height: 64px; border-radius: 22px; margin: 4px auto 12px; display: flex; align-items: center; justify-content: center; }
+.sheet-confirma-ic.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.sheet-confirma-ic.warn { background: color-mix(in srgb, var(--warn-light) 16%, transparent); color: var(--warn-light); }
+.sheet-confirma-ic.crit { background: color-mix(in srgb, var(--crit-light) 16%, transparent); color: var(--crit-light); }
+.listo-fondo { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(2,6,14,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; transition: opacity .25s; }
+html[data-modo="claro"] .listo-fondo { background: rgba(15,23,42,.3); }
+.listo-fondo.abierto { opacity: 1; }
+.listo-caja { width: 100%; max-width: 360px; text-align: center; padding: 26px 20px 18px; border-radius: 28px;
+  background: radial-gradient(90% 60% at 50% 0%, color-mix(in srgb, var(--ok) 20%, transparent), transparent 70%), var(--sheet-bg);
+  border: 1px solid var(--border); box-shadow: 0 30px 60px -20px rgba(0,0,0,.6); transform: scale(.92) translateY(10px); transition: transform .35s cubic-bezier(.2,.9,.3,1.2); }
+.listo-fondo.abierto .listo-caja { transform: none; }
+.listo-ok { width: 84px; height: 84px; margin: 0 auto 12px; }
+.listo-ok svg { width: 100%; height: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.listo-ok circle { stroke: var(--ok); stroke-width: 3; fill: color-mix(in srgb, var(--ok) 14%, transparent); stroke-dasharray: 151; stroke-dashoffset: 151; animation: listo-trazo .6s ease forwards; }
+.listo-ok path { stroke: var(--ok); stroke-width: 4.5; stroke-dasharray: 40; stroke-dashoffset: 40; animation: listo-trazo .35s .45s ease forwards; }
+@keyframes listo-trazo { to { stroke-dashoffset: 0; } }
+.listo-tit { font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+.listo-sub { font-size: 13.5px; color: var(--text-3); margin-top: 2px; }
+.listo-meta { margin-top: 18px; padding: 14px; border-radius: 16px; background: var(--glass-in); border: 1px solid var(--border); text-align: left; }
+.listo-meta-fila { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-2); font-weight: 600; }
+.listo-meta-fila b { font-size: 18px; color: var(--text); }
+.listo-barra { height: 8px; border-radius: 99px; background: rgba(var(--w),.1); margin-top: 10px; overflow: hidden; }
+.listo-barra i { display: block; height: 100%; border-radius: 99px; background: var(--marca); transition: width .9s cubic-bezier(.2,.8,.2,1); }
+.listo-meta-txt { font-size: 12px; color: var(--text-3); margin-top: 7px; }
+.listo-sig { margin-top: 10px; padding: 12px 14px; border-radius: 16px; text-align: left; border: 1px solid color-mix(in srgb, var(--tema-acento) 40%, transparent);
+  background: color-mix(in srgb, var(--tema-acento) 8%, transparent); }
+.listo-sig small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--tema-acento); }
+.listo-sig b { display: block; font-size: 16px; color: var(--text); margin-top: 3px; }
+.listo-sig span { display: block; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.listo-acc { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.listo-btn { height: 48px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font-family: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.listo-btn.principal { background: var(--marca); color: #fff; border: none; box-shadow: var(--marca-sh); }
+/* Acción principal de Cambios: sólida con el degradado del área (rediseño) */
+.btn-action.cm { background: var(--marca); color: #fff; border: none; box-shadow: var(--marca-sh); }
