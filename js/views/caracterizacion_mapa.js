@@ -36,6 +36,7 @@ let parejasActivas_ = [];   // parejas con técnico activo en Caracterización
 let puntos_ = [], poliPreview_ = null, zonaPoligono_ = null;
 
 const NIVEL_LABEL = { titular:'Titular', suplente1:'Suplente 1', suplente2:'Suplente 2' };
+const NIVELES_CAS = ['titular', 'suplente1', 'suplente2'];
 const NIVEL_COLOR = { titular:'#a78bfa', suplente1:'#fbbf24', suplente2:'#f472b6' };
 const UPR_COLOR = '#38bdf8';   // celeste: punto UPR (sin suplentes)
 const RETIRO_COLOR = '#f59e0b';  // ámbar: retiros (cuadrado)
@@ -570,23 +571,23 @@ function abrirDetalleRetiro(retiroId) {
       <div style="width:9px;height:9px;background:${RETIRO_COLOR};border-radius:2px"></div>
       <span style="font-size:11px;font-weight:800;letter-spacing:.04em;color:${RETIRO_COLOR}">RETIRO</span>
     </div>
-    <div style="font-size:17px;font-weight:800;color:#fff;margin-bottom:2px">${escapeHtml(r.nombre || r.nc)}</div>
-    <div style="font-size:13px;font-weight:600;color:rgba(255,255,255,.8);margin-bottom:12px">NC ${escapeHtml(r.nc)}${r.pareja ? ' · ' + escapeHtml(r.pareja) : ''}</div>
+    <div style="font-size:17px;font-weight:800;color:var(--text);margin-bottom:2px">${escapeHtml(r.nombre || r.nc)}</div>
+    <div style="font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:12px">NC ${escapeHtml(r.nc)}${r.pareja ? ' · ' + escapeHtml(r.pareja) : ''}</div>
 
     ${r.direccion ? `
-    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:10px 12px;margin-bottom:12px">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-      <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.95);line-height:1.4">${escapeHtml(r.direccion)}</div>
+    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(var(--w),.08);border:1px solid rgba(var(--w),.12);border-radius:11px;padding:10px 12px;margin-bottom:12px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      <div style="font-size:13px;font-weight:500;color:var(--text);line-height:1.4">${escapeHtml(r.direccion)}</div>
     </div>` : ''}
     ${botonNavegar(r.lat, r.lng)}
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px">
       ${r.medidor ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Medidor</div>
+        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-4);margin-bottom:3px">Medidor</div>
         <div style="font-size:15px;font-weight:700;color:${RETIRO_COLOR};font-family:monospace">${escapeHtml(r.medidor)}</div>
       </div>` : ''}
       ${r.ds ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DS</div>
+        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-4);margin-bottom:3px">DS</div>
         <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(r.ds)}</div>
       </div>` : ''}
     </div>
@@ -749,7 +750,7 @@ function abrirElegirPunto(lista) {
   cerrarTodasLasHojas();
   sheet.innerHTML = `
     <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
-    <div style="font-size:16px;font-weight:800;color:#fff;margin-bottom:2px">${lista.length} puntos aquí</div>
+    <div style="font-size:16px;font-weight:800;color:var(--text);margin-bottom:2px">${lista.length} puntos aquí</div>
     <div style="font-size:12px;color:var(--text-3);margin-bottom:12px">Están muy juntos. Elige cuál quieres abrir${map_.getZoom() < ZOOM_ABANICO ? ' (o acércate más y se separan)' : ''}.</div>
     <div style="display:flex;flex-direction:column;gap:8px">
       ${lista.map((m, i) => {
@@ -757,8 +758,8 @@ function abrirElegirPunto(lista) {
         return `<button data-i="${i}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--glass);cursor:pointer;font-family:inherit;color:inherit">
           <span style="width:12px;height:12px;flex-shrink:0;border-radius:${e.cuadro ? '3px' : '50%'};background:${e.color || '#94a3b8'};border:2px solid rgba(255,255,255,.85)"></span>
           <span style="flex:1;min-width:0">
-            <span style="display:block;font-size:13px;font-weight:700;color:#f1f5f9">${escapeHtml(e.titulo || 'Punto')}</span>
-            ${e.sub ? `<span style="display:block;font-size:11.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(e.sub)}</span>` : ''}
+            <span style="display:block;font-size:13px;font-weight:700;color:var(--text)">${escapeHtml(e.titulo || 'Punto')}</span>
+            ${e.sub ? `<span style="display:block;font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(e.sub)}</span>` : ''}
           </span>
         </button>`;
       }).join('')}
@@ -839,36 +840,34 @@ function abrirDetalle(ordenId, nivel) {
       <span style="font-size:13px;font-weight:800;letter-spacing:.06em;color:${UPR_COLOR}">UPR</span>
       <span style="font-size:11px;color:var(--text-3)">${o.tarifa ? 'Tarifa ' + o.tarifa : 'Punto UPR'}</span>
     </div>` : ''}
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-      <div style="width:10px;height:10px;border-radius:50%;background:${(o.esUPR && nivel==='titular') ? UPR_COLOR : NIVEL_COLOR[nivel]}"></div>
-      <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:${(o.esUPR && nivel==='titular') ? UPR_COLOR : NIVEL_COLOR[nivel]}">${NIVEL_LABEL[nivel]}</div>
+    <!-- Rediseño A "cascada": los puntos de la orden en fila; el de ahora resaltado con sus botones -->
+    <div class="crc-cas-cab"><b>${o.esUPR ? 'UPR' : 'Instalación'} · NC ${escapeHtml(o.titular?.nc || p.nc || '')}</b>${o.pareja ? `<span class="cm-pill muted">${escapeHtml(o.pareja)}</span>` : ''}</div>
+    <div class="crc-cas-sub">${NIVELES_CAS.filter(k => o[k]).length > 1 ? `${NIVELES_CAS.filter(k => o[k]).length} puntos en cascada` : 'Un solo punto'}</div>
+    <div class="crc-cas">
+      ${NIVELES_CAS.filter(k => o[k]).map(k => {
+        const q = o[k];
+        const ahora = k === nivel && !cerrada;
+        const fallo = visitas.includes(k);
+        const hecha = cerrada && o.logranoEn === k;
+        const estado = ahora ? 'ahora' : fallo ? 'fallo' : hecha ? 'hecha' : NIVELES_CAS.indexOf(k) > NIVELES_CAS.indexOf(nivel) ? 'luego' : '';
+        return `<div class="crc-cas-p ${estado}">
+          <span class="crc-cas-n">${k === 'titular' ? 'T' : NIVELES_CAS.indexOf(k)}</span>
+          <div class="crc-cas-tx">
+            <div class="crc-cas-et">${NIVEL_LABEL[k]}${ahora ? '<span class="cm-pill crit">Ahora</span>' : fallo ? '<span class="cm-pill muted">No se pudo</span>' : hecha ? '<span class="cm-pill ok">Se hizo aquí</span>' : ''}</div>
+            <div class="crc-cas-nom">${escapeHtml(q.nombre || '—')}</div>
+            <div class="crc-cas-dir">NC ${escapeHtml(q.nc || '')}${q.direccion ? ` · ${escapeHtml(q.direccion)}` : ''}</div>
+            ${ahora ? '<div class="crc-cas-acc" id="crc-cas-acc"></div>' : ''}
+          </div>
+        </div>`;
+      }).join('')}
     </div>
-    <div style="font-size:17px;font-weight:800;color:#fff;margin-bottom:2px">${escapeHtml(p.nombre || '—')}</div>
-    <div style="font-size:13px;font-weight:600;color:rgba(255,255,255,.8);margin-bottom:12px">NC ${escapeHtml(p.nc)}</div>
-
-    ${p.direccion ? `
-    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:10px 12px;margin-bottom:12px">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-      <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.95);line-height:1.4">${escapeHtml(p.direccion)}</div>
-    </div>` : ''}
     ${botonNavegar(p.lat, p.lng)}
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:${visitas.length?'12px':'16px'}">
-      ${p.medidor ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Medidor</div>
-        <div style="font-size:15px;font-weight:700;color:#f472b6;font-family:monospace">${escapeHtml(p.medidor)}</div>
-      </div>` : ''}
-      ${p.ds ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DS</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(p.ds)}</div>
-      </div>` : ''}
-      ${o.tarifa ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Tarifa</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.tarifa)}</div>
-      </div>` : ''}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px">
+      ${p.medidor ? `<div class="crc-dato" style="grid-column:1 / -1"><small>Medidor</small><b style="font-family:monospace">${escapeHtml(p.medidor)}</b></div>` : ''}
+      ${p.ds ? `<div class="crc-dato"><small>DS</small><b>${escapeHtml(p.ds)}</b></div>` : ''}
+      ${o.tarifa ? `<div class="crc-dato"><small>Tarifa</small><b>${escapeHtml(o.tarifa)}</b></div>` : ''}
     </div>
-
-    ${visitas.length ? `<div style="font-size:12px;color:#fbbf24;margin-bottom:16px;font-weight:600">Visitas: ${visitas.map(v=>NIVEL_LABEL[v]).join(', ')}</div>` : ''}
     </div><!-- fin panel-scroll-info -->
 
     <div class="panel-actions-fixed">
@@ -877,20 +876,18 @@ function abrirDetalle(ordenId, nivel) {
         ${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr'} · esperando confirmación
       </div>
     ` : `
-      <div style="display:flex;gap:8px;margin-bottom:8px">
-        <button id="crc-visita" style="flex:1;padding:13px;border-radius:12px;border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.12);color:#fbbf24;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Visita</button>
-        <button id="crc-hecha" style="flex:2;padding:13px;border-radius:12px;border:none;background:#22c55e;color:#0a1628;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit">Hecho aquí</button>
-      </div>
       ${nivel !== 'titular' ? `<button id="crc-atras" style="width:100%;padding:11px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-3);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="15 18 9 12 15 6"/></svg>
         Volver al ${NIVEL_LABEL[nivelAnterior(nivel)]}
       </button>` : ''}
-      ${haySiguiente ? `<div style="font-size:10px;color:var(--text-4);text-align:center;margin-top:10px">Si registras visita, pasarás a ${NIVEL_LABEL[siguiente]}</div>`
-        : nivel==='suplente2' ? `<div style="font-size:10px;color:var(--text-4);text-align:center;margin-top:10px">Último punto. Si registras visita, la orden queda sin lograr.</div>` : ''}
+      ${haySiguiente ? `<div style="font-size:10px;color:var(--text-4);text-align:center;margin-top:10px">Si no se pudo aquí, sigues con el ${NIVEL_LABEL[siguiente]}</div>`
+        : nivel==='suplente2' ? `<div style="font-size:10px;color:var(--text-4);text-align:center;margin-top:10px">Último punto. Si tampoco se pudo aquí, la orden queda sin lograr.</div>` : ''}
     `}
     </div>
   `;
 
+  const acc = sheet.querySelector('#crc-cas-acc');
+  if (acc) acc.innerHTML = `<button id="crc-visita" class="cm-btn">No se pudo</button><button id="crc-hecha" class="cm-btn marca">Se hizo aquí</button>`;
   sheet.classList.add('abierta');
   ligarNavegar(sheet);
 
