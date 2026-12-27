@@ -417,12 +417,18 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     Factibilidades) × día/semana (lun–dom)/mes con flechas. La meta de un
     periodo = meta diaria × días TRABAJADOS (con al menos una realizada), así
     una pareja que no salió no baja el cumplimiento; hoy, en la vista del día,
-    salen también las parejas asignadas sin nada todavía. Por técnico: cada
-    integrante suma lo de su pareja ese día (por eso los totales del equipo
-    siempre cuentan por pareja). Quién iba en cada pareja cada día =
-    `personal` de la revisión del vehículo (`cambios_revisiones` /
-    `caracterizacion_revisiones`, por `fecha`) + `parejaDelDia` (Cambios) +
-    quien marcó algo de esa pareja ese día. Consulta por rango de `fechaHecha`
+    salen también las parejas asignadas sin nada todavía (solo si nadie de
+    ellas marcó algo). **El equipo se arma ORDEN POR ORDEN, no por la pareja
+    asignada en la app** (`o.pareja` no siempre es quien la hizo: las parejas
+    se mueven y alguien de otra pareja marca órdenes que siguen asignadas a la
+    anterior; agrupar por `o.pareja` juntaba 3-5 personas y a cada una le
+    contaba lo de todas). Equipo de una orden = quien la marcó (`hechaPor`) +
+    con quién salió ese día según la revisión del vehículo que lo incluye
+    (`personal` de `cambios_revisiones` / `caracterizacion_revisiones`, por
+    `fecha`); sin revisión, `parejaDelDia` (Cambios: lo que guardó el
+    teléfono, puede traer de más); si no, solo quien la marcó. A cada técnico
+    se le cuenta lo de su equipo real de cada día, y el total del equipo
+    cuenta cada equipo-día una vez. Consulta por rango de `fechaHecha`
     (retiros: `fechaHecho`; visitas de Cambios: `fechaVisita`) con get(); los
     periodos ya cerrados quedan en memoria y el periodo en curso se reusa 2 min.
     Diseño

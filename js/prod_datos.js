@@ -112,7 +112,8 @@ const cache_ = new Map(), enCurso_ = new Map();
 const VIVO_MS = 2 * 60 * 1000;
 const vivo_ = new Map();
 
-async function integrantesDe(area, ini, fin) {
+// Revisiones del vehículo del periodo: quiénes salieron juntos cada día. fecha -> [Set de nombres]
+async function equiposDe(area, ini, fin) {
   const col = AREAS[area].revisiones;
   const mapa = new Map();
   if (!col) return mapa;
@@ -120,9 +121,10 @@ async function integrantesDe(area, ini, fin) {
     const snap = await db.collection(col).where('fecha', '>=', claveDia(ini)).where('fecha', '<', claveDia(fin)).get();
     snap.docs.forEach(d => {
       const r = d.data();
-      const k = `${r.fecha}|${limpio(r.pareja)}`;
-      if (!mapa.has(k)) mapa.set(k, new Set());
-      (Array.isArray(r.personal) ? r.personal : []).forEach(p => { const n = limpio(p?.nombre); if (n) mapa.get(k).add(n); });
+      const gente = new Set((Array.isArray(r.personal) ? r.personal : []).map(p => limpio(p?.nombre)).filter(Boolean));
+      if (!gente.size) return;
+      if (!mapa.has(r.fecha)) mapa.set(r.fecha, []);
+      mapa.get(r.fecha).push(gente);
     });
   } catch (err) { console.warn('[productividad] revisiones:', err.message); }
   return mapa;
@@ -156,28 +158,48 @@ async function traer(area, ini, fin) {
     });
     return { recs, extras };
   }
-  const gente = await integrantesDe(area, ini, fin);
-  const anotar = (r, nombres) => { const k = `${r.dia}|${r.unidad}`; if (!gente.has(k)) gente.set(k, new Set()); nombres.forEach(n => n && gente.get(k).add(n)); };
-  recs.forEach(r => anotar(r, [r.marco, ...(r.extraGente || [])]));
-  extras.forEach(r => anotar(r, [r.marco]));
-  const personas = r => [...(gente.get(`${r.dia}|${r.unidad}`) || [])].sort((a, b) => a.localeCompare(b, 'es'));
-  recs.forEach(r => { r.personas = personas(r); delete r.extraGente; });
-  extras.forEach(r => { r.personas = personas(r); });
+  // El equipo de CADA orden (las parejas cambian casi a diario y la pareja asignada en la app no
+  // siempre es quien la hizo): quien la marcó + con quién salió ese día según la revisión del
+  // vehículo; sin revisión, los que guardó el teléfono al marcar (Cambios: parejaDelDia); si no, solo
+  // quien la marcó. Así a cada técnico solo se le cuenta lo de su pareja real de ese día.
+  const equipos = await equiposDe(area, ini, fin);
+  const equipoDe = r => {
+    const g = new Set();
+    if (r.marco) {
+      g.add(r.marco);
+      const rev = (equipos.get(r.dia) || []).find(e => e.has(r.marco));
+      if (rev) rev.forEach(n => g.add(n));
+      else (r.extraGente || []).forEach(n => g.add(n));
+    } else (r.extraGente || []).forEach(n => g.add(n));
+    return [...g].sort((a, b) => a.localeCompare(b, 'es'));
+  };
+  [...recs, ...extras].forEach(r => {
+    r.personas = equipoDe(r);
+    // La "unidad" del equipo (para la meta por pareja al día sin contar doble) = ese equipo
+    if (r.personas.length) r.unidad = r.personas.join(' · ');
+    delete r.extraGente;
+  });
   return { recs, extras };
 }
 
 // Hoy: las parejas (o técnicos) asignadas al área, para que salgan aunque lleven 0
 async function asignadosHoy(area) {
   const a = AREAS[area];
-  const parejas = new Set(), personas = new Set();
+  const parejas = new Map(), personas = new Set();   // destino -> integrantes
   (await tecnicosActivos(db)).forEach(u => {
     if (u.asignacionActual?.area !== a.area) return;
     const nombre = limpio(u.displayName);
-    if (area === 'fact') { if (nombre) { parejas.add(nombre); personas.add(nombre); } return; }
+    if (area === 'fact') { if (nombre) { parejas.set(nombre, new Set([nombre])); personas.add(nombre); } return; }
     const dest = limpio(u.asignacionActual?.destino);
-    if (dest && dest !== DESTINO_CONSULTA) { parejas.add(dest); if (nombre) personas.add(nombre); }
+    if (dest && dest !== DESTINO_CONSULTA) {
+      if (!parejas.has(dest)) parejas.set(dest, new Set());
+      if (nombre) { parejas.get(dest).add(nombre); personas.add(nombre); }
+    }
   });
-  return { parejas: [...parejas], personas: [...personas] };
+  return {
+    parejas: [...parejas.entries()].map(([dest, g]) => { const miembros = [...g].sort((a, b) => a.localeCompare(b, 'es')); return { nombre: miembros.join(' · ') || dest, miembros }; }),
+    personas: [...personas],
+  };
 }
 
 const SIN_ASIGNADOS = { parejas: [], personas: [] };
@@ -244,7 +266,10 @@ export function agrupar(d, area, porPersona) {
       else if (r.resultado === 'no_factible') f.noFactibles++;
     });
   });
-  const asignados = porPersona ? d.asignados.personas : d.asignados.parejas;
+  // Hoy: los asignados sin nada todavía también cuentan (una pareja asignada, solo si nadie de ella ya marcó algo)
+  const conTrabajo = new Set(d.recs.flatMap(r => r.personas));
+  const asignados = porPersona ? d.asignados.personas
+    : d.asignados.parejas.filter(p => !p.miembros.some(m => conTrabajo.has(m))).map(p => p.nombre);
   asignados.forEach(nombre => fila(nombre));
   const lista = [...filas.values()].map(f => {
     // Día con 0 (asignado hoy sin nada aún): la meta de hoy igual cuenta
