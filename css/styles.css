@@ -3953,3 +3953,25 @@ body.con-credencial .btn-login { background: var(--marca); box-shadow: var(--mar
 @media (min-width: 900px) { #rv-cont .flex-col.gap-8:has(.rv-garaje) { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; } }
 .rv-placa { max-width: 46%; } .rv-placa b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rv-garaje { min-width: 0; } .rv-g-nota { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rv-g-hoy { max-width: 100%; overflow-wrap: anywhere; }
+
+/* ── Productividad A (rediseño): "X de Y cumplen" + Mejoraron/Bajaron + tarjeta por técnico ── */
+.pd-a-hero { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px 18px; padding: 18px; margin-bottom: 12px; border-radius: 22px; background: var(--glass); border: 1px solid var(--border); box-shadow: var(--sh-card); }
+.pd-a-ring { width: 108px; }
+.pd-a-ring svg { width: 100%; height: auto; }
+.pd-a-tx b { display: block; font-size: 17px; font-weight: 700; color: var(--text); line-height: 1.25; }
+.pd-a-tx span { display: block; font-size: 12.5px; color: var(--text-3); margin-top: 4px; }
+.pd-a-movs { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (min-width: 900px) { .pd-a-hero { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr); } .pd-a-movs { grid-column: auto; } }
+.pd-a-col { padding: 10px 12px; border-radius: 14px; background: var(--glass-in); border: 1px solid var(--border); min-width: 0; }
+.pd-a-col-t { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+.pd-a-col.sube .pd-a-col-t { color: var(--ok); }
+.pd-a-col.baja .pd-a-col-t { color: var(--crit-light); }
+.pd-a-col-t span { margin-left: auto; color: var(--text-3); }
+.pd-a-mov { display: flex; align-items: center; gap: 6px; padding: 5px 0; font-size: 12.5px; cursor: pointer; border-top: 1px solid var(--border); }
+.pd-a-mov span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.pd-a-mov b { font-size: 12px; }
+.pd-a-col.sube .pd-a-mov b { color: var(--ok); }
+.pd-a-col.baja .pd-a-mov b { color: var(--crit-light); }
+.pd-a-mas { font-size: 11.5px; color: var(--text-4); padding-top: 4px; }
+@media (min-width: 820px) { .pd-a-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; } .pd-a-lista .pd-fila { margin: 0; } }
+.pd-a-ring .pd-anillo-v { fill: var(--text); font-weight: 700; } .pd-a-ring .pd-anillo-s { fill: var(--text-3); }

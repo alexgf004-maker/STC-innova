@@ -373,9 +373,26 @@ function pintarTecnicos(cuerpo) {
   if (pocos.length) imp.push({ tipo: 'info', html: `${pocos.length === 1 ? 'Un técnico fue' : `${pocos.length} técnicos fueron`} menos de ${minimo} de los ${diasEq} días que se trabajó: ${listaNombres(pocos.map(x => x.f.nombre))}. ${pocos.length === 1 ? 'Sale' : 'Salen'} aparte y no ${pocos.length === 1 ? 'entra' : 'entran'} en la comparación.` });
   const fraseDias = conTrabajo.length ? `Promedio de lo que hizo cada ${unidadEq} contra la meta (${meta}). El equipo llegó a la meta <b>${diasMeta} de ${conTrabajo.length}</b> día${conTrabajo.length === 1 ? '' : 's'}${mejorDia && conTrabajo.length > 1 ? `; el mejor fue el ${esc(fechaLarga(mejorDia.clave).toLowerCase())}` : ''}.` : '';
 
+  // Rediseño A: "X de Y cumplen" con un anillo, y quién mejoró y quién bajó
+  const nCumplen = trabajaron.filter(f => f.p >= 1).length;
+  const totEq = filasEq.reduce((s, f) => s + (f.n || 0), 0), metaEq = filasEq.reduce((s, f) => s + (f.meta || 0), 0);
+  const conD = multi ? todos.filter(x => x.delta != null && x.f.dias.size) : [];
+  const subieron = conD.filter(x => x.delta > 0).sort((x, y) => y.delta - x.delta);
+  const bajaron = conD.filter(x => x.delta < 0).sort((x, y) => x.delta - y.delta);
+  const colMov = (t, cls, l) => `<div class="pd-a-col ${cls}"><div class="pd-a-col-t">${svg(cls === 'sube' ? ICO.subir : ICO.bajarF, 13)}${t} <span>${l.length}</span></div>${l.length ? l.slice(0, 3).map(x => `<div class="pd-a-mov" data-nom="${esc(x.f.nombre)}"><span>${esc(x.f.nombre)}</span><b>${x.delta > 0 ? '+' : ''}${x.delta}</b></div>`).join('') + (l.length > 3 ? `<div class="pd-a-mas">y ${l.length - 3} más</div>` : '') : '<div class="pd-a-mas">Nadie</div>'}</div>`;
+  const heroA = trabajaron.length ? `
+    <div class="pd-a-hero">
+      <div class="pd-a-ring">${anillo(nCumplen / trabajaron.length, { size: 108, grosor: 11, color: 'var(--tema-acento)', pista: 'rgba(var(--w),.10)', texto: `${nCumplen}/${trabajaron.length}`, sub: 'cumplen' })}</div>
+      <div class="pd-a-tx">
+        <b>${nCumplen} de ${trabajaron.length} técnicos cumplen la meta</b>
+        <span>${E.area !== 'caract' ? `${num(totEq)} de ${num(metaEq)} ${esc(a.que)} · ` : ''}equipo al ${pAct != null ? pctTxt(pAct) : '—'} de la meta${pPrev != null && multi ? ` (${esc(delPeriodoAnterior())}: ${pctTxt(pPrev)})` : ''}</span>
+      </div>
+      ${multi ? `<div class="pd-a-movs">${colMov('Mejoraron', 'sube', subieron)}${colMov('Bajaron', 'baja', bajaron)}</div>` : ''}
+    </div>` : '';
   cuerpo.innerHTML = `
-    ${equipoCabHtml(filasEq, a, unidadEq, pAct, pPrev)}
-    ${importanteHtml(imp)}
+    ${heroA}
+    ${!heroA || E.area === 'caract' ? equipoCabHtml(filasEq, a, unidadEq, pAct, pPrev) : ''}
+    ${importanteHtml(heroA ? imp.slice(1) : imp)}
     <div class="pd-tec-ctrl">
       <label class="pd-buscar">${svg(ICO.buscar, 16)}<input id="pd-busq" type="search" placeholder="Buscar técnico" value="${esc(busq_)}" autocomplete="off" aria-label="Buscar técnico"/></label>
       ${medidaHtml()}
@@ -398,7 +415,7 @@ function pintarTecnicos(cuerpo) {
     const el = cuerpo.querySelector('#pd-tec-lista');
     if (!lista.length) { el.innerHTML = '<div class="pd-nota" style="text-align:center;padding:14px 0">Nadie coincide con la búsqueda.</div>'; return; }
     const enPc = el.clientWidth >= 820;
-    const bloque = l => enPc ? tablaTecnicosHtml(l, a, multi) : `<div class="pd-lista">${l.map(x => tarjetaTecnicoHtml(x, a, multi)).join('')}</div>`;
+    const bloque = l => `<div class="pd-lista pd-a-lista">${l.map(x => tarjetaTecnicoHtml(x, a, multi)).join('')}</div>`;
     const cab = (t, n) => `<div class="pd-lista-cab"><div class="ds-sec" style="margin:0">${t} <span class="pd-cuenta">${n}</span></div></div>`;
     if (!q && orden_ === 'cumplimiento') {
       // Separados: los que cumplen, los que no y los que no han trabajado (en el teléfono, los de abajo se acortan)
@@ -424,6 +441,7 @@ function pintarTecnicos(cuerpo) {
   cuerpo.querySelector('#pd-busq').oninput = e => { busq_ = e.target.value; pintarLista(); };
   cuerpo.querySelectorAll('#pd-orden .pd-chip').forEach(b => b.onclick = () => { orden_ = b.dataset.orden; marcarOrden(); pintarLista(); });
   conectarMedida(cuerpo);
+  cuerpo.querySelectorAll('.pd-a-mov[data-nom]').forEach(r => tocable(r, () => abrir(r.dataset.nom)));
   cuerpo.querySelector('#pd-excel').onclick = () => descargarExcel(todos.map(x => x.f));
   pintarLista();
   const g = cuerpo.querySelector('#pd-g-dias');
@@ -464,27 +482,6 @@ function tarjetaTecnicoHtml(x, a, multi) {
       ${barra(f.p, a.color)}
       ${linea ? `<div class="pd-tec-linea">${linea}</div>` : ''}
     </div>`;
-}
-
-function tablaTecnicosHtml(lista, a, multi) {
-  const th = (k, t, cls = '') => `<th class="${cls}${k && orden_ === k ? ' on' : ''}"${k ? ` data-orden="${k}" title="Ordenar por ${t.toLowerCase()}"` : ''}>${t}</th>`;
-  const esCr = E.area === 'caract';
-  return `
-    <div class="pd-ttabla-wrap"><table class="pd-ttabla">
-      <thead><tr>
-        ${th('', '#')}${th('nombre', 'Técnico', 'izq')}${th('cumplimiento', 'Cumplimiento', 'izq')}
-        ${th('', esCr ? (E.medida === 'ret' ? 'Retiros' : 'Instal.') : 'Total')}${th('', 'Días')}${th('promedio', 'Al día')}${th('', 'Días con la meta')}
-        ${multi ? th('mejora', 'Contra el anterior') : ''}
-      </tr></thead>
-      <tbody>${lista.map(x => `
-        <tr class="pd-tocable" data-nom="${esc(x.f.nombre)}" tabindex="0">
-          <td class="pd-tt-pos">${x.puesto ?? '–'}</td>
-          <td class="izq"><div class="pd-tt-nom">${esc(x.f.nombre)}</div>${conQuienTxt(x.f, 3, multi) ? `<div class="pd-tt-sub">con ${esc(conQuienTxt(x.f, 3, multi))}</div>` : ''}</td>
-          <td class="izq"><div class="pd-tt-cum"><b>${x.f.dias.size ? pctTxt(x.f.p) : '—'}</b>${barra(x.f.p, a.color)}</div></td>
-          <td>${num(x.total)}</td><td>${x.f.dias.size}</td><td>${dec(x.prom)}</td><td>${x.conMeta} de ${x.f.dias.size}</td>
-          ${multi ? `<td>${flecha(x.delta)}</td>` : ''}
-        </tr>`).join('')}</tbody>
-    </table></div>`;
 }
 
 // ── Tendencia ─────────────────────────────────────
