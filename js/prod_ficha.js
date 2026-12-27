@@ -8,7 +8,7 @@
 import {
   E, AREAS, esc, num, dec, pctTxt, cap, claveDia, metaDe, unidadDe, valorDia, agrupar, calidadDe,
   serieEquipo, horarioDe, extrasDe, diasConMeta, diasDelPeriodo, marcaDia, fechaLarga, fechaCorta,
-  esHoyClave, horaTxt, periodoAnteriorTxt, delPeriodoAnterior,
+  esHoyClave, horaTxt, periodoAnteriorTxt, delPeriodoAnterior, conQuienTxt,
 } from './prod_datos.js';
 import { metas } from './metas.js';
 import { columnas, anillo } from './prod_graficas.js';
@@ -117,7 +117,7 @@ export function pintarFicha(cuerpo, ctx) {
     }
   }
   const sub = porPersona
-    ? (E.area === 'fact' ? 'Técnico de Factibilidades' : `${f.personas.length > 1 ? 'Parejas' : 'Pareja'}: ${f.personas.join(', ')}`)
+    ? (E.area === 'fact' ? 'Técnico de Factibilidades' : f.companeros?.length ? `Trabajó con ${conQuienTxt(f, 4, E.periodo !== 'dia')}` : 'Sin compañero registrado')
     : (f.personas.length ? f.personas.join(' · ') : 'Sin integrantes registrados');
   const diasTxt = diasTrab ? `${diasTrab} día${diasTrab === 1 ? '' : 's'} trabajado${diasTrab === 1 ? '' : 's'}`
     : `Todavía sin ${esCr ? 'instalaciones ni retiros' : esc(a.que)} ${E.periodo === 'dia' ? 'este día' : 'en este periodo'}`;
@@ -205,7 +205,7 @@ function tablaFicha(f, hor) {
       <tbody>${dias.map(k => {
         const pd = f.porDia.get(k), h = hor.porDia.get(k);
         return `<tr>
-          <td>${esc(fechaCorta(k))}${esHoyClave(k) ? ' <span class="pd-hoy">hoy</span>' : ''}</td>
+          <td>${esc(fechaCorta(k))}${esHoyClave(k) ? ' <span class="pd-hoy">hoy</span>' : ''}${f.conDia?.get(k)?.length ? `<div class="pd-tt-sub">con ${esc(f.conDia.get(k).join(', '))}</div>` : ''}</td>
           ${esCr ? `<td>${ok(pd.inst, metas().caractInst)}${num(pd.inst)}</td><td>${ok(pd.ret, metas().caractRet)}${num(pd.ret)}</td>`
                  : `<td>${ok(pd.n, metaDe(E.area))}${num(pd.n)}</td>`}
           <td>${h ? esc(horaTxt(h.primera)) : '—'}</td><td>${h ? esc(horaTxt(h.ultima)) : '—'}</td></tr>`;

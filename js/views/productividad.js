@@ -4,11 +4,12 @@
  * área, por día, semana o mes. Pensada para leerse rápido: cada vista empieza
  * con "Lo importante" en frases (quién cumple, quién va más lejos de la meta,
  * quién mejoró o bajó) y lleva a lo mucho una gráfica sencilla.
- *   - Resumen: el equipo (por pareja; Factibilidades por técnico): lista
- *     separada en "Cumplen la meta" / "Abajo de la meta" y el promedio por día.
- *   - Técnicos: cada técnico (tabla en PC, tarjetas en el teléfono), buscador y orden.
+ * Todo es POR TÉCNICO: las parejas cambian casi a diario, así que el número de
+ * pareja no dice nada; en su lugar se muestra con quién trabajó cada uno.
+ *   - Técnicos: cómo va el equipo, lo importante y cada técnico (separados en
+ *     "Cumplen la meta" / "Abajo de la meta"), buscador, orden y el promedio por día.
  *   - Tendencia: varias semanas/meses/días seguidos: el equipo y cada técnico.
- * Tocar una pareja o técnico abre su ficha (js/prod_ficha.js).
+ * Tocar un técnico abre su ficha (js/prod_ficha.js).
  *
  * Datos y conteos: js/prod_datos.js. Gráficas: js/prod_graficas.js.
  * La meta de un periodo es la meta diaria por cada día TRABAJADO: una pareja
@@ -25,13 +26,13 @@ import { xlsxListo } from '../libs.js';
 import {
   E, AREAS, PERIODOS, MESES, esc, num, dec, pctTxt, cap, claveDia, inicioDia, sumarDias, rangoDe, refMovida,
   etiquetaPeriodo, periodoAnteriorTxt, delPeriodoAnterior, fechaLarga, esHoyClave, horaTxt, marcaDia, datosDe, datosTendencia,
-  periodosTendencia, metaDe, unidadDe, unidadesDe, agrupar, serieEquipo, horarioDe, calidadDe,
-  extrasDe, diasConMeta,
+  periodosTendencia, metaDe, unidadDe, agrupar, serieEquipo, horarioDe, calidadDe,
+  extrasDe, diasConMeta, conQuienTxt,
 } from '../prod_datos.js';
 import { columnas, lineas, anillo, sparkline } from '../prod_graficas.js';
 import { pintarFicha, anilloItem, medidaHtml, queMedida, importanteHtml, listaNombres } from '../prod_ficha.js';
 
-const VISTAS = { resumen: 'Resumen', tecnicos: 'Técnicos', tendencia: 'Tendencia' };
+const VISTAS = { tecnicos: 'Técnicos', tendencia: 'Tendencia' };
 const ICO = {
   meta:  '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   izq:   '<polyline points="15 18 9 12 15 6"/>',
@@ -51,7 +52,7 @@ const cargandoHtml = '<div class="loading-placeholder"><div class="loading-bar">
 const vacioHtml = t => `<div class="ds-card" style="text-align:center;color:var(--text-3);font-size:13px;padding:26px 16px">${t}</div>`;
 
 let container_ = null, session_ = null;
-let vista_ = 'resumen', detalle_ = null, busq_ = '', orden_ = 'cumplimiento', ordenTend_ = 'mejora', verTodos_ = false;
+let vista_ = 'tecnicos', detalle_ = null, busq_ = '', orden_ = 'cumplimiento', ordenTend_ = 'mejora', verTodos_ = false;
 const EN_TELEFONO = 8;   // tarjetas de técnicos que se ven antes de "Ver todos" 
 let datos_ = null, previo_ = null, tend_ = null, pedido_ = 0, offResize_ = null;
 
@@ -70,14 +71,14 @@ export async function init(container, session) {
   } catch { /* sin almacenamiento */ }
   if (!AREAS[E.area]) E.area = 'cambios';
   if (!PERIODOS[E.periodo]) E.periodo = 'semana';
-  if (!VISTAS[vista_]) vista_ = 'resumen';
+  if (!VISTAS[vista_]) vista_ = 'tecnicos';   // 'resumen' (por pareja) ya no existe
   E.ref = new Date(); detalle_ = null; busq_ = '';
   container.innerHTML = `
     <div class="ds-view anim-up pd">
       <div class="pd-cab">
         <div style="min-width:0">
           <div style="font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15">Productividad</div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:4px">Lo realizado contra la meta, por pareja y técnico</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:4px">Lo realizado contra la meta, por técnico</div>
         </div>
         <button class="btn-action outline pd-metas-btn" id="pd-metas">${svg(ICO.meta, 15)}<span>Metas</span></button>
       </div>
@@ -209,15 +210,14 @@ function pintar() {
     const token = pedido_;
     pintarFicha(cuerpo, {
       datos: datos_, previo: previo_, nombre: detalle_.nombre, porPersona: detalle_.porPersona,
-      volverTxt: detalle_.desde === 'tendencia' ? 'Tendencia' : (detalle_.porPersona ? 'Todos los técnicos' : 'Todas las parejas'),
+      volverTxt: detalle_.desde === 'tendencia' ? 'Tendencia' : 'Todos los técnicos',
       alVolver: cerrarFicha, repintar: pintar, token, vigente: tk => tk === pedido_ && !!detalle_,
     });
     return;
   }
   if (vista_ === 'tendencia') { if (tend_) pintarTendencia(cuerpo); return; }
   if (!datos_) return;
-  if (vista_ === 'tecnicos') pintarTecnicos(cuerpo);
-  else pintarResumen(cuerpo);
+  pintarTecnicos(cuerpo);
 }
 
 function abrirFicha(nombre, porPersona) {
@@ -273,66 +273,9 @@ function puntosClave(trabajaron, deltas, unidades, multi) {
   return out;
 }
 
-const grupoHtml = (titulo, lista, fila) => lista.length ? `
-  <div class="pd-lista-cab"><div class="ds-sec" style="margin:0">${titulo} <span class="pd-cuenta">${lista.length}</span></div></div>
-  <div class="pd-lista">${lista.map(fila).join('')}</div>` : '';
 
-// ── Resumen ───────────────────────────────────────
-function pintarResumen(cuerpo) {
-  const a = AREAS[E.area];
-  const porPersona = E.area === 'fact';
-  const unidad = unidadDe(porPersona);
-  const filas = agrupar(datos_, E.area, porPersona);
-  const vacio = !datos_.recs.length && !filas.length;
-  const multi = E.periodo !== 'dia';
-  const meta = metaDe(E.area, E.medida);
-  const que = queMedida();
-  const prevFilas = previo_ ? agrupar(previo_, E.area, porPersona) : [];
-  const pAct = cumplimientoEquipo(filas);
-  const pPrev = previo_ ? cumplimientoEquipo(prevFilas) : null;
-  const deltas = new Map(filas.map(f => {
-    const fp = prevFilas.find(x => x.nombre === f.nombre);
-    return [f.nombre, fp && fp.dias.size && f.dias.size ? Math.round((f.p - fp.p) * 100) : null];
-  }));
-  const trabajaron = filas.filter(f => f.dias.size);
-  const serie = multi ? serieEquipo(filas, E.medida) : [];
-  const conTrabajo = serie.filter(s => s.unidades);
-  const diasMeta = conTrabajo.filter(s => s.prom >= meta).length;
-  const mejorDia = conTrabajo.slice().sort((x, y) => y.prom - x.prom)[0];
-  const idx = new Map(filas.map((f, i) => [f, i]));
-  const fila = f => filaHtml(f, idx.get(f), a, deltas.get(f.nombre), multi);
-  const fraseDias = conTrabajo.length ? `El equipo llegó a la meta${E.area === 'caract' ? ` de ${esc(que)}` : ''} <b>${diasMeta} de ${conTrabajo.length}</b> día${conTrabajo.length === 1 ? '' : 's'}${mejorDia && conTrabajo.length > 1 ? `. El mejor fue el ${esc(fechaLarga(mejorDia.clave).toLowerCase())}, con ${dec(mejorDia.prom)} por ${unidad}` : ''}.` : '';
-
-  cuerpo.innerHTML = `
-    ${resumenCabHtml(filas, a, unidad, pAct, pPrev)}
-    ${vacio ? vacioHtml('No hay trabajo registrado en este periodo.') : `
-      ${importanteHtml(puntosClave(trabajaron, deltas, unidadesDe(porPersona), multi))}
-      ${grupoHtml('Cumplen la meta', trabajaron.filter(f => f.p >= 1), fila)}
-      ${grupoHtml('Abajo de la meta', trabajaron.filter(f => f.p < 1), fila)}
-      ${grupoHtml('Sin trabajo todavía', filas.filter(f => !f.dias.size), fila)}
-      <div class="pd-toca">Toca ${porPersona ? 'un técnico' : 'una pareja'} para ver su ficha${porPersona ? '' : '. Cada técnico por separado está en "Técnicos"'}.</div>
-      ${conTrabajo.length ? tarjeta(`Promedio por ${unidad}, cada día`, fraseDias, '<div class="pd-graf" id="pd-g-dias"></div>', medidaHtml()) : ''}`}
-    <div class="pd-nota">La meta se cuenta por cada día trabajado (con al menos ${E.area === 'caract' ? 'una instalación o un retiro' : E.area === 'fact' ? 'una cerrada' : 'una realizada'}): ${porPersona ? 'un técnico' : 'una pareja'} que no salió no baja el cumplimiento.${E.area === 'caract' ? ' En Caracterización el % es el promedio de instalaciones y retiros. Instalación = lograda en algún punto (titular o suplente).' : ''}</div>
-    ${vacio ? '' : `<button class="btn-action outline" id="pd-excel" style="width:100%;margin-top:12px">${svg(ICO.bajar, 15)}Descargar Excel</button>`}`;
-
-  conectarMedida(cuerpo);
-  cuerpo.querySelectorAll('.pd-fila[data-i]').forEach(el => tocable(el, () => abrirFicha(filas[Number(el.dataset.i)].nombre, porPersona)));
-  cuerpo.querySelector('#pd-excel')?.addEventListener('click', () => descargarExcel(filas, porPersona));
-  const g = cuerpo.querySelector('#pd-g-dias');
-  if (g) {
-    columnas(g, {
-      color: a.color, meta,
-      items: serie.map(s => ({
-        marca: marcaDia(s.fecha, serie.length), v: s.prom,
-        tip: [s.unidades ? `${dec(s.prom)} por ${unidad}` : 'Sin trabajo', `${fechaLarga(s.clave)}${esHoyClave(s.clave) ? ' · hoy, en curso' : ''}`,
-          s.unidades ? `${num(s.total)} en total · ${plural(s.unidades, unidad, unidadesDe(porPersona))} · meta ${meta}` : `Meta ${meta}`],
-      })),
-      aria: `Promedio por ${unidad} cada día contra la meta de ${meta}`,
-    });
-  }
-}
-
-function resumenCabHtml(filas, a, unidadTxt, pAct, pPrev) {
+// "Cómo va el equipo": se cuenta por pareja de cada día (si no, lo de dos técnicos juntos contaría doble)
+function equipoCabHtml(filas, a, unidadTxt, pAct, pPrev) {
   const d = E.periodo !== 'dia' && pAct != null && pPrev != null ? Math.round((pAct - pPrev) * 100) : null;
   const contra = d == null ? '' : `<span class="pd-hero-dlt">${d === 0 ? `Igual que ${esc(periodoAnteriorTxt())}` : `${svg(d > 0 ? ICO.subir : ICO.bajarF, 13)}${Math.abs(d)} punto${Math.abs(d) === 1 ? '' : 's'} ${d > 0 ? 'arriba' : 'abajo'} ${esc(delPeriodoAnterior())}`} (${pctTxt(pPrev)})</span>`;
   if (E.area === 'caract') {
@@ -368,38 +311,6 @@ function resumenCabHtml(filas, a, unidadTxt, pAct, pPrev) {
 
 const barra = (p, color) => `<div class="ds-bar pd-barra"><i style="width:${Math.min(100, Math.round(p * 100))}%;background:${color}"></i></div>`;
 
-function filaHtml(f, i, a, delta, multi) {
-  const cumplida = f.p >= 1 && (f.meta || f.metaInst);
-  const sub = [
-    f.personas.length && E.area !== 'fact' ? f.personas.slice(0, 4).join(' · ') + (f.personas.length > 4 ? ' …' : '') : '',
-    f.diasN && E.periodo !== 'dia' ? `${f.diasN} día${f.diasN === 1 ? '' : 's'}` : '',
-    E.area === 'fact' && (f.factibles || f.noFactibles) ? `${f.factibles} factible${f.factibles === 1 ? '' : 's'} · ${f.noFactibles} no` : '',
-  ].filter(Boolean).join(' · ');
-  const cuerpo = E.area === 'caract' ? `
-      <div class="pd-doble">
-        <div><div class="pd-mini"><span>Instalaciones</span><b>${num(f.inst)} / ${num(f.metaInst)}</b></div>${barra(f.pInst, a.color)}</div>
-        <div><div class="pd-mini"><span>Retiros</span><b>${num(f.ret)} / ${num(f.metaRet)}</b></div>${barra(f.pRet, a.color)}</div>
-      </div>` : barra(f.p, a.color);
-  const derecha = E.area === 'caract'
-    ? `<div class="pd-pct">${f.metaInst ? pctTxt(f.p) : '—'}</div><div class="pd-de">promedio</div>`
-    : `<div class="pd-pct">${f.meta ? pctTxt(f.p) : '—'}</div><div class="pd-de">${num(f.n)} / ${num(f.meta)}</div>`;
-  const cambio = multi && f.dias.size ? `<div class="pd-de">${flecha(delta)}</div>` : '';
-  return `
-    <div class="pd-fila pd-tocable" data-i="${i}" role="button" tabindex="0" aria-label="Ver ficha de ${esc(f.nombre)}">
-      <div class="pd-fila-top">
-        <div class="pd-pos">${i + 1}</div>
-        <div class="pd-nom">
-          <div class="pd-nom-t">${esc(f.nombre)}${cumplida ? `<span class="estado-badge ok pd-ok">${svg(ICO.check, 11)}Meta cumplida</span>` : ''}</div>
-          ${sub ? `<div class="pd-nom-s">${esc(sub)}</div>` : ''}
-          ${!f.dias.size ? '<div class="pd-nom-s">Sin realizadas todavía</div>' : ''}
-        </div>
-        <div class="pd-der">${derecha}${cambio}</div>
-        <div class="pd-chev">${svg(ICO.der, 16)}</div>
-      </div>
-      ${cuerpo}
-    </div>`;
-}
-
 // ── Técnicos ──────────────────────────────────────
 function datosTecnicos() {
   const filas = agrupar(datos_, E.area, true);
@@ -425,17 +336,31 @@ const ORDENES = {
 
 function pintarTecnicos(cuerpo) {
   const a = AREAS[E.area];
-  const todos = datosTecnicos();
+  const porPar = E.area !== 'fact';
   const multi = E.periodo !== 'dia';
-  if (!todos.length) { cuerpo.innerHTML = vacioHtml('No hay trabajo registrado en este periodo.'); return; }
+  const todos = datosTecnicos();
+  // El equipo: por pareja de cada día (Factibilidades: por técnico)
+  const filasEq = porPar ? agrupar(datos_, E.area, false) : todos.map(x => x.f);
+  const pAct = cumplimientoEquipo(filasEq);
+  const pPrev = previo_ ? cumplimientoEquipo(agrupar(previo_, E.area, !porPar)) : null;
+  const unidadEq = unidadDe(!porPar);
+  const meta = metaDe(E.area, E.medida);
+  const que = queMedida();
+  const serie = multi ? serieEquipo(filasEq, E.medida) : [];
+  const conTrabajo = serie.filter(s => s.unidades);
+  const diasMeta = conTrabajo.filter(s => s.prom >= meta).length;
+  const mejorDia = conTrabajo.slice().sort((x, y) => y.prom - x.prom)[0];
+  if (!todos.length) { cuerpo.innerHTML = `${equipoCabHtml(filasEq, a, unidadEq, pAct, pPrev)}${vacioHtml('No hay trabajo registrado en este periodo.')}`; return; }
   if (!ORDENES[orden_] || (!multi && orden_ === 'mejora')) orden_ = 'cumplimiento';
   const trabajaron = todos.filter(x => x.f.dias.size).map(x => x.f);
   const deltas = new Map(todos.map(x => [x.f.nombre, x.delta]));
+  const fraseDias = conTrabajo.length ? `Promedio de lo que hizo cada ${unidadEq} contra la meta (${meta}). El equipo llegó a la meta <b>${diasMeta} de ${conTrabajo.length}</b> día${conTrabajo.length === 1 ? '' : 's'}${mejorDia && conTrabajo.length > 1 ? `; el mejor fue el ${esc(fechaLarga(mejorDia.clave).toLowerCase())}` : ''}.` : '';
 
   cuerpo.innerHTML = `
+    ${equipoCabHtml(filasEq, a, unidadEq, pAct, pPrev)}
     ${importanteHtml(puntosClave(trabajaron, deltas, 'técnicos', multi))}
     <div class="pd-tec-ctrl">
-      <label class="pd-buscar">${svg(ICO.buscar, 16)}<input id="pd-busq" type="search" placeholder="Buscar técnico o pareja" value="${esc(busq_)}" autocomplete="off" aria-label="Buscar técnico o pareja"/></label>
+      <label class="pd-buscar">${svg(ICO.buscar, 16)}<input id="pd-busq" type="search" placeholder="Buscar técnico" value="${esc(busq_)}" autocomplete="off" aria-label="Buscar técnico"/></label>
       ${medidaHtml()}
     </div>
     <div class="pd-chips" id="pd-orden" aria-label="Ordenar por">
@@ -443,38 +368,64 @@ function pintarTecnicos(cuerpo) {
       ${Object.entries(ORDENES).filter(([k, o]) => o.chip && (multi || k !== 'mejora')).map(([k, o]) => `<button class="pd-chip${orden_ === k ? ' on' : ''}" data-orden="${k}">${o.t}</button>`).join('')}
     </div>
     <div id="pd-tec-lista"></div>
-    <div class="pd-nota">${E.area === 'fact' ? '' : 'Cada técnico suma lo de su pareja los días que trabajó con ella (quién iba sale de la revisión del vehículo y de quién marcó). '}Toca un técnico para ver su ficha: horario, calidad y día por día.</div>
-    <button class="btn-action outline" id="pd-excel" style="width:100%;margin-top:12px">${svg(ICO.bajar, 15)}Descargar Excel de técnicos</button>`;
+    ${conTrabajo.length ? tarjeta('Cada día', fraseDias, '<div class="pd-graf" id="pd-g-dias"></div>') : ''}
+    <div class="pd-nota">La meta se cuenta por cada día trabajado: quien no salió no baja su cumplimiento.${porPar ? ' A cada técnico se le cuenta lo que hizo con quien iba ese día (sale de la revisión del vehículo y de quién marcó), así que dos que fueron juntos tienen lo mismo ese día.' : ''}${E.area === 'caract' ? ' En Caracterización el % es el promedio de instalaciones y retiros.' : ''} Toca un técnico para ver su ficha.</div>
+    <button class="btn-action outline" id="pd-excel" style="width:100%;margin-top:12px">${svg(ICO.bajar, 15)}Descargar Excel</button>`;
 
   const abrir = nombre => abrirFicha(nombre, true);
   const marcarOrden = () => cuerpo.querySelectorAll('#pd-orden .pd-chip').forEach(b => b.classList.toggle('on', b.dataset.orden === orden_));
   const pintarLista = () => {
     const q = sinAcentos(busq_.trim());
-    const lista = todos.filter(x => !q || sinAcentos(x.f.nombre).includes(q) || x.f.personas.some(p => sinAcentos(p).includes(q)))
+    const lista = todos.filter(x => !q || sinAcentos(x.f.nombre).includes(q))
       .sort((x, y) => ORDENES[orden_].f(x, y) || x.puesto - y.puesto);
     const el = cuerpo.querySelector('#pd-tec-lista');
     if (!lista.length) { el.innerHTML = '<div class="pd-nota" style="text-align:center;padding:14px 0">Nadie coincide con la búsqueda.</div>'; return; }
-    if (el.clientWidth >= 820) el.innerHTML = tablaTecnicosHtml(lista, a, multi);
-    else {
-      const corta = !q && !verTodos_ && lista.length > EN_TELEFONO + 2;
-      el.innerHTML = `<div class="pd-lista">${(corta ? lista.slice(0, EN_TELEFONO) : lista).map(x => tarjetaTecnicoHtml(x, a, multi)).join('')}</div>
-        ${corta ? `<button class="btn-action outline pd-ver-todos" id="pd-ver-todos">Ver los ${lista.length} técnicos</button>` : ''}`;
-      el.querySelector('#pd-ver-todos')?.addEventListener('click', () => { verTodos_ = true; pintarLista(); });
+    const enPc = el.clientWidth >= 820;
+    const bloque = l => enPc ? tablaTecnicosHtml(l, a, multi) : `<div class="pd-lista">${l.map(x => tarjetaTecnicoHtml(x, a, multi)).join('')}</div>`;
+    const cab = (t, n) => `<div class="pd-lista-cab"><div class="ds-sec" style="margin:0">${t} <span class="pd-cuenta">${n}</span></div></div>`;
+    if (!q && orden_ === 'cumplimiento') {
+      // Separados: los que cumplen, los que no y los que no han trabajado (en el teléfono, los de abajo se acortan)
+      const si = lista.filter(x => x.f.dias.size && x.f.p >= 1), no = lista.filter(x => x.f.dias.size && x.f.p < 1), sin = lista.filter(x => !x.f.dias.size);
+      const corta = !enPc && !verTodos_ && no.length > EN_TELEFONO + 2;
+      el.innerHTML = [
+        si.length ? cab('Cumplen la meta', si.length) + bloque(si) : '',
+        no.length ? cab('Abajo de la meta', no.length) + bloque(corta ? no.slice(0, EN_TELEFONO) : no)
+          + (corta ? `<button class="btn-action outline pd-ver-todos" id="pd-ver-todos">Ver los ${no.length}</button>` : '') : '',
+        sin.length ? cab('Sin trabajo todavía', sin.length) + bloque(sin) : '',
+      ].join('');
+    } else {
+      const corta = !enPc && !q && !verTodos_ && lista.length > EN_TELEFONO + 2;
+      el.innerHTML = bloque(corta ? lista.slice(0, EN_TELEFONO) : lista)
+        + (corta ? `<button class="btn-action outline pd-ver-todos" id="pd-ver-todos">Ver los ${lista.length} técnicos</button>` : '');
     }
+    el.querySelector('#pd-ver-todos')?.addEventListener('click', () => { verTodos_ = true; pintarLista(); });
     el.querySelectorAll('[data-nom]').forEach(r => tocable(r, () => abrir(r.dataset.nom)));
     el.querySelectorAll('th[data-orden]').forEach(th => th.onclick = () => { orden_ = th.dataset.orden; marcarOrden(); pintarLista(); });
   };
   cuerpo.querySelector('#pd-busq').oninput = e => { busq_ = e.target.value; pintarLista(); };
   cuerpo.querySelectorAll('#pd-orden .pd-chip').forEach(b => b.onclick = () => { orden_ = b.dataset.orden; marcarOrden(); pintarLista(); });
   conectarMedida(cuerpo);
-  cuerpo.querySelector('#pd-excel').onclick = () => descargarExcel(todos.map(x => x.f), true);
+  cuerpo.querySelector('#pd-excel').onclick = () => descargarExcel(todos.map(x => x.f));
   pintarLista();
+  const g = cuerpo.querySelector('#pd-g-dias');
+  if (g) {
+    columnas(g, {
+      color: a.color, meta,
+      items: serie.map(s => ({
+        marca: marcaDia(s.fecha, serie.length), v: s.prom,
+        tip: [s.unidades ? `${dec(s.prom)} por ${unidadEq}` : 'Sin trabajo', `${fechaLarga(s.clave)}${esHoyClave(s.clave) ? ' · hoy, en curso' : ''}`,
+          s.unidades ? `${num(s.total)} en total · ${plural(s.unidades, unidadEq, unidadEq === 'pareja' ? 'parejas' : 'técnicos')} · meta ${meta}` : `Meta ${meta}`],
+      })),
+      aria: `Promedio por ${unidadEq} cada día contra la meta de ${meta}`,
+    });
+  }
 }
 
 function tarjetaTecnicoHtml(x, a, multi) {
   const f = x.f;
   const cumplida = f.p >= 1 && f.dias.size;
-  const sub = [E.area !== 'fact' ? f.personas.join(', ') : '', f.dias.size && multi ? `${f.dias.size} día${f.dias.size === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+  const con = conQuienTxt(f, 2, multi);
+  const sub = [f.dias.size && multi ? `${f.dias.size} día${f.dias.size === 1 ? '' : 's'}` : '', con ? `con ${con}` : ''].filter(Boolean).join(' · ');
   const linea = f.dias.size ? [
     `${num(x.total)} ${esc(queMedida())}`,
     multi ? `${dec(x.prom)} al día` : '',
@@ -509,7 +460,7 @@ function tablaTecnicosHtml(lista, a, multi) {
       <tbody>${lista.map(x => `
         <tr class="pd-tocable" data-nom="${esc(x.f.nombre)}" tabindex="0">
           <td class="pd-tt-pos">${x.puesto}</td>
-          <td class="izq"><div class="pd-tt-nom">${esc(x.f.nombre)}</div>${E.area !== 'fact' ? `<div class="pd-tt-sub">${esc(x.f.personas.join(', '))}</div>` : ''}</td>
+          <td class="izq"><div class="pd-tt-nom">${esc(x.f.nombre)}</div>${conQuienTxt(x.f, 3, multi) ? `<div class="pd-tt-sub">con ${esc(conQuienTxt(x.f, 3, multi))}</div>` : ''}</td>
           <td class="izq"><div class="pd-tt-cum"><b>${x.f.dias.size ? pctTxt(x.f.p) : '—'}</b>${barra(x.f.p, a.color)}</div></td>
           <td>${num(x.total)}</td><td>${x.f.dias.size}</td><td>${dec(x.prom)}</td><td>${x.conMeta} de ${x.f.dias.size}</td>
           ${multi ? `<td>${flecha(x.delta)}</td>` : ''}
@@ -544,10 +495,8 @@ function pintarTendencia(cuerpo) {
   const nombres = new Map();
   pers.forEach((p, i) => agrupar(p.d, E.area, true).forEach(f => {
     if (!f.dias.size) return;
-    if (!nombres.has(f.nombre)) nombres.set(f.nombre, { nombre: f.nombre, vals: pers.map(() => null), parejas: new Set() });
-    const x = nombres.get(f.nombre);
-    x.vals[i] = Math.round(pDe(f) * 100);
-    f.personas.forEach(pp => x.parejas.add(pp));
+    if (!nombres.has(f.nombre)) nombres.set(f.nombre, { nombre: f.nombre, vals: pers.map(() => null) });
+    nombres.get(f.nombre).vals[i] = Math.round(pDe(f) * 100);
   }));
   const tecs = [...nombres.values()].map(x => {
     const con = x.vals.filter(v => v != null);
@@ -606,7 +555,6 @@ function pintarTendencia(cuerpo) {
     el.innerHTML = lista.map(x => `
       <div class="pd-mult pd-tocable" data-nom="${esc(x.nombre)}" role="button" tabindex="0" aria-label="Ver ficha de ${esc(x.nombre)}">
         <div class="pd-mult-nom">${esc(x.nombre)}</div>
-        ${E.area !== 'fact' ? `<div class="pd-mult-sub">${esc([...x.parejas].join(', '))}</div>` : ''}
         <div class="pd-mult-v"><b>${x.ult != null ? `${x.ult}%` : '—'}</b>${flecha(x.delta)}</div>
         ${sparkline(x.vals, { color: a.color, meta: 100, w: 132, h: 34 })}
         <div class="pd-mult-pie">Promedio ${x.prom != null ? `${x.prom}%` : '—'} · trabajó ${x.n} de ${cuantos(pers.length)}</div>
@@ -629,13 +577,13 @@ const sufijoArchivo = () => {
 };
 const nombreArea = () => AREAS[E.area].nombre.normalize('NFD').replace(/[^\w]+/g, '');
 
-async function descargarExcel(filas, porPersona) {
+async function descargarExcel(filas) {
   if (!await xlsxListo()) return;
   const a = AREAS[E.area];
-  const col = porPersona ? 'Técnico' : 'Pareja';
+  const col = 'Técnico';
   const resumen = filas.map(f => {
     const base = { [col]: f.nombre };
-    if (E.area !== 'fact') base[porPersona ? 'Parejas' : 'Integrantes'] = f.personas.join(', ');
+    if (E.area !== 'fact') base['Trabajó con'] = conQuienTxt(f, 99);
     base['Días trabajados'] = f.dias.size;
     if (E.area === 'caract') {
       Object.assign(base, {
@@ -654,7 +602,7 @@ async function descargarExcel(filas, porPersona) {
     base['Primera del día (promedio)'] = hor.inicio != null ? horaTxt(hor.inicio) : '';
     base['Última del día (promedio)'] = hor.fin != null ? horaTxt(hor.fin) : '';
     base['Ritmo por hora'] = hor.ritmo ? Math.round(hor.ritmo * 10) / 10 : '';
-    const cal = calidadDe(f, extrasDe(datos_, f.nombre, porPersona));
+    const cal = calidadDe(f, extrasDe(datos_, f.nombre, true));
     base[`% ${cal.nombre.toLowerCase()}`] = cal.p != null ? Math.round(cal.p * 100) / 100 : '';
     return base;
   });
@@ -663,6 +611,7 @@ async function descargarExcel(filas, porPersona) {
     const hor = horarioDe(f.recs);
     [...f.porDia.entries()].sort().forEach(([dia, v]) => {
       const r = { 'Día': dia.split('-').reverse().join('/'), [col]: f.nombre };
+      if (E.area !== 'fact') r['Con'] = (f.conDia.get(dia) || []).join(', ');
       if (E.area === 'caract') Object.assign(r, { 'Instalaciones': v.inst, 'Retiros': v.ret });
       else r[cap(a.que)] = v.n;
       const h = hor.porDia.get(dia);
@@ -677,7 +626,7 @@ async function descargarExcel(filas, porPersona) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, hojaConPorcentajes(resumen, k => k.startsWith('Cumplimiento') || k.startsWith('% ')), 'Resumen');
   XLSX.utils.book_append_sheet(wb, porDia.length ? XLSX.utils.json_to_sheet(porDia) : XLSX.utils.aoa_to_sheet([['Sin trabajo en el periodo']]), 'Por día');
-  XLSX.writeFile(wb, `Productividad_${nombreArea()}${porPersona && E.area !== 'fact' ? '_tecnicos' : ''}_${sufijoArchivo()}.xlsx`);
+  XLSX.writeFile(wb, `Productividad_${nombreArea()}_${sufijoArchivo()}.xlsx`);
   toast('Excel descargado', 'ok');
 }
 
@@ -693,7 +642,7 @@ function hojaConPorcentajes(filas, esPct) {
       if (h[ref] && typeof h[ref].v === 'number') h[ref].z = '0%';
     }
   });
-  h['!cols'] = cab.map(k => ({ wch: Math.max(10, k.length + 2, (k === 'Integrantes' || k === 'Parejas') ? 36 : 0) }));
+  h['!cols'] = cab.map(k => ({ wch: Math.max(10, k.length + 2, k === 'Trabajó con' ? 40 : 0) }));
   return h;
 }
 

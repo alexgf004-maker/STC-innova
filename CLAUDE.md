@@ -425,25 +425,32 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     quien marcó algo de esa pareja ese día. Consulta por rango de `fechaHecha`
     (retiros: `fechaHecho`; visitas de Cambios: `fechaVisita`) con get(); los
     periodos ya cerrados quedan en memoria y el periodo en curso se reusa 2 min.
-    Tres vistas (recuerda la última en localStorage `pd_vista`). Diseño
+    Diseño
     pensado para leerse rápido (la oficina pidió explícitamente MENOS
     gráficas: una versión con dispersión, pesas, acumulado, mapas de calor,
     etc. resultó "no entendible"): cada vista empieza con **"Lo importante"**
     en frases con icono (cuántos cumplen la meta y quiénes, los dos más lejos
     de la meta, quién más mejoró y quién más bajó contra el periodo anterior)
     y lleva a lo mucho UNA gráfica sencilla. No volver a llenarla de gráficas.
-    - **Resumen**: "Cómo va el equipo" (anillo con el %, cuántas de cuántas,
-      cuánto falta, puntos contra el periodo anterior), Lo importante, la
-      lista por pareja (Factibilidades por técnico) separada en "Cumplen la
-      meta" / "Abajo de la meta" / "Sin trabajo todavía" con la flecha de
-      cambio, y en semana/mes "Promedio por pareja, cada día" (columnas contra
-      la meta; el subtítulo dice cuántos días se llegó y cuál fue el mejor).
-      Excel: Resumen y Por día.
-    - **Técnicos**: Lo importante, buscador, orden (cumplimiento, más mejoró,
-      nombre; en PC también por "Al día" desde la tabla), y la lista (tarjetas
-      en el teléfono, primeras 8 y "Ver todos"; tabla en PC): %, barra,
-      flecha contra el anterior, total, al día y días con la meta. Sin
-      gráficas: el horario y la calidad están en la ficha.
+    **Todo es POR TÉCNICO**: las parejas cambian casi a diario (los técnicos
+    no son fijos), así que el número de pareja no le dice nada a la oficina.
+    Nunca mostrar "Pareja N" como unidad de análisis; en su lugar, con quién
+    trabajó cada técnico ("con Beto (5 días) y Ana (1 día)"; `companeros` y
+    `conDia` de `agrupar(..., true)`, texto con `conQuienTxt`). A cada técnico
+    se le cuenta lo que hizo con quien iba ese día. Solo el total del equipo
+    se cuenta por pareja de cada día (para no contar doble) y la meta sigue
+    siendo por pareja al día.
+    Dos vistas (recuerda la última en localStorage `pd_vista`):
+    - **Técnicos**: "Cómo va el equipo" (anillo con el %, cuántas de cuántas,
+      cuánto falta, puntos contra el periodo anterior), Lo importante (por
+      técnico), buscador, orden (cumplimiento, más mejoró, nombre; en PC
+      también "Al día" desde la tabla) y la lista (tarjetas en el teléfono,
+      tabla en PC) separada en "Cumplen la meta" / "Abajo de la meta" / "Sin
+      trabajo todavía": %, barra, flecha contra el anterior, con quién
+      trabajó, total, al día y días con la meta. En semana/mes, "Cada día"
+      (promedio por pareja contra la meta; el subtítulo dice cuántos días se
+      llegó y cuál fue el mejor). Excel: Resumen (con "Trabajó con") y Por
+      día (con "Con").
     - **Tendencia**: Semana = últimas 8 semanas, Mes = 4 meses, Día = 14 días
       (sacados de las semanas). Lo importante (el equipo en el último periodo
       con trabajo contra el anterior, en cuántos llegó a la meta, más mejoró,
@@ -454,13 +461,13 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     `js/prod_graficas.js` (SVG propio: columnas, líneas, anillo, línea chica;
     tooltips con textContent), `js/prod_ficha.js` (la ficha y los ayudantes
     `importanteHtml` / `listaNombres` de las frases).
-  - **Ficha** (tocar una pareja o técnico en cualquier vista): anillo de
-    cumplimiento, puesto y puntos contra el periodo anterior; Lo importante
+  - **Ficha** (tocar un técnico): anillo de cumplimiento, puesto, con quién
+    trabajó y puntos contra el periodo anterior; Lo importante
     (días con la meta, promedio al día contra el equipo, mejor día, horario
     promedio y ritmo, calidad: Cambios efectividad = realizadas / (realizadas
     + visitas), Caracterización logradas / cerradas, Factibilidades %
     factibles); día por día (columnas + promedio del equipo + meta) y tabla
-    por día. Las horas salen de la hora en que se MARCÓ en el teléfono (no de
+    por día (con quién fue cada día). Las horas salen de la hora en que se MARCÓ en el teléfono (no de
     cuando se hizo de verdad).
 
 **Bodega**: los técnicos reciben material (medidores, insumos) y lo van

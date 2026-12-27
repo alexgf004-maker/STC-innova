@@ -217,7 +217,7 @@ export const valorDia = (pd, medida, area = E.area) => !pd ? 0 : area === 'carac
 export function agrupar(d, area, porPersona) {
   const filas = new Map();
   const fila = nombre => {
-    if (!filas.has(nombre)) filas.set(nombre, { nombre, n: 0, inst: 0, ret: 0, dias: new Set(), personas: new Set(), porDia: new Map(), recs: [], factibles: 0, noFactibles: 0 });
+    if (!filas.has(nombre)) filas.set(nombre, { nombre, n: 0, inst: 0, ret: 0, dias: new Set(), personas: new Set(), porDia: new Map(), recs: [], factibles: 0, noFactibles: 0, con: new Map(), conDia: new Map() });
     return filas.get(nombre);
   };
   d.recs.forEach(r => {
@@ -227,6 +227,14 @@ export function agrupar(d, area, porPersona) {
       f.dias.add(r.dia);
       f.recs.push(r);
       (porPersona ? [r.unidad] : r.personas).forEach(p => f.personas.add(p));
+      // Con quién trabajó (las parejas cambian casi a diario): días con cada compañero y compañeros de cada día
+      if (porPersona) r.personas.forEach(p => {
+        if (p === nombre) return;
+        if (!f.con.has(p)) f.con.set(p, new Set());
+        f.con.get(p).add(r.dia);
+        if (!f.conDia.has(r.dia)) f.conDia.set(r.dia, new Set());
+        f.conDia.get(r.dia).add(p);
+      });
       const pd = f.porDia.get(r.dia) || { n: 0, inst: 0, ret: 0 };
       if (r.tipo === 'inst') { f.inst++; pd.inst++; }
       else if (r.tipo === 'ret') { f.ret++; pd.ret++; }
@@ -241,7 +249,10 @@ export function agrupar(d, area, porPersona) {
   const lista = [...filas.values()].map(f => {
     // Día con 0 (asignado hoy sin nada aún): la meta de hoy igual cuenta
     const dias = f.dias.size || (asignados.includes(f.nombre) ? 1 : 0);
-    const r = { ...f, diasN: dias, personas: [...f.personas].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })) };
+    const r = { ...f, diasN: dias, personas: [...f.personas].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
+      companeros: [...f.con.entries()].map(([nombre, ds]) => ({ nombre, dias: ds.size })).sort((a, b) => b.dias - a.dias || a.nombre.localeCompare(b.nombre, 'es')),
+      conDia: new Map([...f.conDia.entries()].map(([k, v]) => [k, [...v].sort((a, b) => a.localeCompare(b, 'es'))])) };
+    delete r.con;
     if (area === 'caract') {
       r.metaInst = metas().caractInst * dias; r.metaRet = metas().caractRet * dias;
       r.pInst = r.metaInst ? r.inst / r.metaInst : 0; r.pRet = r.metaRet ? r.ret / r.metaRet : 0;
@@ -253,6 +264,15 @@ export function agrupar(d, area, porPersona) {
     return r;
   });
   return lista.sort((a, b) => b.p - a.p || (b.n + b.inst + b.ret) - (a.n + a.inst + a.ret) || a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+/** "Beto Prueba (5 días) y Ana Prueba (1 día)": con quién trabajó, los que más días primero (texto sin escapar). */
+export function conQuienTxt(f, max = 3, conDias = true) {
+  const c = f.companeros || [];
+  if (!c.length) return '';
+  const t = x => conDias ? `${x.nombre} (${x.dias} día${x.dias === 1 ? '' : 's'})` : x.nombre;
+  if (c.length <= max) return c.length === 1 ? t(c[0]) : `${c.slice(0, -1).map(t).join(', ')} y ${t(c[c.length - 1])}`;
+  return `${c.slice(0, max - 1).map(t).join(', ')} y ${c.length - max + 1} más`;
 }
 
 /** Serie por día del equipo: total, unidades que trabajaron y promedio por unidad. */
