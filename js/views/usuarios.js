@@ -128,7 +128,7 @@ function renderShell() {
               <div class="select-chip" data-val="CAMBIOS">Cambios</div>
               <div class="select-chip" data-val="Caracterizacion">Caracterización</div>
               <div class="select-chip" data-val="Reclamos">Reclamos SIGET</div>
-              <div class="select-chip" data-val="AMI">AMI</div>
+              <div class="select-chip" data-val="AMI" hidden>AMI</div>
               <div class="select-chip" data-val="Factibilidades">Factibilidades</div>
               <div class="select-chip" data-val="Mantenimiento">Mantenimiento</div>
               <div class="select-chip" data-val="null">Sin asignación</div>
@@ -435,6 +435,10 @@ function asignar(uid) {
 
   // Resetear selección
   document.querySelectorAll('#asig-area-row .select-chip').forEach(c => c.classList.remove('active'));
+  // AMI está oculta (js/areas_ocultas.js): su opción solo aparece si este
+  // técnico todavía está asignado ahí, para poder moverlo a otra área.
+  const chipAmi = document.querySelector('#asig-area-row [data-val="AMI"]');
+  if (chipAmi) chipAmi.hidden = u.asignacionActual?.area !== 'AMI';
   document.getElementById('asig-destino-wrap').style.display = 'none';
   document.getElementById('asig-error').textContent = '';
 

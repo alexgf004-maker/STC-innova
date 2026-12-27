@@ -10,6 +10,7 @@ import { leerStats, recalcularStats } from '../stats.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { META_CARACT, instalacionLograda, metas, cargarMetas } from '../metas.js';
 import { DESTINO_CONSULTA } from '../transformadores.js';
+import { areaVisible } from '../areas_ocultas.js';
 
 
 export async function init(container, session) {
@@ -848,7 +849,7 @@ const REVISION = [
   { area: 'CAMBIOS',         col: 'cambios_ordenes',         campo: 'estadoCampo', valor: 'hecha',         txt: 'por aprobar' },
   { area: 'Caracterizacion', col: 'caracterizacion_ordenes', campo: 'estado',      valor: 'por_confirmar', txt: 'por confirmar' },
   { area: 'AMI',             col: 'ami_ordenes',             campo: 'estadoCampo', valor: 'hecha',         txt: 'por confirmar' },
-];
+].filter(r => areaVisible(r.area));
 
 function renderHomeOficina(container, session) {
   const esAdmin = session.role === 'admin';
@@ -887,7 +888,7 @@ function renderHomeOficina(container, session) {
 
       <div class="ds-sec">Áreas</div>
       <div class="hm-grid" style="margin-bottom:22px">
-        ${['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'Mantenimiento'].map(a => {
+        ${['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'Mantenimiento'].filter(areaVisible).map(a => {
           const i = AREA_INFO_HOME[a];
           return tile('hm-sub-' + a, i.ruta, i.cls, i.label, icHome(a, '#fff'),
             a === 'Reclamos' ? 'Bitácora de órdenes' : a === 'Factibilidades' ? 'Semáforo de días hábiles'

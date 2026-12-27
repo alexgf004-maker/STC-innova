@@ -132,6 +132,7 @@ export async function init(container, session) {
   uid_       = session.uid;
   activeTab_ = role_==='tecnico' ? 'recibido' : 'inventario';
   areaFiltro_= area_ || localStorage.getItem('bod_area') || 'CAMBIOS';
+  if (!area_ && areaFiltro_ === 'AMI') areaFiltro_ = 'CAMBIOS';   // AMI oculta en la oficina
   // El técnico arranca en su campaña asignada, pero puede moverse a cualquiera
   campanaTecnico_ = area_ || null;
 
@@ -155,7 +156,7 @@ const CAMPANA_COLORS = {
 
 function campanaToggleHTML() {
   return `<div class="bod-camps">
-    ${Object.entries(CAMPANA_COLORS).map(([key, c]) => `<button class="bod-camp ${areaFiltro_===key?'active':''}"
+    ${Object.entries(CAMPANA_COLORS).filter(([key]) => key !== 'AMI' || areaFiltro_ === 'AMI').map(([key, c]) => `<button class="bod-camp ${areaFiltro_===key?'active':''}"
       style="--c:${c.color};--cb:${c.bg};--cbr:${c.border}"
       onclick="window.__bodega.setCampana('${key}')">${c.short||c.label}</button>`).join('')}
   </div>`;
@@ -2995,7 +2996,7 @@ function abrirNuevoItem(itemId=null) {
       <div class="form-field">
         <div class="form-label">Área *</div>
         <div class="select-row" id="ni-area-row">
-          ${['CAMBIOS','AMI','Caracterizacion','ReclamosSIGET'].map(a=>`<div class="select-chip ${(item?.area||areaFiltro_)===a?'active':''}" data-val="${a}">${a==='Caracterizacion'?'Caracterización':a==='ReclamosSIGET'?'Reclamos SIGET':a}</div>`).join('')}
+          ${['CAMBIOS','AMI','Caracterizacion','ReclamosSIGET'].filter(a=>a!=='AMI'||(item?.area||areaFiltro_)==='AMI').map(a=>`<div class="select-chip ${(item?.area||areaFiltro_)===a?'active':''}" data-val="${a}">${a==='Caracterizacion'?'Caracterización':a==='ReclamosSIGET'?'Reclamos SIGET':a}</div>`).join('')}
         </div>
       </div>
       <div class="form-field"><div class="form-label">Stock mínimo</div><input class="form-input" id="ni-minstock" type="number" min="0" value="${item?.minStock??5}"/></div>

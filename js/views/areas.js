@@ -10,6 +10,7 @@
  */
 
 import { navigateTo } from '../router.js';
+import { areaVisible } from '../areas_ocultas.js';
 
 // Áreas con vista de órdenes propia. `tab` es el id del módulo en /views/.
 // Mismo orden, textos e iconos que las tarjetas de Campañas del Dashboard.
@@ -75,7 +76,7 @@ const AREAS_DISPONIBLES = [
 ];
 
 export function init(container, session) {
-  const disponibles = AREAS_DISPONIBLES; // en el futuro: filtrar por permisos/campaña
+  const disponibles = AREAS_DISPONIBLES.filter(a => areaVisible(a.label)); // AMI oculta (js/areas_ocultas.js)
 
   // Una sola área -> entrar directo, sin pantalla intermedia
   if (disponibles.length === 1) {
