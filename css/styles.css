@@ -2743,7 +2743,7 @@ body[data-area="fb"] {           /* Factibilidades: rosa */
   background: rgba(148,163,184,.08); color: var(--text-2);
 }
 .bl-dia-s { font-size: 10px; text-transform: capitalize; color: var(--text-3); }
-.bl-dia-n { font-size: 16px; font-weight: 700; color: #e2e8f0; }
+.bl-dia-n { font-size: 16px; font-weight: 700; color: var(--text); }
 .bl-dia-t { font-size: 9.5px; font-weight: 600; min-height: 12px; color: var(--text-3); }
 .bl-dia.lect { background: rgba(251,191,36,.14); border-color: rgba(251,191,36,.4); }
 .bl-dia.lect .bl-dia-n, .bl-dia.lect .bl-dia-t { color: #fcd34d; }
@@ -2759,7 +2759,7 @@ body[data-area="fb"] {           /* Factibilidades: rosa */
 .bl-fila { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 12.5px; }
 .bl-fila + .bl-fila { border-top: 1px solid var(--border); }
 .bl-fila span:first-child { color: var(--text-3); flex-shrink: 0; }
-.bl-fila span:last-child { color: #e2e8f0; font-weight: 500; text-align: right; text-transform: capitalize; }
+.bl-fila span:last-child { color: var(--text); font-weight: 500; text-align: right; text-transform: capitalize; }
 .bl-nota { font-size: 11.5px; color: var(--text-3); line-height: 1.45; margin-bottom: 12px; }
 .bl-ok { width: 100%; }
 
@@ -2892,7 +2892,7 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: terracota */
 .mn-fila { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 4px 0; }
 .mn-fila span { color: var(--text-3); }
 .mn-fila b { font-weight: 600; color: #fff; text-align: right; }
-.mn-lista { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.7; color: #f1f5f9; }
+.mn-lista { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.7; color: var(--text); }
 .mn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mn-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--mn-light); background: var(--mn-glass); border: 1px solid var(--mn-border); border-radius: 20px; padding: 4px 6px 4px 11px; }
 .mn-chip button { border: none; background: transparent; color: inherit; cursor: pointer; display: flex; padding: 2px; }
@@ -2961,7 +2961,7 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: terracota */
 .sel-buscar { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; padding: 0 12px; height: 42px; border-radius: 12px; background: var(--glass-in, rgba(var(--w),.05)); border: 1px solid var(--border); color: var(--text-3); }
 .sel-buscar input { flex: 1; min-width: 0; border: none; background: transparent; color: #fff; font-family: inherit; font-size: 14px; outline: none; }
 .sel-lista { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px; }
-.sel-op { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--glass); color: #f1f5f9; font-family: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sel-op { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--glass); color: var(--text); font-family: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sel-op:active { filter: brightness(1.15); }
 .sel-op-txt { flex: 1; min-width: 0; }
 .sel-op-check { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--border-md); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff; }
@@ -4245,11 +4245,11 @@ html[data-modo="claro"] #bg::after  { opacity: .12; }
   #bg::after  { width: 420px; height: 340px; top: -160px; right: -160px; opacity: .16; }
 }
 /* Tarjetas de la página: vidrio que deja ver el resplandor, como en el diseño */
-html:not([data-modo="claro"]) :is(.ds-card, .md-hero, .md-tl-caja, .pa-kpi, .pa-par, .cm-ord, .ds-m, .ds-act, .dev-module, .bt-recibir, .bt-hist) {
+html:not([data-modo="claro"]) :is(.ds-card, .tb-c, .md-hero, .md-tl-caja, .pa-kpi, .pa-par, .cm-ord, .ds-m, .ds-act, .dev-module, .bt-recibir, .bt-hist) {
   background: rgba(255,255,255,.06);
   -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
 }
-html[data-modo="claro"] :is(.ds-card, .md-hero, .md-tl-caja, .pa-kpi, .pa-par, .cm-ord, .ds-m, .ds-act, .dev-module, .bt-recibir, .bt-hist) {
+html[data-modo="claro"] :is(.ds-card, .tb-c, .md-hero, .md-tl-caja, .pa-kpi, .pa-par, .cm-ord, .ds-m, .ds-act, .dev-module, .bt-recibir, .bt-hist) {
   background: rgba(255,255,255,.74);
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
 }
@@ -4900,3 +4900,6 @@ button.pr-c, button.pr-tot { cursor: pointer; } button.pr-c:active, button.pr-to
   --mn-light: var(--tema-acento); --mn-glass: color-mix(in srgb, var(--tema-acento) 13%, transparent); --mn-border: color-mix(in srgb, var(--tema-acento) 34%, transparent); }
 .mo-raiz .mn-persona.on { border-color: var(--border-md); }
 @media (max-width: 380px) { .mo-gan:not(.pc) { grid-template-columns: 82px minmax(0, 1fr); } .mo-gan:not(.pc) .mo-dias span { font-size: 9.5px; } .mo-nm { font-size: 13px; } }
+/* La tarjeta sobre el mapa pequeño sí es opaca: encima del mapa el vidrio no se lee */
+html body .tb-sobre .tb-c { background: var(--glass); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ds-pcard.neutro .pd-delta b { color: var(--text); }

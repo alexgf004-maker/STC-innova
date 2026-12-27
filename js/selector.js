@@ -11,6 +11,7 @@
  * sus opciones (innerHTML), el botón se actualiza solo.
  *
  * Uso: mejorarSelects(contenedor)  ·  título de la hoja: data-titulo en el <select>
+ * data-con-vacia: la opción sin valor ("Todas…") también se puede elegir (filtros)
  * Por ahora lo usa Mantenimiento; sirve para cualquier pantalla.
  */
 import { escapeHtml } from './ui.js';
@@ -38,7 +39,7 @@ export function mejorarSelect(sel) {
   sel.after(btn);
   const pintar = () => {
     const o = sel.selectedOptions[0];
-    const vacio = !o || o.value === '';
+    const vacio = !o || (o.value === '' && !('conVacia' in sel.dataset));
     btn.innerHTML = `<span class="sel-txt${vacio ? ' vacio' : ''}">${esc(o ? o.textContent : '')}</span><span class="sel-chev">${CHEV}</span>`;
     btn.disabled = sel.disabled;
   };
@@ -52,7 +53,7 @@ function cerrarLista() { document.getElementById(ID)?.remove(); }
 
 function abrirLista(sel, pintar) {
   cerrarLista();
-  const opciones = [...sel.options].map((o, i) => ({ i, v: o.value, txt: o.textContent, on: o.selected })).filter(o => o.v !== '');
+  const opciones = [...sel.options].map((o, i) => ({ i, v: o.value, txt: o.textContent, on: o.selected })).filter(o => o.v !== '' || 'conVacia' in sel.dataset);
   const titulo = sel.dataset.titulo || (sel.options[0]?.value === '' ? sel.options[0].textContent.replace(/…$/, '') : 'Elige una opción');
   const el = document.createElement('div');
   el.id = ID;

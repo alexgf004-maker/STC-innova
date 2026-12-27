@@ -97,7 +97,7 @@ const corta = clave => { const p = partes(clave); return `${p.d} ${p.m.slice(0, 
 const tramo = (a, b) => { const x = partes(a), y = partes(b); return x.m === y.m ? `${x.d} al ${y.d} de ${y.m}` : `${corta(a)} al ${corta(b)}`; };
 const sinSE = n => String(n || '').replace(/^\s*subestaci[oó]n\s+/i, 'SE ');
 const flecha = (id, ico, txt, off) => `<button type="button" class="mo-fl" id="${id}" aria-label="${txt}" ${off ? 'disabled' : ''}>${svg(ICO[ico], 16)}</button>`;
-const selectorSub = subs => `<div class="mo-sub"><select class="form-input" id="mno-sub" data-titulo="Subestación">
+const selectorSub = subs => `<div class="mo-sub"><select class="form-input" id="mno-sub" data-titulo="Subestación" data-con-vacia>
     <option value="">Todas las subestaciones</option>
     ${subs.map(x => `<option value="${esc(x)}" ${x === subF_ ? 'selected' : ''}>${esc(x)}</option>`).join('')}
   </select></div>`;
