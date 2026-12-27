@@ -648,9 +648,8 @@ function renderHomeReclamos(container, session) {
       <div id="home-despachos-slot"></div>
       <div class="md-hero">
         <div class="md-lbl">Hoy · Reclamos SIGET</div>
-        <div class="md-num md-num-solo" id="rch-n">—</div>
+        <div class="md-num md-num-solo"><span id="rch-n">—</span><small id="rch-txt"> registradas hoy</small></div>
         <div class="md-sub" id="rch-sub">Cargando…</div>
-        <button class="md-seguir" style="margin-top:14px" onclick="window.__router.navigateTo('reclamos')">Registrar una orden</button>
       </div>
       <div class="md-sec">Tu día</div>
       <div class="md-tl-caja ds-card"><div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div><div class="md-tl" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div></div>
@@ -665,14 +664,20 @@ function renderHomeReclamos(container, session) {
     const deHoy = mios.filter(r => f(r)?.toDateString() === hoy).sort((a, b) => f(a) - f(b));
     const mes = mios.filter(r => { const d = f(r); return d && d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear(); }).length;
     n.textContent = deHoy.length;
-    document.getElementById('rch-sub').textContent = `${deHoy.length === 1 ? 'orden registrada' : 'órdenes registradas'} hoy · ${mes} este mes`;
+    document.getElementById('rch-txt').textContent = deHoy.length === 1 ? ' registrada hoy' : ' registradas hoy';
+    document.getElementById('rch-sub').textContent = `${mes} este mes · Sin meta diaria en Reclamos SIGET`;
     const hm = horaCorta;
     const chk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="20 6 9 17 4 12"/></svg>';
-    tl.innerHTML = deHoy.length ? deHoy.slice(-6).map((r, k, arr) => `<div class="md-tl-it">
+    tl.innerHTML = deHoy.slice(-6).map((r, k, arr) => `<div class="md-tl-it">
         <div class="md-tl-h">${hm(f(r))}</div>
-        <div class="md-tl-eje"><span class="md-tl-ic ${k === arr.length - 1 ? 'ac' : 'ok'}">${chk}</span>${k < arr.length - 1 ? '<i></i>' : ''}</div>
+        <div class="md-tl-eje"><span class="md-tl-ic ok">${chk}</span><i></i></div>
         <div class="md-tl-tx"><b>WO ${escapeHtml(r.wo || '—')}</b><span>${escapeHtml(r.concept || r.cliente || '')}</span></div>
-      </div>`).join('') : '<div class="md-tl-vacio">Todavía no registras órdenes hoy.</div>';
+      </div>`).join('') + `<div class="md-tl-it">
+        <div class="md-tl-h">Ahora</div>
+        <div class="md-tl-eje"><span class="md-tl-ic ne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span></div>
+        <div class="md-tl-tx"><b>${deHoy.length ? 'La siguiente orden' : 'Tu primera orden del día'}</b><span>WO, NC y concepto: se guarda en segundos</span>
+          <button class="md-seguir" style="margin-top:12px" onclick="window.__router.navigateTo('reclamos')">Registrar una orden</button></div>
+      </div>`;
   }).catch(() => {
     const tl = document.getElementById('md-tl');
     if (tl) tl.innerHTML = '<div class="md-tl-vacio">No se pudo cargar. Revisa la señal.</div>';
@@ -701,7 +706,18 @@ function renderHomeConsulta(container, session) {
       <div class="md-hero">
         <div class="md-lbl">Hoy · Consulta de transformadores</div>
         <div class="md-sub" style="font-size:14px;line-height:1.5;margin:10px 0 0">Busca un transformador por su código (CT o DS) o mira los más cercanos. La flecha de Guíame te lleva hasta él.</div>
-        <button class="md-seguir" id="home-ir-consulta" style="margin-top:16px">Buscar transformador</button>
+      </div>
+      <div class="md-sec">Tu día</div>
+      <div class="md-tl-caja ds-card">
+        <div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div>
+        <div class="md-tl">
+          <div class="md-tl-it">
+            <div class="md-tl-h">Ahora</div>
+            <div class="md-tl-eje"><span class="md-tl-ic ne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span></div>
+            <div class="md-tl-tx"><b>Radar y Guíame</b><span>Los transformadores cercanos y la flecha hasta él</span>
+              <button class="md-seguir" id="home-ir-consulta" style="margin-top:12px">Buscar transformador</button></div>
+          </div>
+        </div>
       </div>
     </div>`;
   container.querySelector('#home-ir-consulta').onclick = () => window.__router.navigateTo('caracterizacion');

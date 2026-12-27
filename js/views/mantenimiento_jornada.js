@@ -164,8 +164,14 @@ function pintar() {
       <div class="mn-bloque-cab"><span class="mn-num">${n}</span><div class="mn-bloque-tit">${titulo}</div>${meta}</div>
       ${cuerpo}
     </div>`;
+  // Rediseño A: con la subestación, el encargado y la llegada ya puestos, el
+  // bloque queda plegado con su resumen y un visto (tocarlo lo vuelve a abrir)
+  const datosListos = !!j.subestacion && !!j.encargadoSubestacion && !!j.llegada;
+  const plegar1 = datosListos && s.bloque1Abierto !== true;
+  const resumen1 = [j.subestacion, j.encargadoSubestacion].filter(Boolean).map(esc).join(' · ')
+    + (j.llegada ? ` · ${esc(j.llegada)}–${esc(j.salida || '')}` : '');
   document.getElementById('mnj-cuerpo').innerHTML = `
-    ${bloque(1, 'Subestación', `
+    ${bloque(1, `Subestación y encargado${datosListos ? `<div class="mn-bloque-res">${resumen1}</div>` : ''}`, `
       <select class="form-input" id="mnj-sub" data-titulo="Subestación" ${dis}>
         <option value="">Elige la subestación…</option>
         ${subs.map(x => `<option value="${esc(x.id)}" ${x.id === j.subestacionId ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}
@@ -180,7 +186,7 @@ function pintar() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
         <div><div class="form-label">Llegada</div><input class="form-input" type="time" id="mnj-llegada" value="${esc(j.llegada)}" ${dis}/></div>
         <div><div class="form-label">Salida</div><input class="form-input" type="time" id="mnj-salida" value="${esc(j.salida)}" ${dis}/></div>
-      </div>`, '', 'mnj-b-sub')}
+      </div>`, datosListos ? `<span class="mn-visto">${svg(ICO.check, 14)}</span>` : '', 'mnj-b-sub')}
 
     ${bloque(2, 'Actividades', `
       <div class="mn-acts" id="mnj-acts">
@@ -222,6 +228,13 @@ function pintar() {
   pintarTrabajo();
   pintarPersonal();
   mejorarSelects(document.getElementById('mnj-cuerpo'));
+  const b1 = document.getElementById('mnj-b-sub');
+  if (b1) {
+    b1.classList.toggle('plegado', plegar1);
+    b1.classList.toggle('listo', datosListos);
+    const cab = b1.querySelector('.mn-bloque-cab');
+    if (datosListos && cab) { cab.style.cursor = 'pointer'; cab.onclick = () => { s.bloque1Abierto = b1.classList.contains('plegado'); b1.classList.toggle('plegado'); }; }
+  }
   ligar();
 }
 

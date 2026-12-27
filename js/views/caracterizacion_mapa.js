@@ -111,7 +111,7 @@ export async function init(container, session) {
         <div id="crc-buscar-res"></div>
       </div>
 
-      <div id="crc-leyenda" class="mapa-leyenda" style="display:flex;flex-direction:column;gap:5px;pointer-events:none"></div>
+      <div id="crc-leyenda" class="mapa-leyenda plegada" style="display:flex;flex-direction:column;gap:5px" onclick="this.classList.toggle('plegada')"></div>
 
       <!-- Controles al dibujar una zona (admin) -->
       <div id="crc-zona-ctrl" style="position:absolute;bottom:calc(var(--nav-espacio, 0px) + 16px);left:50%;transform:translateX(-50%);z-index:900;display:none;gap:8px">
@@ -340,9 +340,10 @@ function initMap() {
 function pintarLeyenda() {
   const el = container_?.querySelector('#crc-leyenda');
   if (!el) return;
-  const item = (color, txt, cuadro) => `<div class="crc-ley"><i style="background:${color};${cuadro ? 'border-radius:3px' : ''}"></i>${txt}</div>`;
+  const item = (color, txt, cuadro) => `<div class="crc-ley leyenda-item"><i style="background:${color};${cuadro ? 'border-radius:3px' : ''}"></i>${txt}</div>`;
   const hayUPR = ordenes_.some(o => o.esUPR);
-  el.innerHTML = esAdmin_
+  // Plegada como en Cambios: solo "Leyenda" hasta tocarla (el diseño no la deja abierta sobre el mapa)
+  el.innerHTML = `<div class="leyenda-tit"><span>Leyenda</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><polyline points="18 15 12 9 6 15"/></svg></div>` + (esAdmin_
     ? item('#64748b', 'Sin asignar') +
       parejasDisponibles().map(p => item(colorPareja(p), escapeHtml(p))).join('') +
       item('#22c55e', 'Por confirmar') +
@@ -352,7 +353,7 @@ function pintarLeyenda() {
       item(NIVEL_COLOR.suplente2, 'Suplente 2') +
       (hayUPR ? item(UPR_COLOR, 'UPR') : '') +
       item('#22c55e', 'Hecha (por confirmar)') +
-      (retiros_.length ? item(RETIRO_COLOR, 'Retiro', true) : '');
+      (retiros_.length ? item(RETIRO_COLOR, 'Retiro', true) : ''));
 }
 
 // Buscador: NC, medidor o nombre en titulares, suplentes visibles y retiros
@@ -541,6 +542,17 @@ function pintarRetiro(r) {
     { color, cuadro: true, titulo: `Retiro · NC ${r.nc || '—'}`, sub: r.nombre || r.direccion || '' });
   m.addTo(map_);
   markersRet_[r.id] = m;
+}
+
+// Distancia del técnico a un punto (con la última lectura del GPS del mapa)
+let ultimaPos_ = null;
+function distPunto(q) {
+  if (!ultimaPos_ || q?.lat == null || q?.lng == null) return '';
+  const R = 6371000, rad = v => v * Math.PI / 180;
+  const dLat = rad(q.lat - ultimaPos_.lat), dLng = rad(q.lng - ultimaPos_.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(ultimaPos_.lat)) * Math.cos(rad(q.lat)) * Math.sin(dLng / 2) ** 2;
+  const m = 2 * R * Math.asin(Math.sqrt(a));
+  return m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
 }
 
 // Botón para irse hasta el punto con Google Maps (o la app de mapas del teléfono)
@@ -850,7 +862,7 @@ function abrirDetalle(ordenId, nivel) {
         const fallo = visitas.includes(k);
         const hecha = cerrada && o.logranoEn === k;
         const estado = ahora ? 'ahora' : fallo ? 'fallo' : hecha ? 'hecha' : NIVELES_CAS.indexOf(k) > NIVELES_CAS.indexOf(nivel) ? 'luego' : '';
-        return `<div class="crc-cas-p ${estado}">
+        return `<div class="crc-cas-p ${estado}">${distPunto(q) ? `<span class="crc-cas-m">${distPunto(q)}</span>` : ''}
           <span class="crc-cas-n">${k === 'titular' ? 'T' : NIVELES_CAS.indexOf(k)}</span>
           <div class="crc-cas-tx">
             <div class="crc-cas-et">${NIVEL_LABEL[k]}${ahora ? '<span class="cm-pill crit">Ahora</span>' : fallo ? '<span class="cm-pill muted">No se pudo</span>' : hecha ? '<span class="cm-pill ok">Se hizo aquí</span>' : ''}</div>
@@ -861,8 +873,6 @@ function abrirDetalle(ordenId, nivel) {
         </div>`;
       }).join('')}
     </div>
-    ${botonNavegar(p.lat, p.lng)}
-
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px">
       ${p.medidor ? `<div class="crc-dato" style="grid-column:1 / -1"><small>Medidor</small><b style="font-family:monospace">${escapeHtml(p.medidor)}</b></div>` : ''}
       ${p.ds ? `<div class="crc-dato"><small>DS</small><b>${escapeHtml(p.ds)}</b></div>` : ''}
@@ -871,6 +881,9 @@ function abrirDetalle(ordenId, nivel) {
     </div><!-- fin panel-scroll-info -->
 
     <div class="panel-actions-fixed">
+    ${!cerrada && p.lat != null && p.lng != null ? `<button class="btn-action outline crc-navegar crc-nav-nivel" data-lat="${p.lat}" data-lng="${p.lng}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+      Navegar al ${NIVEL_LABEL[nivel] || 'punto'}</button>` : cerrada ? botonNavegar(p.lat, p.lng) : ''}
     ${cerrada ? `
       <div style="text-align:center;padding:12px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);font-size:13px;font-weight:700;color:#fbbf24">
         ${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr'} · esperando confirmación
@@ -1356,6 +1369,7 @@ function initGPS() {
   watchId_ = navigator.geolocation.watchPosition(
     pos => {
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+      ultimaPos_ = { lat, lng };
       if (!map_) return;
       if (geoMarker_) {
         geoMarker_.setLatLng([lat, lng]);

@@ -4483,3 +4483,26 @@ body.con-credencial .cred-aviso { background: rgba(255,255,255,.06); border: 1px
 .ad-copiar { padding: 10px 16px !important; font-size: 13.5px !important; font-weight: 600; border-radius: 12px !important;
   background: rgba(var(--w),.08) !important; border: 1px solid var(--border) !important; color: var(--text) !important; }
 .ad-copiar:disabled { opacity: .5; }
+/* Caracterización · cascada: metros de cada punto a la derecha; Navegar al punto de ahora abajo */
+.crc-cas-p { position: relative; }
+.crc-cas-m { position: absolute; top: 2px; right: 0; font-size: 12.5px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.crc-cas-p .crc-cas-et { padding-right: 56px; }
+.crc-nav-nivel { width: 100%; height: 48px; font-size: 15px; font-weight: 700; gap: 8px; }
+/* Mantenimiento · Mi día: "Revisar otro vehículo" discreto bajo Tu día */
+.mnt-otro-veh { display: block; margin: 4px auto 14px; background: none; border: none; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--tema-acento); cursor: pointer; padding: 6px 10px; }
+.mnt-otro-veh[hidden] { display: none; }
+.md-tl-h { overflow: hidden; text-overflow: ellipsis; }
+.fb-tj { cursor: pointer; }
+/* Mantenimiento · jornada (diseño A): bloque de datos plegado con visto; actividades con casillas */
+.mn-bloque.plegado > :not(.mn-bloque-cab) { display: none !important; }
+.mn-bloque.plegado .mn-bloque-cab { margin-bottom: 0; }
+.mn-bloque-res { font-size: 12.5px; font-weight: 400; color: var(--text-3); margin-top: 2px; overflow-wrap: anywhere; }
+.mn-visto { width: 28px; height: 22px; border-radius: 99px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.mn-acts { display: flex !important; flex-direction: column; gap: 0 !important; }
+.mn-acts .select-chip { display: flex; align-items: center; gap: 12px; padding: 11px 2px; margin: 0; border: none !important; border-bottom: 1px solid var(--border) !important;
+  border-radius: 0 !important; background: none !important; box-shadow: none !important; font-size: 14.5px; font-weight: 500; color: var(--text) !important; text-align: left; }
+.mn-acts .select-chip::before { content: ''; width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--border-md); flex-shrink: 0; box-sizing: border-box; }
+.mn-acts .select-chip.active::before { border-color: transparent; background: var(--tema-acento) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2306121a' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / 14px no-repeat; }
+html[data-modo="claro"] .mn-acts .select-chip.active::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E"); }

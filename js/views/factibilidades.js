@@ -791,6 +791,14 @@ function renderOrdenes(cont) {
   const primera = conTira && !diaSel_ ? base.slice().sort(porDias)[0] : null;
   const vis = (primera ? mostrar.filter(o => o !== primera) : mostrar).slice(0, limite_);
   const tecs = esAdmin_ ? tecnicosConOrdenes() : [];
+  // Técnico sin filtro (rediseño C): la lista va por secciones según cuándo vence
+  const porSecciones = conTira && !diaSel_ && filtroSem_ === 'todas';
+  const secciones = porSecciones ? [
+    { t: 'Vencidas', f: o => venc(o).estado === 'vencida' },
+    { t: 'Vencen hoy', f: o => venc(o).estado === 'hoy' },
+    { t: tituloVence('manana'), f: o => venc(o).estado === 'manana' },
+    { t: 'Más adelante', f: o => !venc(o).estado },
+  ].map(x => ({ t: x.t, arr: vis.filter(x.f) })).filter(x => x.arr.length) : [];
   [...selec_].forEach(id => { if (!ordenes_.some(o => o.id === id)) selec_.delete(id); });   // ya se cerraron
 
   cuerpo.innerHTML = `
@@ -801,7 +809,7 @@ function renderOrdenes(cont) {
     ${primera ? atiendePrimero(primera) : ''}
     ${conTira ? `<div class="fb-tira">${dias.map(d => `<button class="fb-dia ${diaSel_ === d.clave ? 'sel' : ''} ${d.n ? '' : 'cero'}" data-dia="${d.clave}"><small>${d.t}</small><b>${d.n}</b></button>`).join('')}</div>
     ${diaSel_ ? `<div class="ds-sec" style="display:flex;align-items:center">${diaSel_ === 'hoy' ? 'Vencen hoy (y vencidas)' : `Vencen el ${esc(dias.find(d => d.clave === diaSel_)?.largo || '')}`}<button class="us-mini-btn" style="margin-left:auto" data-dia="${diaSel_}">Ver todas</button></div>` : ''}` : ''}
-    ${q ? `<div style="font-size:12px;color:var(--text-3);margin:2px 2px 10px">${mostrar.length} resultado${mostrar.length !== 1 ? 's' : ''}</div>` : conTira && diaSel_ ? '' : `
+    ${q ? `<div style="font-size:12px;color:var(--text-3);margin:2px 2px 10px">${mostrar.length} resultado${mostrar.length !== 1 ? 's' : ''}</div>` : (conTira && diaSel_) || porSecciones ? '' : `
     <div class="cm-tabs-est">
       ${FILTROS.filter(x => !x.oculto || x.id === filtroSem_).map(x => { const n = base.filter(x.f).length; return `<div class="cm-est ${x.id === filtroSem_ ? 'active' : ''} ${n ? '' : 'vacio'}" data-sem="${x.id}">${x.t}<span>${n}</span></div>`; }).join('')}
     </div>`}
@@ -813,9 +821,11 @@ function renderOrdenes(cont) {
       <button class="cm-btn marca" id="fb-sel-reasignar" ${selec_.size ? '' : 'disabled style="opacity:.5"'}>Reasignar</button>
     </div>` : `
     <button class="cm-btn" id="fb-sel-entrar" style="width:100%;height:40px;margin-bottom:12px">${svg(ICO.usuario, 14)} Seleccionar para reasignar</button>`) : ''}
-    ${vis.length ? `<div class="crc-grid">${vis.map(tarjeta).join('')}</div>
+    ${porSecciones && vis.length ? secciones.map(x => `<div class="ds-sec" style="margin:16px 2px 8px">${esc(x.t)}</div><div class="crc-grid">${x.arr.map(tarjeta).join('')}</div>`).join('')
+      + (mostrar.length > vis.length ? `<button class="cm-btn" id="fb-ver-mas" style="width:100%;height:44px;margin-top:10px">Ver más</button>` : '')
+    : vis.length ? `<div class="crc-grid">${vis.map(tarjeta).join('')}</div>
       ${mostrar.length > vis.length ? `<button class="cm-btn" id="fb-ver-mas" style="width:100%;height:44px;margin-top:10px">Ver ${Math.min(40, mostrar.length - vis.length)} más (${mostrar.length - vis.length} restantes)</button>` : ''}`
-      : `<div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">${q ? 'Nada coincide.' : `No hay órdenes en "${filtro.t}".`}</div>`}`;
+      : primera && !q ? '' : `<div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">${q ? 'Nada coincide.' : `No hay órdenes en "${filtro.t}".`}</div>`}`;
 
   cont.querySelectorAll('[data-sem]').forEach(c => c.onclick = () => { filtroSem_ = c.dataset.sem; limite_ = 40; renderOrdenes(cont); });
   cont.querySelectorAll('[data-dia]').forEach(c => c.onclick = () => { diaSel_ = diaSel_ === c.dataset.dia ? null : c.dataset.dia; limite_ = 40; renderOrdenes(cont); });
@@ -842,6 +852,12 @@ function renderOrdenes(cont) {
   // Sin punto en el mapa: fijar la ubicación con el GPS o escribiendo las coordenadas
   cont.querySelectorAll('[data-ubicar]').forEach(b => b.onclick = () => corregirUbicacion(ordenes_.find(o => o.id === b.dataset.ubicar), session_));
   cont.querySelectorAll('[data-vermapa]').forEach(b => b.onclick = () => verEnMapa(b.dataset.vermapa));
+  cont.querySelectorAll('[data-abrir]').forEach(c => c.onclick = e => {
+    if (e.target.closest('button')) return;
+    const o = ordenes_.find(x => x.id === c.dataset.abrir);
+    if (!o) return;
+    if (coordOk(o)) verEnMapa(o.id); else if (puedeActuar(o, session_)) abrirResultado(o, session_);
+  });
   cont.querySelectorAll('[data-navegar]').forEach(b => b.onclick = () => {
     const o = ordenes_.find(x => x.id === b.dataset.navegar);
     if (o) window.open(`https://www.google.com/maps/dir/?api=1&destination=${o.latitud},${o.longitud}`, '_blank');
@@ -889,7 +905,32 @@ async function verEnMapa(id) {
   } catch (err) { console.warn('[factibilidades] mapa:', err.message); }
 }
 
+// Técnico (rediseño C): tarjeta simple; tocarla abre la orden en el mapa
+// (allí están Navegar y Poner resultado). Sin coordenadas, abre el resultado.
+function tarjetaTec(o) {
+  const { dias } = sem(o);
+  const v = venc(o);
+  return `
+    <div class="cm-ord fb-tj" data-abrir="${o.id}">
+      <div style="display:flex;align-items:flex-start;gap:10px">
+        <div style="flex:1;min-width:0">
+          <div class="cm-wo" style="font-size:15px">${esc(o.cliente || o.numeroOrden || '—')}</div>
+          <div class="cm-cli" style="font-weight:400;color:var(--text-3)">${[o.numeroOrden, o.direccion].filter(Boolean).map(esc).join(' · ')}</div>
+        </div>
+        ${!coordOk(o) && puedeActuar(o, session_) ? `<button class="cm-btn" data-ubicar="${o.id}" style="flex-shrink:0;height:34px">${svg(ICO.mapa, 14)} Ubicar</button>` : ''}
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px">
+        ${v.estado ? pillVence(o) : `<span class="cm-pill muted">${textoDias(dias)}</span>`}
+        ${o.estado === 'visita' ? '<span class="cm-pill muted">Sin acceso</span>' : ''}
+        ${o.revision === 'devuelta' ? '<span class="cm-pill crit">Devuelta</span>' : ''}
+        ${foco_?.cercanasIds.has(o.id) ? '<span class="cm-pill violet">Cercana</span>' : ''}
+      </div>
+      ${o.revision === 'devuelta' && o.motivoDevolucion ? `<div class="cm-meta">Devuelta por ${esc(o.devueltaPor || 'la oficina')}: ${esc(o.motivoDevolucion)}</div>` : ''}
+    </div>`;
+}
+
 function tarjeta(o) {
+  if (!esAdmin_) return tarjetaTec(o);
   const { dias, color } = sem(o);
   const s = color ? SEMAFORO[color] : null;
   const sel = modoSel_ && esAdmin_;
@@ -946,7 +987,8 @@ export function initHomeTecnico(container, session) {
         <div class="md-sub" id="fbh-sub">Cargando…</div>
       </div>
 
-      <div class="pa-kpis igual" style="grid-template-columns:repeat(3,1fr);margin-top:12px">
+      <!-- Diseño Mi día: sin cuadros de vencimiento (lo urgente sale en el aviso de prioridad) -->
+      <div class="pa-kpis igual" style="display:none">
         ${['hoy', 'manana', 'vencida'].map(k => `<div class="pa-kpi" data-ir="${k}"><small id="fbh-v-${k}-t">${tituloVence(k, false, new Set())}</small><b id="fbh-v-${k}">—</b></div>`).join('')}
       </div>
       <div id="fbh-prioridad"></div>

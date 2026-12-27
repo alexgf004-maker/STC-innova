@@ -805,20 +805,83 @@ function chipsEstado(grupos, actual) {
   </div>`;
 }
 
-function pintarLista(el, grupos, actual, tarjeta, extraArriba = '') {
+function pintarLista(el, grupos, actual, tarjeta, extraArriba = '', haySig = false) {
   const g = grupos.find(x => x.id === actual) || grupos[0];
   const vis = g.arr.slice(0, limite_);
   el.innerHTML = `
     ${extraArriba}
     ${vis.length ? `<div class="crc-grid">${vis.map(tarjeta).join('')}</div>
       ${g.arr.length > vis.length ? `<button class="cm-btn" id="crc-ver-mas" style="width:100%;height:44px;margin-top:10px">Ver ${Math.min(40, g.arr.length - vis.length)} más (${g.arr.length - vis.length} restantes)</button>` : ''}`
-    : `<div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">No hay puntos en "${g.t}".</div>`}`;
+    : haySig ? '' : `<div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">No hay puntos en "${g.t}".</div>`}`;
   el.querySelector('#crc-ver-mas')?.addEventListener('click', () => { limite_ += 40; render(); });
 }
 
 function engancharFiltros(el, alCambiarEstado) {
   el.querySelectorAll('[data-pareja]').forEach(c => c.onclick = () => { parejaF_ = c.dataset.pareja; limite_ = 40; render(); });
   el.querySelectorAll('[data-est]').forEach(c => c.onclick = () => { alCambiarEstado(c.dataset.est); limite_ = 40; render(); });
+}
+
+// ── Distancia (rediseño "Tarjetas", como en Cambios) ──
+// Una lectura del GPS al abrir la lista (caché de 2 min). El punto que cuenta
+// es el de ahora en la cascada: el primero que no tiene "No se pudo".
+let posTec_ = null, pidiendoPos_ = false;
+function pedirPosicionTec() {
+  if (posTec_ || pidiendoPos_ || !navigator.geolocation) return;
+  pidiendoPos_ = true;
+  navigator.geolocation.getCurrentPosition(p => {
+    posTec_ = { lat: p.coords.latitude, lng: p.coords.longitude }; pidiendoPos_ = false;
+    if (container_?.querySelector('#crc-lista') && (pestana_ === 'instalacion' || pestana_ === 'retiro')) render();
+  }, () => { pidiendoPos_ = false; }, { maximumAge: 120000, timeout: 15000, enableHighAccuracy: false });
+}
+const NIVELES_LISTA = ['titular', 'suplente1', 'suplente2'];
+function nivelAhora(o) {
+  const v = Array.isArray(o.visitas) ? o.visitas : [];
+  return NIVELES_LISTA.find(k => o[k] && !v.includes(k)) || 'titular';
+}
+function puntoAhora(x) { return x.titular !== undefined || x.suplente1 !== undefined ? (x[nivelAhora(x)] || x.titular) : x; }
+function metrosA(x) {
+  const p = puntoAhora(x); const lat = parseFloat(p?.lat), lng = parseFloat(p?.lng);
+  if (!posTec_ || !(lat > 12 && lat < 16 && lng > -92 && lng < -87)) return null;
+  const R = 6371000, rad = v => v * Math.PI / 180;
+  const dLat = rad(lat - posTec_.lat), dLng = rad(lng - posTec_.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(posTec_.lat)) * Math.cos(rad(lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+const txtDist = m => m == null ? '' : m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+function navegarA(x) {
+  const p = puntoAhora(x); const lat = parseFloat(p?.lat), lng = parseFloat(p?.lng);
+  if (lat && lng) window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
+}
+// Técnico en "Por hacer": la más cercana destacada arriba y el resto por cercanía
+function conSiguiente(grupo, esPend, tipo) {
+  if (esAdmin_ || !esPend || !grupo.arr.length) return { arr: grupo.arr, cab: '' };
+  pedirPosicionTec();
+  let arr = grupo.arr;
+  if (posTec_) arr = [...arr].sort((a, b) => ((b.esUPR ? 1 : 0) - (a.esUPR ? 1 : 0)) || ((metrosA(a) ?? 1e9) - (metrosA(b) ?? 1e9)));
+  const x = arr[0], m = metrosA(x), p = puntoAhora(x) || {};
+  const nivel = tipo === 'o' ? nivelAhora(x) : null;
+  const titulo = p.nombre || x.nombre || ('NC ' + (p.nc || x.nc || x.ncTitular || ''));
+  const cab = `
+    <div class="cm-sig" data-sig="${escapeHtml(x.id)}">
+      <div class="cm-sig-lbl">${x.esUPR ? 'UPR · ' : ''}Siguiente${m != null ? ` · ${txtDist(m)}` : ''}</div>
+      <div class="cm-sig-wo"><b>${escapeHtml(titulo)}</b></div>
+      <div class="cm-sig-cli" style="font-weight:500;font-size:13px;color:var(--text-2)">NC ${escapeHtml(p.nc || x.nc || x.ncTitular || '—')}${nivel && nivel !== 'titular' ? ` · ${LOGRO_LABEL[nivel]}` : ''}${tipo === 'o' ? ` · ${[x.titular, x.suplente1, x.suplente2].filter(Boolean).length} puntos en cascada` : ''}</div>
+      ${p.direccion || x.direccion ? `<div class="cm-sig-dir">${escapeHtml(String(p.direccion || x.direccion))}</div>` : ''}
+      <div class="cm-sig-acc">
+        <button class="cm-btn" data-sig-mapa>Ver en el mapa</button>
+        ${puntoAhora(x)?.lat != null ? `<button class="cm-btn marca" data-sig-nav><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg> Navegar</button>` : ''}
+      </div>
+    </div>
+    ${arr.length > 1 ? `<div class="ds-sec" style="margin:18px 2px 8px">Después${posTec_ ? ' · por cercanía' : ''}</div>` : ''}`;
+  return { arr: arr.slice(1), cab, sig: x, tipo };
+}
+function engancharSiguiente(el, info) {
+  if (!info?.sig) return;
+  const c = el.querySelector('.cm-sig'); if (!c) return;
+  const ver = () => verEnMapa(info.tipo, info.sig.id);
+  c.onclick = ver;
+  c.querySelector('[data-sig-mapa]')?.addEventListener('click', e => { e.stopPropagation(); ver(); });
+  c.querySelector('[data-sig-nav]')?.addEventListener('click', e => { e.stopPropagation(); navegarA(info.sig); });
 }
 
 // ── Pestaña Instalación ──
@@ -842,7 +905,11 @@ function renderInstalaciones() {
   engancharFiltros(res, id => { filtroInst_ = id; });
   const extra = esAdmin_ && filtroInst_ === 'falta' && grupos[1].arr.length
     ? `<button class="btn-action marca" id="crc-conf-btn" style="margin-bottom:12px">${svgC(ICO_C.check, 16)} Marcar listas por día o todas</button>` : '';
-  pintarLista(lista, grupos, filtroInst_, tarjetaInst, extra);
+  const g0 = grupos.find(g => g.id === filtroInst_) || grupos[0];
+  const sig = conSiguiente(g0, g0.id === 'porhacer', 'o');
+  if (sig.sig) g0.arr = sig.arr;
+  pintarLista(lista, grupos, filtroInst_, tarjetaInst, extra + sig.cab, !!sig.sig);
+  engancharSiguiente(lista, sig);
   lista.querySelector('#crc-conf-btn')?.addEventListener('click', () => abrirConfirmarCrc('o'));
   engancharTarjetas(lista);
 }
@@ -873,7 +940,11 @@ function renderRetiros() {
   engancharFiltros(res, id => { filtroRet_ = id; });
   const extra = esAdmin_ && filtroRet_ === 'falta' && grupos[1].arr.length
     ? `<button class="btn-action marca" id="crc-conf-ret-btn" style="margin-bottom:12px">${svgC(ICO_C.check, 16)} Revisar por día o todos</button>` : '';
-  pintarLista(lista, grupos, filtroRet_, tarjetaRet, extra);
+  const g0 = grupos.find(g => g.id === filtroRet_) || grupos[0];
+  const sig = conSiguiente(g0, g0.id === 'porretirar', 'r');
+  if (sig.sig) g0.arr = sig.arr;
+  pintarLista(lista, grupos, filtroRet_, tarjetaRet, extra + sig.cab, !!sig.sig);
+  engancharSiguiente(lista, sig);
   lista.querySelector('#crc-conf-ret-btn')?.addEventListener('click', () => abrirConfirmarCrc('r'));
   engancharTarjetas(lista);
 }
@@ -899,7 +970,7 @@ function tarjetaInst(o) {
     (falta || lista) && o.hechaPor ? escapeHtml(o.hechaPor) : '',
   ].filter(Boolean).join(' · ');
   return `
-    <div class="cm-ord" data-orden="${o.id}" style="${o.esUPR ? 'box-shadow:inset 3px 0 0 #38bdf8, var(--sh-card)' : ''}">
+    <div class="cm-ord" data-orden="${o.id}">
       <div style="display:flex;align-items:flex-start;gap:10px">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -910,6 +981,7 @@ function tarjetaInst(o) {
           <div class="cm-cli">NC ${escapeHtml(o.ncTitular || '—')}${o.tarifa ? ' · ' + escapeHtml(o.tarifa) : ''}${t.direccion ? ' · ' + escapeHtml(String(t.direccion).split(',')[0]) : ''}</div>
           <div class="cm-meta">${meta}</div>
         </div>
+        ${!esAdmin_ && !falta && !lista && metrosA(o) != null ? `<span class="cm-dist">${txtDist(metrosA(o))}</span>` : ''}
       </div>
       ${falta && esAdmin_ ? `
       <div class="cm-ord-acc">
@@ -931,6 +1003,7 @@ function tarjetaRet(r) {
     <div class="cm-ord" data-retiro="${r.id}">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         <span class="cm-wo">${escapeHtml(r.nombre || ('NC ' + r.nc))}</span>${est}
+        ${!esAdmin_ && !retHecho(r) && metrosA(r) != null ? `<span class="cm-dist" style="margin-left:auto">${txtDist(metrosA(r))}</span>` : ''}
       </div>
       <div class="cm-cli">NC ${escapeHtml(r.nc || '—')}${r.direccion ? ' · ' + escapeHtml(String(r.direccion).split(',')[0]) : ''}</div>
       ${r.estado === 'no_retirado' && r.motivo ? `<div class="cm-meta" style="color:#f87171">Motivo: ${escapeHtml(r.motivo)}</div>` : ''}

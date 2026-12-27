@@ -144,6 +144,12 @@ export async function init(container) {
   q.disabled = false;
   container.querySelector('#tr-cerca').disabled = false;
   pintarBusqueda(q.value);
+  // Rediseño "Radar": si el teléfono ya dio permiso de ubicación, el radar de
+  // los cercanos sale solo al entrar (sin permiso, queda el botón para pedirlo)
+  try {
+    const st = await navigator.permissions?.query({ name: 'geolocation' });
+    if (st?.state === 'granted' && cont_ && !q.value.trim()) buscarCercanos();
+  } catch {}
 }
 
 function estado(html, color) {
@@ -179,6 +185,7 @@ function pintarLista(titulo, lista, vacio, conRadar = false) {
 function pintarBusqueda(texto) {
   if (!idx_) return;
   const t = String(texto || '').trim();
+  if (!t && pos_) { pintarLista('Los más cercanos a ti', cercanos(idx_, pos_, 15), 'No hay transformadores en el padrón.', true); return; }
   if (!t) { pintarLista('', [], 'Escribe el código del transformador (completo o el inicio). También puedes ver los más cercanos a donde estás.'); return; }
   const lista = buscarTransformadores(idx_, t);
   pintarLista(lista.length >= 30 ? 'Primeros 30: escribe más del código para afinar' : '', lista,
