@@ -24,6 +24,8 @@ const ROLES = ['tecnico', 'asistente', 'admin'];
 let container_, session_;
 let usuarios = [];
 let filtro_ = 'todos', busq_ = '', verInactivos_ = false;
+// Rediseño B: 'dia' = tablero "Armar el día" (arrastrar técnicos a su pareja); 'lista' = la lista de siempre
+let vista_ = 'dia', elegido_ = null;
 
 const AREA_TXT  = { CAMBIOS: 'Cambios', Caracterizacion: 'Caracterización', Reclamos: 'Reclamos SIGET', AMI: 'AMI', OTC: 'OTC', Factibilidades: 'Factibilidades', Mantenimiento: 'Mantenimiento' };
 const AREA_CLS  = { CAMBIOS: 'cm', Caracterizacion: 'cr', Reclamos: 'rc', AMI: 'am', OTC: 'otc', Factibilidades: 'fb', Mantenimiento: 'mn' };
@@ -61,12 +63,17 @@ function renderShell() {
 
       <div class="ds-mini anim-up d1" id="us-resumen"></div>
 
+      <div class="cambios-tabs us-vistas anim-up d1" id="us-vistas">
+        <div class="cambios-tab active" data-vista="dia">Armar el día</div>
+        <div class="cambios-tab" data-vista="lista">Lista</div>
+      </div>
+
       <div class="buscar-wrap anim-up d1" style="margin-bottom:0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" style="color:var(--text-4);flex-shrink:0"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input class="buscar-input" id="us-buscar" placeholder="Buscar por nombre o usuario…" autocomplete="off"/>
       </div>
 
-      <div class="filter-row anim-up d1" id="filter-row">
+      <div class="filter-row anim-up d1" id="filter-row" hidden>
         <div class="filter-chip active" data-filter="todos">Todos</div>
         <div class="filter-chip" data-filter="tecnico">Técnicos</div>
         <div class="filter-chip" data-filter="sinasignar">Sin asignar</div>
@@ -190,6 +197,12 @@ function renderShell() {
     });
   });
   document.getElementById('us-buscar').addEventListener('input', e => { busq_ = e.target.value; renderLista(); });
+  document.querySelectorAll('#us-vistas .cambios-tab').forEach(t => t.addEventListener('click', () => {
+    vista_ = t.dataset.vista; elegido_ = null;
+    document.querySelectorAll('#us-vistas .cambios-tab').forEach(x => x.classList.toggle('active', x === t));
+    document.getElementById('filter-row').hidden = vista_ !== 'lista';
+    renderLista();
+  }));
 
   // Select chips
   setupSelectChips('nu-rol-row');
@@ -251,6 +264,8 @@ function renderLista(filtroArg) {
     <div class="ds-m"><div class="ds-num-md">${tecs.length}</div><div class="ds-lbl-sm" style="margin-top:6px">Técnicos</div></div>
     <div class="ds-m"><div class="ds-num-md" style="color:#22c55e">${tecs.length - sinAsig}</div><div class="ds-lbl-sm" style="margin-top:6px">Asignados</div></div>
     <div class="ds-m"><div class="ds-num-md" style="color:${sinAsig ? '#fbbf24' : 'var(--text-3)'}">${sinAsig}</div><div class="ds-lbl-sm" style="margin-top:6px">Sin asignar</div></div>`;
+
+  if (vista_ === 'dia') { renderTablero(list); return; }
 
   // Filtro + búsqueda
   const q = busq_.trim().toLowerCase();
@@ -502,33 +517,98 @@ async function guardarAsignacion() {
       ? null
       : { area, destino };
 
-    await db.collection('users').doc(asignarUID).update({ asignacionActual });
-
-    // Actualizar lista local
-    const u = usuarios.find(x => x.id === asignarUID);
-    const antes = u?.asignacionActual || null;
-    if (u) u.asignacionActual = asignacionActual;
-
+    await aplicarAsignacion(asignarUID, asignacionActual);
     closeSheet('sheet-asignar');
-    renderLista();
     toast('Asignación guardada', 'ok');
-
-    // La revisión de vehículo de hoy sigue al técnico (ver revision_vehiculo.js):
-    // sale de la de su pareja anterior y entra a la de la nueva.
-    const uid = asignarUID;
-    import('../revision_vehiculo.js')
-      .then(m => m.moverEnRevisionesHoy(uid, u?.displayName || u?.username || '', antes, asignacionActual))
-      .then(avisos => { if (avisos.length) toast(`${u?.displayName || 'Técnico'}: ${avisos.join(' ')}`, 'ok', 7000); })
-      .catch(err => {
-        console.warn('[usuarios] revisión de hoy:', err);
-        toast('No se pudo pasar su revisión de vehículo de hoy a la pareja nueva: ' + err.message, 'warn', 7000);
-      });
 
   } catch (err) {
     console.error('[usuarios] Error asignando:', err);
     showFormError('asig-error', 'Error al guardar. Intenta de nuevo.');
   } finally {
     setLoading('btn-asig-label', 'Guardar asignación', false);
+  }
+}
+
+/** Guarda la asignación de hoy de un técnico y mueve su revisión de vehículo de hoy. */
+async function aplicarAsignacion(uid, asignacionActual) {
+  await db.collection('users').doc(uid).update({ asignacionActual });
+  const u = usuarios.find(x => x.id === uid);
+  const antes = u?.asignacionActual || null;
+  if (u) u.asignacionActual = asignacionActual;
+  renderLista();
+  // La revisión de vehículo de hoy sigue al técnico (ver revision_vehiculo.js):
+  // sale de la de su pareja anterior y entra a la de la nueva.
+  import('../revision_vehiculo.js')
+    .then(m => m.moverEnRevisionesHoy(uid, u?.displayName || u?.username || '', antes, asignacionActual))
+    .then(avisos => { if (avisos.length) toast(`${u?.displayName || 'Técnico'}: ${avisos.join(' ')}`, 'ok', 7000); })
+    .catch(err => {
+      console.warn('[usuarios] revisión de hoy:', err);
+      toast('No se pudo pasar su revisión de vehículo de hoy a la pareja nueva: ' + err.message, 'warn', 7000);
+    });
+  return antes;
+}
+
+// ── Armar el día (rediseño B) ─────────────────────
+// Un tablero con cada área y sus parejas. En PC se arrastra el técnico a su
+// lugar; en el teléfono se toca el técnico y luego el lugar. Cada movida se
+// guarda al instante y se puede deshacer desde el aviso.
+function renderTablero(list) {
+  const q = busq_.trim().toLowerCase();
+  const tecs = usuarios.filter(u => u.role === 'tecnico' && u.active !== false);
+  const coincide = u => !q || String(u.displayName || '').toLowerCase().includes(q) || String(u.username || '').toLowerCase().includes(q);
+  const enLugar = (area, dest) => tecs.filter(u => u.asignacionActual?.area === area && (SIN_PAREJA[area] || u.asignacionActual?.destino === dest));
+  const chip = u => `<div class="ad-chip ${elegido_ === u.id ? 'sel' : ''} ${coincide(u) ? '' : 'tenue'}" draggable="true" data-uid="${escapeHtml(u.id)}" role="button" tabindex="0" title="${escapeHtml(u.displayName || '')}">
+      <span class="ad-av">${escapeHtml(getInitials(u.displayName))}</span><span class="ad-nom">${escapeHtml(u.displayName || u.username || '—')}</span></div>`;
+  const zona = (area, dest, titulo, lista) => `<div class="ad-zona ${lista.length ? '' : 'vacia'}" data-area="${escapeHtml(area)}" data-dest="${escapeHtml(dest)}">
+      <div class="ad-zona-t">${escapeHtml(titulo)}${lista.length ? `<span>${lista.length}</span>` : ''}</div>
+      <div class="ad-zona-chips">${lista.map(chip).join('') || '<span class="ad-suelta">Suelta aquí</span>'}</div></div>`;
+  const sinAsig = tecs.filter(u => !u.asignacionActual?.area || !AREA_TXT[u.asignacionActual.area]);
+  const areas = AREAS.filter(a => a !== 'AMI' || tecs.some(u => u.asignacionActual?.area === 'AMI'));
+  const elegido = elegido_ && usuarios.find(u => u.id === elegido_);
+  list.innerHTML = `
+    <div class="ad-ayuda">${elegido ? `<b>${escapeHtml(elegido.displayName || '')}</b>: toca la pareja donde va hoy. <button class="us-mini-btn" id="ad-cancelar">Cancelar</button>` : 'Arrastra a cada técnico a su pareja de hoy (en el teléfono: tócalo y luego toca la pareja). Se guarda al soltar.'}</div>
+    <div class="ad-sin">${zona('null', '', `Sin asignar hoy`, sinAsig)}</div>
+    <div class="ad-tablero">
+      ${areas.map(a => {
+        const total = tecs.filter(u => u.asignacionActual?.area === a).length;
+        const zonas = SIN_PAREJA[a] ? zona(a, SIN_PAREJA[a], 'Técnicos', enLugar(a))
+          : (DESTINOS[a] || []).map(d => zona(a, d, d, enLugar(a, d))).join('');
+        return `<div class="ad-area ${AREA_CLS[a] || ''}">
+          <div class="ad-area-cab"><span class="us-sec-dot ${AREA_CLS[a] || ''}"></span><b>${escapeHtml(AREA_TXT[a] || a)}</b><span class="us-count">${total}</span></div>
+          <div class="ad-zonas">${zonas}</div>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  list.querySelector('#ad-cancelar')?.addEventListener('click', () => { elegido_ = null; renderLista(); });
+  list.querySelectorAll('.ad-chip').forEach(c => {
+    c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', c.dataset.uid); e.dataTransfer.effectAllowed = 'move'; c.classList.add('arrastrando'); });
+    c.addEventListener('dragend', () => c.classList.remove('arrastrando'));
+    c.addEventListener('click', e => { e.stopPropagation(); elegido_ = elegido_ === c.dataset.uid ? null : c.dataset.uid; renderLista(); });
+  });
+  list.querySelectorAll('.ad-zona').forEach(z => {
+    z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('encima'); });
+    z.addEventListener('dragleave', () => z.classList.remove('encima'));
+    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('encima'); moverA(e.dataTransfer.getData('text/plain'), z.dataset.area, z.dataset.dest); });
+    z.addEventListener('click', () => { if (elegido_) { const uid = elegido_; elegido_ = null; moverA(uid, z.dataset.area, z.dataset.dest); } });
+  });
+}
+
+async function moverA(uid, area, dest) {
+  const u = usuarios.find(x => x.id === uid);
+  if (!u) return;
+  const nueva = area === 'null' ? null : { area, destino: SIN_PAREJA[area] || dest };
+  const a = u.asignacionActual;
+  if ((!nueva && !a?.area) || (nueva && a?.area === nueva.area && a?.destino === nueva.destino)) { renderLista(); return; }
+  try {
+    const antes = await aplicarAsignacion(uid, nueva);
+    const nom = u.displayName || u.username || 'Técnico';
+    toast(nueva ? `${nom} → ${textoAsig(nueva.area, nueva.destino)}` : `${nom} quedó sin asignar`, 'ok', 5000,
+      { accion: { texto: 'Deshacer', fn: () => aplicarAsignacion(uid, antes && antes.area ? antes : null).catch(err => toast('No se pudo deshacer: ' + err.message, 'error')) } });
+  } catch (err) {
+    console.error('[usuarios] Error moviendo:', err);
+    toast('No se pudo guardar: ' + err.message, 'error');
+    renderLista();
   }
 }
 
