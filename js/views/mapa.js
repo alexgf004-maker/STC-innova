@@ -8,7 +8,7 @@
  *   admin/asistente → todas las parejas, asignación por zona
  */
 
-import { crearCapaBase, botonCapa } from '../capa_mapa.js';
+import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { suscribir, leer } from '../vivo.js';
@@ -432,10 +432,8 @@ function initMap() {
     ...(conRotacion ? { rotate: true, touchRotate: true, rotateControl: false } : {}),
   });
 
-  // Capa base: calle (sigue el modo, como el diseño) o satélite; botón de capas junto a "Mi ubicación"
-  const capas = { crearCapaBase, botonCapa };
-  const tileLayer_ = capas.crearCapaBase(map_);
-  { const gps = document.getElementById('btn-mi-ubicacion'); capas.botonCapa(tileLayer_, gps?.parentElement, gps); }
+  // Capa base: calle (sigue el modo, como el diseño) o satélite; selector "Mapa | Satélite" sobre el zoom
+  const tileLayer_ = crearCapaBase(map_);
 
   // Cuando se recupera la señal, recargar tiles sin tocar marcadores
   window.addEventListener('online', () => {
@@ -444,6 +442,7 @@ function initMap() {
 
   // Zoom control en posición correcta
   L.control.zoom({ position: 'bottomright' }).addTo(map_);
+  selectorCapa(map_, tileLayer_);
 
   // Cerrar panel al tocar el mapa
   map_.on('click', closePanel);

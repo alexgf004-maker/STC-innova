@@ -36,6 +36,31 @@ export function crearCapaBase(map, extra = {}) {
   return capa;
 }
 
+/**
+ * Selector visible "Mapa | Satélite" (abajo a la derecha, sobre los botones de
+ * zoom). Llamarlo DESPUÉS de agregar el zoom: Leaflet apila los controles de
+ * abajo poniendo el último encima.
+ */
+export function selectorCapa(map, capa) {
+  const Ctl = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd() {
+      const caja = L.DomUtil.create('div', 'mapa-capas');
+      caja.innerHTML = '<button type="button" data-t="calle">Mapa</button><button type="button" data-t="satelite">Satélite</button>';
+      const marcar = () => caja.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === capa.tipo()));
+      caja.querySelectorAll('button').forEach(b => b.onclick = e => {
+        e.stopPropagation();
+        if (b.dataset.t !== capa.tipo()) capa.cambiar();
+        marcar();
+      });
+      L.DomEvent.disableClickPropagation(caja);
+      marcar();
+      return caja;
+    },
+  });
+  return new Ctl().addTo(map);
+}
+
 const ICONO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
 
 /** Botón para cambiar entre Calle y Satélite; se pone antes de "antes" (o al final de "caja"). */

@@ -8,6 +8,7 @@
  * pantalla (igual que a las parejas).
  */
 import { toast, escapeHtml } from '../ui.js';
+import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { cargarTransformadores, buscarTransformadores, cercanos, distanciaM } from '../transformadores.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
@@ -276,10 +277,9 @@ function pintarMapa(t) {
   if (map_) { try { map_.remove(); } catch {} map_ = null; }
   if (typeof L === 'undefined') { const m = cont_.querySelector('#tr-mapa'); if (m) m.style.display = 'none'; return; }
   map_ = L.map('tr-mapa', { center: [t.lat, t.lng], zoom: 18, zoomControl: false, attributionControl: false });
-  L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
-    maxZoom: 20, errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-  }).addTo(map_).on('tileerror', () => {});
+  const capa = crearCapaBase(map_);
   L.control.zoom({ position: 'bottomright' }).addTo(map_);
+  selectorCapa(map_, capa);
   L.marker([t.lat, t.lng], { icon: L.divIcon({ className: '', html: `<div class="tr-pin"><span>${esc(t.codigo)}</span></div>`, iconSize: [0, 0] }) }).addTo(map_);
   if (pos_) {
     L.circleMarker([pos_.lat, pos_.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(map_);
