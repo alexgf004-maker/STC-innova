@@ -570,6 +570,10 @@ activo hoy" (sí se pidió explícitamente reincorporar esto, es información
 que el admin considera crucial: quién trabaja, en qué área, con quién,
 agrupado por área/pareja en chips).
 
+(Rediseño dic 2026: el Inicio de oficina es "En vivo": solicitudes de material, hecho hoy,
+ahora mismo y "Personal de hoy". Los accesos directos de Campañas/Gestión se quitaron
+porque ya están en el menú; en el teléfono queda "Revisión de vehículos" al final.)
+
 **Reclamos usa el mismo patrón de tarjeta premium** que las demás áreas
 (identidad + fecha) pero sin meta/avance porque no aplica a su flujo de
 bitácora — solo accesos rápidos debajo.

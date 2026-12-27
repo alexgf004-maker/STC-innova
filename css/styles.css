@@ -4551,3 +4551,50 @@ html[data-modo="claro"] .rv-primero { background: rgba(255,255,255,.82); box-sha
 html[data-modo="claro"] .leaflet-control.mapa-capas { background: rgba(255,255,255,.94); border-color: rgba(15,23,42,.1); box-shadow: 0 6px 18px rgba(15,23,42,.12); }
 html[data-modo="claro"] .mapa-capas button { color: #475569; }
 html[data-modo="claro"] .mapa-capas button.on { color: #fff; }
+
+/* ═══ Inicio de oficina "En vivo": cabecera, avisos y pendientes ═══ */
+.ev-tope { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 0 2px 14px; }
+.ev-fecha { font-size: 13px; color: var(--text-3); }
+.ev-tit { font-size: 26px; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; color: var(--text); margin-top: 1px; }
+.ev-campo { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 99px;
+  font-size: 12px; font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.ev-campo::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ev-campo:empty { display: none; }
+.ev-fila { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
+.ev-fila:active { transform: scale(.99); }
+#aviso-solicitudes:not(:empty) { margin-bottom: 12px; }
+.ev-fila-ic { flex-shrink: 0; width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  color: var(--text-2); background: rgba(var(--w),.07); }
+.ev-fila-tx { flex: 1; min-width: 0; }
+.ev-fila-tx b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
+.ev-fila-tx span { display: block; font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.ev-fila-pill, .ev-pend span { font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 99px; white-space: nowrap; }
+.ev-fila-pill, .ev-pend #ev-p-rev { color: var(--warn-light); background: color-mix(in srgb, var(--warn-light) 15%, transparent); }
+.ev-pend span { cursor: pointer; color: var(--text-2); background: rgba(var(--w),.07); }
+.ev-pend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.ev-pend span:empty { display: none; }
+@media (min-width: 900px) { .ev-pend, .ev-solo-cel, .ev-campo { display: none; } }
+@media (max-width: 899px) {
+  .ev-kpis, .ev-parejas.sin { display: none; }
+  .ev-hecho { padding: 18px; }
+  .ev-big { font-size: 50px; }
+  .ev-bars { height: 64px; margin-top: 26px; }
+}
+/* Íconos con degradado del diseño anterior: una sola tinta en toda la app */
+.hm-ic[class] { background: color-mix(in srgb, var(--tema-acento) 14%, transparent); box-shadow: none; }
+.hm-ic[class] svg { stroke: var(--tema-acento); }
+/* Barra de arriba de la oficina en el teléfono: las iniciales a la izquierda (abren
+   la cuenta), como en el diseño; sin el cuadro azul del rayo. Con "Regresar" no cambia. */
+@media (max-width: 899px) {
+  .ev-solo-pc { display: none; }
+  body:not(.es-tec) .topbar:has(.topbar-logo:not([title="Regresar"])) .topbar-logo { display: none; }
+  body:not(.es-tec) .topbar:has(.topbar-logo:not([title="Regresar"])) .topbar-actions { display: contents; }
+  body:not(.es-tec) .topbar:has(.topbar-logo:not([title="Regresar"])) .topbar-avatar { order: -1; width: 40px; height: 40px; border: none;
+    color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 18%, transparent); }
+  body:not(.es-tec) .topbar-logo[title="Regresar"] { background: rgba(var(--w),.06); border: 1px solid var(--border); box-shadow: none; }
+  body:not(.es-tec) .topbar-logo[title="Regresar"] svg { stroke: var(--text); }
+  body:not(.es-tec) .topbar { border-bottom-color: transparent; }
+}
+.ev-hecho.cero .ev-bars { height: 6px; margin-top: 18px; }
+.hm-chip { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 900px) { .ev-hecho.cero .ev-bars { margin-top: 90px; } }

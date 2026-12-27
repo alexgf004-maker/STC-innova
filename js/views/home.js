@@ -863,22 +863,11 @@ const REVISION = [
 ].filter(r => areaVisible(r.area));
 
 function renderHomeOficina(container, session) {
-  const esAdmin = session.role === 'admin';
-  const tile = (id, ruta, cls, titulo, icono, sub) => `
-    <div class="hm-tile" onclick="window.__router.navigateTo('${ruta}')">
-      <div class="hm-ic ${cls}">${icono}</div>
-      <div style="min-width:0;flex:1">
-        <div class="hm-tile-t">${titulo}</div>
-        <div class="hm-tile-s" id="${id}">${sub}</div>
-      </div>
-    </div>`;
-
   container.innerHTML = `
     <div class="ds-view anim-up">
-      <div style="margin-bottom:18px">
-        <div style="font-size:13px;color:var(--text-3)">${saludo()},</div>
-        <div style="font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15;margin-top:2px">${escapeHtml(session.displayName || '')}</div>
-        <div style="font-size:12px;color:var(--text-4);margin-top:4px">${fechaLarga()} · ${esAdmin ? 'Administrador' : 'Asistente'}</div>
+      <div class="ev-tope">
+        <div style="min-width:0"><div class="ev-fecha">${fechaLarga()}</div><div class="ev-tit">En vivo</div></div>
+        <span class="ev-campo" id="ev-campo"></span>
       </div>
 
       <div id="aviso-solicitudes"></div>
@@ -888,11 +877,16 @@ function renderHomeOficina(container, session) {
       <div class="ev-grid">
         <div class="ev-hecho ds-card">
           <div class="ev-cab">
-            <div><div class="ev-lbl">Hecho hoy</div><div class="ev-big" id="ev-total">—<small> órdenes</small></div></div>
+            <div><div class="ev-lbl">Hecho hoy<span class="ev-solo-pc"> · todas las áreas</span></div><div class="ev-big" id="ev-total">—<small> órdenes</small></div></div>
             <span class="ev-pill" id="ev-hora"></span>
           </div>
           <div class="ev-barras" id="ev-barras"></div>
           <div class="ev-areas" id="ev-areas"></div>
+          <div class="ev-pend">
+            <span id="ev-p-rev" onclick="window.__router.navigateTo('areas')"></span>
+            <span id="ev-p-dev" onclick="window.__router.navigateTo('bodega')"></span>
+            <span id="ev-p-sin" onclick="window.__router.navigateTo('usuarios')"></span>
+          </div>
         </div>
         <div class="ev-kpis">
           <div class="ev-kpi ds-card warn" onclick="window.__router.navigateTo('areas')">
@@ -912,27 +906,17 @@ function renderHomeOficina(container, session) {
         <div class="ds-card ev-parejas"><div class="ev-h3">Parejas en campo</div><div id="ev-parejas"><div class="ev-vacio">Cargando…</div></div></div>
       </div>
 
-      <div class="ds-sec">Áreas</div>
-      <div class="hm-grid" style="margin-bottom:22px">
-        ${['CAMBIOS', 'Caracterizacion', 'AMI', 'Reclamos', 'Factibilidades', 'Mantenimiento'].filter(areaVisible).map(a => {
-          const i = AREA_INFO_HOME[a];
-          return tile('hm-sub-' + a, i.ruta, i.cls, i.label, icHome(a, '#fff'),
-            a === 'Reclamos' ? 'Bitácora de órdenes' : a === 'Factibilidades' ? 'Semáforo de días hábiles'
-              : a === 'Mantenimiento' ? 'Jornadas en subestaciones' : '<span class="hm-cargando">…</span>');
-        }).join('')}
-      </div>
-
-      <div class="ds-sec">Gestión</div>
-      <div class="hm-grid" style="margin-bottom:24px">
-        ${tile('hm-sub-bodega', 'bodega', 'bod', 'Bodega', icHome('bodega', '#fff'), 'Inventario y despachos')}
-        ${tile('hm-sub-usuarios', 'usuarios', 'us', 'Usuarios', icHome('usuarios', '#fff'), 'Gestión y asignación')}
-        ${tile('hm-sub-revisiones', 'revisiones', 'cm', 'Revisión de vehículos', icHome('camion', '#fff'), 'Todas las áreas, antes de salir')}
-      </div>
-
       <div class="ds-sec" style="display:flex;align-items:center">Personal de hoy
         <span style="margin-left:auto;font-size:11px;font-weight:600;color:var(--text-3);cursor:pointer;text-transform:none;letter-spacing:0" onclick="window.__router.navigateTo('usuarios')">Asignar</span>
       </div>
       <div id="personal-hoy"><div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div></div>
+
+      <!-- En PC las revisiones están en el menú lateral; en el teléfono se entra por aquí -->
+      <div class="ev-fila ds-card ev-solo-cel" style="margin-top:12px" onclick="window.__router.navigateTo('revisiones')">
+        <span class="ev-fila-ic">${icHome('camion', 'currentColor', 18)}</span>
+        <div class="ev-fila-tx"><b>Revisión de vehículos</b><span>Todas las áreas, antes de salir</span></div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-4)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
+      </div>
     </div>
   `;
 
@@ -951,13 +935,14 @@ async function cargarEnVivo() {
   document.getElementById('ev-total').innerHTML = `${total}<small> ${total === 1 ? 'orden' : 'órdenes'}</small>`;
   const ahora = new Date();
   const ultimaHora = eventos.filter(e => ahora - e.t < 3600000).length;
-  document.getElementById('ev-hora').textContent = ultimaHora ? `${ultimaHora} en la última hora` : 'Nada en la última hora';
+  document.getElementById('ev-hora').textContent = ultimaHora ? `${ultimaHora} en la última hora` : total ? 'Nada en la última hora' : '';
   // Barras por hora (6 a. m. a 6 p. m.)
   const horas = Array.from({ length: 13 }, (_, i) => 6 + i);
   const cuenta = horas.map(h => eventos.filter(e => e.t.getHours() === h).length);
   const max = Math.max(1, ...cuenta);
   document.getElementById('ev-barras').innerHTML = `<div class="ev-bars">${cuenta.map((n, i) => `<i class="${horas[i] === ahora.getHours() ? 'on' : n ? 'hay' : ''}" style="height:${n ? Math.round(n / max * 85) + 15 : 4}%" title="${n} a las ${((horas[i] + 11) % 12) + 1}"><span>${n || ''}</span></i>`).join('')}</div>
     <div class="ev-bars-h">${horas.map(h => `<span>${((h + 11) % 12) + 1}</span>`).join('')}</div>`;
+  document.querySelector('.ev-hecho')?.classList.toggle('cero', !total);   // sin órdenes: sin el hueco de la gráfica
   // Por área
   const porArea = {};
   eventos.forEach(e => { porArea[e.area] = (porArea[e.area] || 0) + 1; });
@@ -980,6 +965,7 @@ async function cargarEnVivo() {
     grupos[k].n++; if (e.t > grupos[k].ult) grupos[k].ult = e.t;
   });
   const filas = Object.values(grupos).sort((a, b) => b.ult - a.ult);
+  document.querySelector('.ev-parejas')?.classList.toggle('sin', !filas.length);   // vacía: no ocupa lugar en el teléfono
   document.getElementById('ev-parejas').innerHTML = filas.length ? `<table class="ev-tb">
     <tr><th>Pareja</th><th>Área</th><th>Hechas</th><th>Última</th></tr>
     ${filas.map(g => `<tr><td><b>${escapeHtml(g.pareja)}</b></td><td><i class="dot ${AREA_INFO_HOME[g.area]?.cls || ''}"></i>${escapeHtml(AREA_INFO_HOME[g.area]?.label || g.area)}</td><td>${g.n}</td><td class="mu">${hace(g.ult)}</td></tr>`).join('')}
@@ -1005,32 +991,14 @@ async function cargarRevisiones() {
   if (!document.getElementById('hm-rev-total')) return;   // ya salió del inicio
 
   const fmt = n => n >= TOPE_REVISION ? TOPE_REVISION + '+' : String(n);
-  res.forEach(r => {
-    const el = document.getElementById('hm-sub-' + r.area);
-    if (!el) return;
-    el.innerHTML = r.n === null ? 'Sin datos'
-      : r.n ? `<span class="hm-pill warn">${fmt(r.n)} ${r.txt}</span>`
-      : '<span class="hm-pill ok">Al día</span>';
-  });
-  window.__homeDevol = devol;
-  pintarSubBodega();
-
   const total = res.reduce((a, r) => a + (r.n || 0), 0) + (devol || 0);
   const partes = res.filter(r => r.n).map(r => `${fmt(r.n)} en ${AREA_INFO_HOME[r.area].label}`);
-  if (devol) partes.push(`${devol} devolución${devol > 1 ? 'es' : ''} de material`);
+  if (devol) partes.push(`${devol} ${devol > 1 ? 'devoluciones' : 'devolución'} de material`);
   document.getElementById('hm-rev-total').textContent = total >= TOPE_REVISION ? TOPE_REVISION + '+' : total;
   document.getElementById('hm-rev-sub').textContent = total ? partes.join(' · ') : 'Todo revisado, nada pendiente';
-}
-
-function pintarSubBodega() {
-  const el = document.getElementById('hm-sub-bodega');
-  if (!el) return;
-  const sol = Object.values(window.__solicPorCampana || {}).reduce((a, b) => a + b, 0);
-  const dev = window.__homeDevol || 0;
-  const partes = [];
-  if (sol) partes.push(`${sol} solicitud${sol > 1 ? 'es' : ''}`);
-  if (dev) partes.push(`${dev} devolución${dev > 1 ? 'es' : ''}`);
-  el.innerHTML = partes.length ? `<span class="hm-pill warn">${partes.join(' · ')}</span>` : 'Inventario y despachos';
+  const enAreas = res.reduce((a, r) => a + (r.n || 0), 0);
+  document.getElementById('ev-p-rev').textContent = enAreas ? `${fmt(enAreas)} por revisar` : '';
+  document.getElementById('ev-p-dev').textContent = devol ? `${fmt(devol)} ${devol > 1 ? 'devoluciones' : 'devolución'}` : '';
 }
 
 // ── Personal asignado hoy ─────────────────────────
@@ -1048,10 +1016,10 @@ async function cargarPersonalHoy() {
     if (campo) campo.textContent = sinAsignar.length ? `${sinAsignar.length} sin asignar hoy` : 'Todos asignados';
     const campoN = document.getElementById('ev-campo-n');
     if (campoN) campoN.innerHTML = `${asignados.length}<small> técnico${asignados.length !== 1 ? 's' : ''}</small>`;
-    const subU = document.getElementById('hm-sub-usuarios');
-    if (subU) subU.innerHTML = sinAsignar.length
-      ? `<span class="hm-pill warn">${sinAsignar.length} sin asignar hoy</span>`
-      : 'Gestión y asignación';
+    const enCampo = document.getElementById('ev-campo');
+    if (enCampo) enCampo.textContent = asignados.length ? `${asignados.length} en campo` : '';
+    const pSin = document.getElementById('ev-p-sin');
+    if (pSin) pSin.textContent = sinAsignar.length ? `${sinAsignar.length} sin asignar` : '';
 
     // Agrupar por ÁREA y dentro de cada área por pareja/destino
     const porArea = {};
@@ -1082,22 +1050,22 @@ async function cargarPersonalHoy() {
           return `
             <div class="ds-card" style="padding:14px 16px">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-                <span style="width:8px;height:8px;border-radius:50%;background:${info.color}"></span>
-                <span style="font-size:13px;font-weight:600;color:${info.color}">${escapeHtml(info.label)}</span>
+                <i class="dot ${info.cls || ''}" style="margin:0"></i>
+                <span style="font-size:13.5px;font-weight:600;color:var(--text)">${escapeHtml(info.label)}</span>
                 <span style="margin-left:auto;font-size:11px;color:var(--text-3)">${info.individual ? '' : `${parejas.length} pareja${parejas.length !== 1 ? 's' : ''} · `}${n} técnico${n !== 1 ? 's' : ''}</span>
               </div>
               <div class="flex-col gap-8">
                 ${info.individual ? `
                   <div style="display:flex;flex-wrap:wrap;gap:6px">
                     ${parejas.flatMap(p => porArea[area][p]).sort(porNombre).map(nombre => `
-                      <div class="hm-chip" style="background:rgba(${info.rgb},.1);border-color:rgba(${info.rgb},.28)">${escapeHtml(nombre)}</div>
+                      <div class="hm-chip">${escapeHtml(nombre)}</div>
                     `).join('')}
                   </div>` : parejas.map(pareja => `
                   <div style="display:flex;align-items:flex-start;gap:10px">
                     <div style="font-size:12px;font-weight:600;color:var(--text-3);min-width:64px;flex-shrink:0;padding-top:4px">${escapeHtml(pareja)}</div>
                     <div style="display:flex;flex-wrap:wrap;gap:6px">
                       ${porArea[area][pareja].sort(porNombre).map(nombre => `
-                        <div class="hm-chip" style="background:rgba(${info.rgb},.1);border-color:rgba(${info.rgb},.28)">${escapeHtml(nombre)}</div>
+                        <div class="hm-chip">${escapeHtml(nombre)}</div>
                       `).join('')}
                     </div>
                   </div>`).join('')}
@@ -1107,8 +1075,8 @@ async function cargarPersonalHoy() {
         ${sinAsignar.length ? `
         <div class="ds-card" style="padding:14px 16px;cursor:pointer" onclick="window.__router.navigateTo('usuarios')">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-            <span style="width:8px;height:8px;border-radius:50%;background:#fbbf24"></span>
-            <span style="font-size:13px;font-weight:600;color:#fbbf24">Sin asignar</span>
+            <i class="dot" style="margin:0"></i>
+            <span style="font-size:13.5px;font-weight:600;color:var(--text)">Sin asignar</span>
             <span style="margin-left:auto;font-size:11px;color:var(--text-3)">Tocar para asignar</span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
@@ -1454,27 +1422,18 @@ window.__abrirDevolucion = async function(){
 // Lee el conteo por campaña que mantiene el listener global (app.js)
 // y se registra para repintarse cuando llegan cambios en vivo.
 function pintarAvisoSolicitudes(){
-  pintarSubBodega();
   const cont=document.getElementById('aviso-solicitudes');
   if(!cont) return;
   const data=window.__solicPorCampana||{};
   const total=Object.values(data).reduce((a,b)=>a+b,0);
   if(!total){ cont.innerHTML=''; return; }
-  const chips=Object.entries(data).filter(([,n])=>n>0).map(([k,n])=>{
-    const c=CAMP_COLOR_HOME[k]||'#94a3b8', l=CAMP_LABEL_HOME[k]||k;
-    return `<span class="hm-chip" style="display:inline-flex;align-items:center;gap:6px;background:${c}14;border-color:${c}44"><span style="color:${c};font-weight:600">${escapeHtml(l)}</span><b>${n}</b></span>`;
-  }).join('');
+  const areas=Object.entries(data).filter(([,n])=>n>0);
+  const de=areas.map(([k,n])=>escapeHtml(CAMP_LABEL_HOME[k]||k)+(areas.length>1?` ${n}`:'')).join(' · ');
   cont.innerHTML=`
-    <div class="hm-aviso" onclick="window.__router.navigateTo('bodega')">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div class="hm-ic rc"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 003.4 0"/></svg></div>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:600">${total} solicitud${total>1?'es':''} de material</div>
-          <div style="font-size:11.5px;color:var(--text-3);margin-top:1px">Toca para ir a Bodega y despachar</div>
-        </div>
-        <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${chips}</div>
+    <div class="ev-fila ds-card" onclick="window.__router.navigateTo('bodega')">
+      <span class="ev-fila-ic">${icHome('bodega','currentColor',18)}</span>
+      <div class="ev-fila-tx"><b>${total} ${total>1?'solicitudes':'solicitud'} de material</b><span>${de}</span></div>
+      <span class="ev-fila-pill">Despachar</span>
     </div>`;
 }
 
