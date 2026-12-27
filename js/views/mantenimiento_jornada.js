@@ -150,7 +150,7 @@ function escucharJornada() {
 function pintar() {
   const s = st_, j = s.j, ed = s.editable;
   const dis = ed ? '' : 'disabled';
-  document.getElementById('mnj-estado').innerHTML = j.estado === 'cerrada' ? '<span class="estado-badge ok">Cerrada</span>' : '<span class="estado-badge info">Abierta</span>';
+  document.getElementById('mnj-estado').innerHTML = j.estado === 'cerrada' ? '<span class="estado-badge ok">Cerrada</span>' : ed ? '<span class="estado-badge ok">Se guarda sola</span>' : '<span class="estado-badge info">Abierta</span>';
   const subs = s.cfg.subestaciones;
   const enLista = subs.some(x => x.id === j.subestacionId);
   const otra = !!j.subestacion && !enLista;
@@ -183,10 +183,10 @@ function pintar() {
       </div>`, '', 'mnj-b-sub')}
 
     ${bloque(2, 'Actividades', `
-      <div class="select-row flex-wrap" id="mnj-acts">
+      <div class="mn-acts" id="mnj-acts">
         ${[...new Set([...s.cfg.actividades, ...(j.actividades || [])])].map(a => `<div class="select-chip ${(j.actividades || []).includes(a) ? 'active' : ''}" data-act="${esc(a)}">${esc(a)}</div>`).join('')}
       </div>
-      <textarea class="form-input" id="mnj-otras" rows="2" placeholder="Otras actividades (una por línea)" style="margin-top:10px;resize:vertical" ${dis}>${esc(j.otrasActividades)}</textarea>`, '', 'mnj-b-act')}
+      <textarea class="form-input" id="mnj-otras" rows="2" placeholder="Otras actividades (una por línea)" style="margin-top:10px;resize:vertical" ${dis}>${esc(j.otrasActividades)}</textarea>`, `<span class="mn-bloque-meta" id="mnj-nacts">${(j.actividades || []).length} marcada${(j.actividades || []).length === 1 ? '' : 's'}</span>`, 'mnj-b-act')}
 
     ${bloque(3, 'Fotos', `
       ${ed ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
@@ -335,6 +335,8 @@ function ligar() {
     const a = ch.dataset.act, l = s.j.actividades || [];
     s.j.actividades = l.includes(a) ? l.filter(x => x !== a) : [...l, a];
     ch.classList.toggle('active');
+    const n = s.j.actividades.length, m = document.getElementById('mnj-nacts');
+    if (m) m.textContent = `${n} marcada${n === 1 ? '' : 's'}`;
     guardar();
   });
   c.querySelectorAll('[data-foto-btn]').forEach(b => b.onclick = () => {
