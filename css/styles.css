@@ -4093,3 +4093,29 @@ body:has(.ad-chip.sel) .ad-zona:hover { border-color: var(--tema-acento); }
 .fb-dia.sel { border-color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 14%, transparent); }
 .fb-dia.sel small, .fb-dia:first-child small { color: var(--tema-acento); }
 .fb-dia:first-child:not(.cero) b { color: var(--warn-light); }
+
+/* ── Reclamos B (rediseño): registro rápido + bitácora de hoy ── */
+.rc-rapido { padding: 16px; border-radius: 22px; background: var(--glass); border: 1px solid var(--border-md); box-shadow: var(--sh-card); margin-bottom: 18px; }
+.rc-rapido-t { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--tema-acento); margin-bottom: 10px; }
+.rc-rapido-in { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rc-rapido-in input { width: 100%; min-width: 0; height: 46px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--border-md); background: var(--glass-in); color: var(--text); font: 500 15px inherit; outline: none; }
+.rc-rapido-in input:focus { border-color: var(--tema-acento); }
+.rc-rapido-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rc-chip { height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--border); background: var(--glass-in); color: var(--text-2); font: 600 13px inherit; cursor: pointer; }
+.rc-chip.sel { border-color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 18%, transparent); color: var(--text); }
+.rc-rapido-err { color: var(--crit-light); font-size: 12px; min-height: 0; margin-top: 6px; }
+.rc-rapido-err:empty { display: none; }
+.rc-rapido-acc { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-top: 12px; }
+.rc-rapido-acc .cm-btn { height: 48px; justify-content: center; font-size: 14px; }
+.rc-bit-cab { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 8px; }
+.rc-bit-cab span:first-child { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+.rc-bit-cab span:last-child { font-size: 12.5px; color: var(--text-3); }
+.rc-bit { padding: 6px 14px; border-radius: 20px; background: var(--glass); border: 1px solid var(--border); margin-bottom: 14px; }
+.rc-bit-fila { display: grid; grid-template-columns: 52px 14px minmax(0, 1fr); gap: 8px; padding: 10px 0; position: relative; }
+.rc-bit-fila + .rc-bit-fila::before { content: ''; position: absolute; left: 66px; top: -14px; height: 22px; width: 2px; background: var(--border-md); }
+.rc-bit-h { font-size: 12.5px; font-weight: 600; color: var(--text-3); padding-top: 1px; }
+.rc-bit-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tema-acento); margin-top: 4px; }
+.rc-bit-tx b { display: block; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.rc-bit-tx small { display: block; font-size: 12.5px; color: var(--text-3); margin: 1px 0 4px; overflow-wrap: anywhere; }
+.rc-bit-vacio, .rc-hist-nota { font-size: 12.5px; color: var(--text-3); padding: 10px 4px 14px; }
+.rc-bit-fila { grid-template-columns: 66px 14px minmax(0, 1fr); } .rc-bit-h { white-space: nowrap; font-size: 12px; } .rc-bit-fila + .rc-bit-fila::before { left: 80px; }

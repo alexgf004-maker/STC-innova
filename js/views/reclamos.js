@@ -42,7 +42,7 @@ export async function init(container, session) {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px">
         <div>
           <div class="section-title">Reclamos SIGET</div>
-          <div style="font-size:12px;color:var(--text-4);margin-top:2px">Historial de órdenes registradas</div>
+          <div style="font-size:12px;color:var(--text-4);margin-top:2px">${esAdmin_ ? 'Historial de órdenes registradas' : 'Tu bitácora de órdenes'}</div>
         </div>
         <div style="display:flex;gap:8px">
           ${esAdmin_ ? `
@@ -65,11 +65,12 @@ export async function init(container, session) {
       </div>
 
       <div id="rc-estado"></div>
+      <div id="rc-rapido"></div>
       <div id="rc-resumen"></div>
       <div id="rc-lista"></div>
 
       <!-- Hoja para registrar (técnico) -->
-      <div id="rc-sheet" style="position:fixed;left:0;right:0;bottom:0;z-index:1200;transform:translateY(calc(100% + 140px));transition:transform .25s ease;background:#0d1117;border-top:1px solid var(--border);border-radius:20px 20px 0 0;padding:18px 20px calc(var(--navbar-h,72px) + 26px);max-height:85vh;overflow-y:auto"></div>
+      <div id="rc-sheet" style="position:fixed;left:0;right:0;bottom:0;z-index:1200;transform:translateY(calc(100% + 140px));transition:transform .25s ease;background:var(--sheet-bg);border-top:1px solid var(--border);border-radius:20px 20px 0 0;padding:18px 20px calc(var(--navbar-h,72px) + 26px);max-height:85vh;overflow-y:auto"></div>
     </div>`;
 
   if (esAdmin_) {
@@ -78,7 +79,8 @@ export async function init(container, session) {
     container.querySelector('#rc-historico').onclick = () => file.click();
     file.onchange = (e) => manejarHistorico(e.target.files[0]);
   } else {
-    container.querySelector('#rc-nueva').onclick = abrirNueva;
+    container.querySelector('#rc-nueva').onclick = () => abrirNueva();
+    pintarRapido();
   }
   // El buscador está disponible para todos (el técnico consulta el histórico)
   const buscar = container.querySelector('#rc-buscar');
@@ -113,6 +115,7 @@ function msDe(ts) {
 function renderResumen() {
   const el = container_.querySelector('#rc-resumen');
   if (!el) return;
+  if (!esAdmin_) { el.innerHTML = filtro_ ? '' : bitacoraHoy(); return; }
   const total = registros_.length;
   if (!total) { el.innerHTML = ''; return; }
   const ahora = new Date();
@@ -143,6 +146,13 @@ function fmtFecha(ts) {
 function renderLista() {
   const el = container_.querySelector('#rc-lista');
   if (!el) return;
+  if (!esAdmin_ && !filtro_) {
+    // El técnico ve su bitácora de hoy arriba; el historial de todos sale al buscar
+    el.innerHTML = `<div class="rc-hist-nota">Busca arriba por WO, NC o cliente para consultar el historial de todos.</div>`;
+    renderResumen();
+    return;
+  }
+  if (!esAdmin_) renderResumen();
   let arr = registros_;
   if (filtro_) {
     arr = arr.filter(r =>
@@ -193,8 +203,68 @@ function escapar(s) {
   return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 }
 
+// ── Registro rápido y bitácora de hoy (técnico, rediseño B) ──
+let rapConcepto_ = '';
+function pintarRapido() {
+  const el = container_.querySelector('#rc-rapido');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="rc-rapido">
+      <div class="rc-rapido-t">Registro rápido</div>
+      <div class="rc-rapido-in">
+        <input id="rcq-wo" type="text" inputmode="numeric" placeholder="WO" autocomplete="off"/>
+        <input id="rcq-nc" type="text" inputmode="numeric" placeholder="NC" autocomplete="off"/>
+      </div>
+      <div class="rc-rapido-chips">${CONCEPTOS.map(c => `<button class="rc-chip ${rapConcepto_ === c ? 'sel' : ''}" data-c="${escapar(c)}">${escapar(c)}</button>`).join('')}</div>
+      <div class="rc-rapido-err" id="rcq-err"></div>
+      <div class="rc-rapido-acc">
+        <button class="cm-btn" id="rcq-mas">Más datos</button>
+        <button class="cm-btn marca" id="rcq-guardar">Guardar</button>
+      </div>
+    </div>`;
+  el.querySelectorAll('.rc-chip').forEach(b => b.onclick = () => {
+    rapConcepto_ = rapConcepto_ === b.dataset.c ? '' : b.dataset.c;
+    el.querySelectorAll('.rc-chip').forEach(x => x.classList.toggle('sel', x.dataset.c === rapConcepto_));
+  });
+  const datos = () => ({ wo: el.querySelector('#rcq-wo').value.trim(), nc: el.querySelector('#rcq-nc').value.trim(), concept: rapConcepto_ });
+  el.querySelector('#rcq-mas').onclick = () => abrirNueva(datos());
+  el.querySelector('#rcq-guardar').onclick = async () => {
+    const d = datos(), err = el.querySelector('#rcq-err');
+    // "Otro" necesita que se diga cuál: va a la hoja completa
+    if (d.concept === 'Otro') { abrirNueva(d); return; }
+    const falta = [!d.wo && 'WO', !d.nc && 'NC', !d.concept && 'Concepto'].filter(Boolean);
+    if (falta.length) { err.textContent = 'Falta: ' + falta.join(', '); return; }
+    err.textContent = '';
+    const b = el.querySelector('#rcq-guardar'); b.disabled = true;
+    const ok = await guardarDoc({ ...d, cliente: '', detalle: '', serie: '', censoCarga: false, censoWo: '' });
+    b.disabled = false;
+    if (ok) { rapConcepto_ = ''; pintarRapido(); }
+  };
+}
+
+function bitacoraHoy() {
+  const hoy = new Date().toDateString();
+  const ahora = new Date();
+  const mios = registros_.filter(r => r.tecnicoUid === session_.uid);
+  const deHoy = mios.filter(r => { const d = r.fecha?.toDate ? r.fecha.toDate() : new Date(r.fecha); return d.toDateString() === hoy; });
+  const delMes = mios.filter(r => { const d = r.fecha?.toDate ? r.fecha.toDate() : new Date(r.fecha); return d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear(); }).length;
+  const hora = r => { const d = r.fecha?.toDate ? r.fecha.toDate() : new Date(r.fecha); return d.toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' }); };
+  return `
+    <div class="rc-bit-cab"><span>Hoy · ${deHoy.length} orden${deHoy.length === 1 ? '' : 'es'}</span><span>${delMes} este mes</span></div>
+    ${deHoy.length ? `<div class="rc-bit">${deHoy.map(r => `
+      <div class="rc-bit-fila">
+        <span class="rc-bit-h">${hora(r)}</span>
+        <span class="rc-bit-dot"></span>
+        <div class="rc-bit-tx">
+          <b>WO ${escapar(r.wo || '—')}${r.cliente ? ` · ${escapar(r.cliente)}` : ''}</b>
+          <small>${[r.nc ? `NC ${escapar(r.nc)}` : '', escapar(r.concept || '')].filter(Boolean).join(' · ')}</small>
+          ${r.censoCarga ? '<span class="cm-pill muted">Con censo de carga</span>' : ''}
+        </div>
+      </div>`).join('')}</div>` : '<div class="rc-bit-vacio">Todavía no registras órdenes hoy.</div>'}`;
+}
+
 // ── Registrar una orden (técnico) ──
-function abrirNueva() {
+function abrirNueva(pre = {}) {
   const sheet = container_.querySelector('#rc-sheet');
   const campo = (id, label, ph, opc) => `
     <div style="margin-bottom:12px">
@@ -241,7 +311,10 @@ function abrirNueva() {
     </div>`;
 
   sheet.style.transform = 'translateY(0)';
+  if (pre.nc) sheet.querySelector('#rc-nc').value = pre.nc;
+  if (pre.wo) sheet.querySelector('#rc-wo').value = pre.wo;
   const selConcept = sheet.querySelector('#rc-concept');
+  if (pre.concept) { selConcept.value = pre.concept; sheet.querySelector('#rc-otro-wrap').style.display = pre.concept === 'Otro' ? 'block' : 'none'; }
   selConcept.onchange = () => {
     sheet.querySelector('#rc-otro-wrap').style.display = selConcept.value === 'Otro' ? 'block' : 'none';
   };
@@ -285,10 +358,16 @@ async function guardar() {
   const btn = sheet.querySelector('#rc-guardar');
   btn.disabled = true;
   sheet.querySelector('#rc-guardar-lbl').textContent = 'Guardando…';
+  const ok = await guardarDoc({ nc, wo, cliente, concept, detalle, serie, censoCarga, censoWo });
+  if (ok) { cerrarSheet(); rapConcepto_ = ''; pintarRapido(); }
+  else { btn.disabled = false; sheet.querySelector('#rc-guardar-lbl').textContent = 'Reintentar'; }
+}
+
+/** Guarda una orden registrada por el técnico. Devuelve true si quedó guardada (o en espera sin señal). */
+async function guardarDoc(datos) {
   try {
     const doc = {
-      nc, wo, cliente, concept, detalle, serie,
-      censoCarga, censoWo,
+      ...datos,
       tecnicoUid: session_.uid,
       tecnicoNombre: session_.displayName,
       fecha: firebase.firestore.Timestamp.now(),
@@ -296,14 +375,13 @@ async function guardar() {
     const ref = db.collection('reclamos_siget').doc();
     const r = await guardarConEspera(ref.set(doc));   // sin señal: avisa y sigue
     registros_.unshift({ id: ref.id, ...doc });
-    cerrarSheet();
     renderResumen();
     renderLista();
     if (r === 'ok') toast('Orden registrada', 'ok');
+    return true;
   } catch (e) {
-    btn.disabled = false;
-    sheet.querySelector('#rc-guardar-lbl').textContent = 'Reintentar';
     toast('Error: ' + e.message, 'error');
+    return false;
   }
 }
 
