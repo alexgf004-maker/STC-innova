@@ -469,8 +469,11 @@ function renderRecibido() {
           </details>`;
         }).join('')}
       </div>`}
+      ${misEntradas.length?`<button class="btn-action bt-devolver" data-devolver="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 01-4 4H4"/></svg>Devolver material</button>`:''}
     </div>`;
   content.querySelectorAll('[data-recibir]').forEach(b=>b.onclick=()=>abrirMaterialPendiente());
+  // Devolver: antes era un acceso del Inicio; ahora vive aquí, junto a lo recibido
+  content.querySelector('[data-devolver]')?.addEventListener('click', () => import('./home.js').then(() => window.__abrirDevolucion?.()));
 }
 
 // ── Consumo (técnico registra lo que usó en una OT) ─

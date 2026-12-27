@@ -946,32 +946,20 @@ export function initHomeTecnico(container, session) {
         <div class="md-sub" id="fbh-sub">Cargando…</div>
       </div>
 
-      <div class="ds-mini" style="margin-bottom:10px">
-        ${['hoy', 'manana', 'vencida'].map(k => `<div class="ds-m" data-ir="${k}" style="cursor:pointer"><div class="ds-num-md" id="fbh-v-${k}">—</div><div class="ds-lbl-sm" id="fbh-v-${k}-t" style="margin-top:6px">${tituloVence(k, false, new Set())}</div></div>`).join('')}
+      <div class="pa-kpis igual" style="grid-template-columns:repeat(3,1fr);margin-top:12px">
+        ${['hoy', 'manana', 'vencida'].map(k => `<div class="pa-kpi" data-ir="${k}"><small id="fbh-v-${k}-t">${tituloVence(k, false, new Set())}</small><b id="fbh-v-${k}">—</b></div>`).join('')}
       </div>
       <div id="fbh-prioridad"></div>
       <div style="font-size:12px;color:var(--text-3);margin:0 4px 6px" id="fbh-aviso"></div>
 
-      <div class="ds-acts" style="margin:22px 0 26px;grid-template-columns:repeat(2,1fr)">
-        <div class="ds-act" data-ir="todas">
-          <div style="color:var(--fb-light)">${svg(ICO.lista, 20)}</div>
-          <div class="ds-act-t">Órdenes</div>
-        </div>
-        <div class="ds-act" id="fbh-mapa">
-          <div style="color:var(--fb-light)">${svg(ICO.mapa, 20)}</div>
-          <div class="ds-act-t">Mapa</div>
-        </div>
-      </div>
-
-      <div class="ds-sec">Cerradas hoy</div>
-      <div id="fbh-hoy"><div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div></div>
+      <div class="md-sec">Tu día</div>
+      <div class="md-tl-caja ds-card"><div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div><div class="md-tl" id="fbh-hoy"><div class="md-tl-vacio">Cargando…</div></div></div>
     </div>`;
 
   container.querySelectorAll('[data-ir]').forEach(el => el.onclick = () => {
     filtroPedido_ = el.dataset.ir;
     window.__router.navigateTo('factibilidades');
   });
-  container.querySelector('#fbh-mapa').onclick = () => window.__router.navigateTo('factibilidades_mapa');
 
   const pintar = () => {
     if (!container.isConnected) return;
@@ -980,26 +968,32 @@ export function initHomeTecnico(container, session) {
     if (cerradasHoy) {
       const n = cerradasHoy.length;
       const pc = Math.min(100, Math.round(n / meta * 100));
-      q('#fbh-frac').textContent = `${n} / ${meta}`;
+      q('#fbh-frac').innerHTML = `${n}<small> / ${meta}</small>`;
       q('#fbh-gauge').style.setProperty('--p', pc);
       q('#fbh-sub').textContent = n >= meta ? 'Meta alcanzada' : `Vas al ${pc}% · faltan ${meta - n} para la meta`;
+      // "Tu día" (rediseño Mi día): lo cerrado hoy, por hora, y lo que falta
       const res = { factible: ['ok', 'Factible'], no_factible: ['crit', 'No factible'] };
-      q('#fbh-hoy').innerHTML = n ? `<div class="flex-col gap-8">${cerradasHoy
-        .slice().sort((a, b) => (aFecha(b.fechaHecha) || 0) - (aFecha(a.fechaHecha) || 0))
-        .map(o => {
-          const r = res[o.resultado] || ['muted', o.resultado || 'Cerrada'];
-          const d = aFecha(o.fechaHecha);
-          return `
-          <div class="cm-ord" style="cursor:default">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <span class="cm-wo">${esc(o.numeroOrden || '—')}</span>
-              <span class="cm-pill ${r[0]}">${r[1]}</span>
-              <span class="cm-meta" style="margin:0 0 0 auto">${d ? d.toLocaleTimeString('es-SV', { hour: '2-digit', minute: '2-digit' }) : ''}</span>
-            </div>
-            ${o.direccion ? `<div class="cm-meta">${esc(o.direccion)}</div>` : ''}
-          </div>`;
-        }).join('')}</div>`
-        : `<div class="ds-card" style="text-align:center;padding:22px 16px;color:var(--text-3);font-size:13px">Aún no has cerrado órdenes hoy.</div>`;
+      const hc = d => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const chk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="20 6 9 17 4 12"/></svg>';
+      const orden = cerradasHoy.slice().sort((a, b) => (aFecha(a.fechaHecha) || 0) - (aFecha(b.fechaHecha) || 0)).slice(-6);
+      const items = orden.map(o => {
+        const r = res[o.resultado] || ['muted', o.resultado || 'Cerrada'];
+        const d = aFecha(o.fechaHecha);
+        return { h: d ? hc(d) : '', c: o.resultado === 'no_factible' ? 'ne' : 'ok', i: chk,
+          t: `Orden ${esc(o.numeroOrden || '—')} <span class="cm-pill ${r[0]}" style="vertical-align:2px;margin-left:4px">${r[1]}</span>`, s: esc(o.direccion || '') };
+      });
+      const abiertasN = abiertas ? abiertas.length : null;
+      items.push({ h: 'Ahora', c: 'ne', i: svg(ICO.mapa, 15),
+        t: abiertasN == null ? 'Cargando…' : abiertasN ? `${abiertasN} ${abiertasN === 1 ? 'abierta' : 'abiertas'}` : 'Sin órdenes abiertas',
+        s: n ? (abiertasN ? 'Sigue con tu ruta' : 'Terminaste lo asignado') : 'Todavía no cierras órdenes hoy',
+        x: abiertasN ? '<button class="md-seguir" id="fbh-mapa">Seguir con la ruta</button>' : '' });
+      q('#fbh-hoy').innerHTML = items.map((it, k) => `<div class="md-tl-it">
+          <div class="md-tl-h">${it.h}</div>
+          <div class="md-tl-eje"><span class="md-tl-ic ${it.c}">${it.i}</span>${k < items.length - 1 ? '<i></i>' : ''}</div>
+          <div class="md-tl-tx"><b>${it.t}</b><span>${it.s}</span>${it.x || ''}</div>
+        </div>`).join('');
+      const bm = q('#fbh-mapa');
+      if (bm) bm.onclick = () => window.__router.navigateTo('factibilidades_mapa');
     }
     if (abiertas) {
       // Con modo atrasadas solo cuenta lo que tiene a la vista
@@ -1010,7 +1004,7 @@ export function initHomeTecnico(container, session) {
       ['hoy', 'manana', 'vencida'].forEach(k => {
         const el = q('#fbh-v-' + k);
         el.textContent = c[k];
-        el.style.color = c[k] ? 'var(--text)' : 'var(--text-4)';
+        el.closest('.pa-kpi')?.classList.toggle('warn', !!c[k] && k !== 'manana');
       });
       // Aviso de prioridad: lo que vence hoy primero
       const partes = [

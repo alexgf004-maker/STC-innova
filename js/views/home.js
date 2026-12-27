@@ -141,6 +141,33 @@ const CAMP_COLOR_HOME = { CAMBIOS:'#2dd4bf', AMI:'#a78bfa', Caracterizacion:'#ef
 function renderDespachosPendientesTecnico(cont) {
   document.getElementById('despachos-pend-tec')?.remove();
   const pendientes = __pendientesTec;
+  let slotTl = __containerTec?.querySelector('#md-tl-mat');
+  // Inicios sin "Tu día" (Factibilidades, Mantenimiento): el mismo paso, solo, en su tarjeta
+  if (!slotTl && pendientes.length && cont) {
+    const caja = document.createElement('div');
+    caja.id = 'despachos-pend-tec';
+    caja.className = 'md-tl-caja ds-card md-tl-solo';
+    caja.innerHTML = '<div id="md-tl-mat"></div>';
+    cont.insertBefore(caja, cont.firstChild);
+    slotTl = caja.firstElementChild;
+  }
+  if (slotTl) {
+    slotTl.innerHTML = '';
+    if (!pendientes.length) return;
+    const uds = pendientes.reduce((a, p) => a + (p.items || []).reduce((b, i) => b + (Number(i.cantidad) || 0), 0), 0);
+    const f = pendientes[0].fecha?.toDate ? pendientes[0].fecha.toDate() : null;
+    const h = f ? horaCorta(f) : 'Nuevo';
+    slotTl.innerHTML = `<div class="md-tl-it md-tl-toca" role="button" tabindex="0">
+      <div class="md-tl-h">${h}</div>
+      <div class="md-tl-eje"><span class="md-tl-ic wa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span><i></i></div>
+      <div class="md-tl-tx"><b>${pendientes.length > 1 ? `Llegaron ${pendientes.length} despachos` : 'Llegó material'}</b><span>${uds} ${uds === 1 ? 'unidad' : 'unidades'} · <em class="md-tl-wa">toca para aceptar</em></span></div>
+    </div>`;
+    const it = slotTl.firstElementChild;
+    const abrir = () => import('../aviso_material.js').then(m => m.abrirMaterialPendiente());
+    it.onclick = abrir;
+    it.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } };
+    return;
+  }
   if (!pendientes.length) return;
 
   const wrap = document.createElement('div');
@@ -482,7 +509,8 @@ async function cargarDatosTecnico(session, area, destino) {
         }
         if (meta > 0) {
           const pctMeta = Math.min(100, Math.round((hechasHoy / meta) * 100));
-          setTxt('meta-frac', `${hechasHoy} / ${meta}`);
+          const mf = document.getElementById('meta-frac');
+          if (mf) mf.innerHTML = `${hechasHoy}<small> / ${meta}</small>`;
           setTxt('meta-sub', hechasHoy >= meta ? 'Meta alcanzada' : `Faltan ${meta - hechasHoy} para la meta`);
           const mbar = document.getElementById('meta-bar');
           if (mbar) mbar.style.width = pctMeta + '%';
@@ -517,8 +545,10 @@ async function cargarDatosTecnico(session, area, destino) {
     const compRow = document.getElementById('companeros-row');
     if (compRow) {
       compRow.textContent = companeros.length
-        ? `Con ${companeros.join(', ')}`
+        ? `con ${companeros.join(', ')}`
         : 'Sin compañero asignado hoy';
+      const ini = document.getElementById('md-chip-ini');
+      if (ini) { ini.textContent = companeros.length ? inicialesHome(companeros[0]) : ''; ini.hidden = !companeros.length; }
     }
     pintarLineaDelDia(area, ordenes, retiros, pendientes);
   } catch(err) {
@@ -622,13 +652,8 @@ function renderHomeReclamos(container, session) {
         <div class="md-sub" id="rch-sub">Cargando…</div>
         <button class="md-seguir" style="margin-top:14px" onclick="window.__router.navigateTo('reclamos')">Registrar una orden</button>
       </div>
-      <div class="ds-sec" style="margin-top:22px">Tu día</div>
-      <div class="md-tl ds-card" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div>
-      <div class="ds-acts" style="margin:22px 0 28px;grid-template-columns:repeat(3,1fr)">
-        <div class="ds-act" onclick="window.__router.navigateTo('reclamos')"><div style="color:var(--tema-acento)">${ico(IC_HOME.Reclamos)}</div><div class="ds-act-t">Reclamos</div></div>
-        <div class="ds-act" onclick="window.__router.navigateTo('bodega')"><div style="color:var(--tema-acento)">${ico(IC_HOME.bodega)}</div><div class="ds-act-t">Bodega</div></div>
-        <div class="ds-act" onclick="window.__abrirDevolucion()"><div style="color:var(--tema-acento)">${ico(IC_HOME.devolver)}</div><div class="ds-act-t">Devolver</div></div>
-      </div>
+      <div class="md-sec">Tu día</div>
+      <div class="md-tl-caja ds-card"><div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div><div class="md-tl" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div></div>
     </div>`;
   // Misma lectura (y caché) que la pantalla de Reclamos
   leer('reclamos_siget', () => db.collection('reclamos_siget')).then(regs => {
@@ -641,7 +666,7 @@ function renderHomeReclamos(container, session) {
     const mes = mios.filter(r => { const d = f(r); return d && d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear(); }).length;
     n.textContent = deHoy.length;
     document.getElementById('rch-sub').textContent = `${deHoy.length === 1 ? 'orden registrada' : 'órdenes registradas'} hoy · ${mes} este mes`;
-    const hm = d => d.toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' });
+    const hm = horaCorta;
     const chk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="20 6 9 17 4 12"/></svg>';
     tl.innerHTML = deHoy.length ? deHoy.slice(-6).map((r, k, arr) => `<div class="md-tl-it">
         <div class="md-tl-h">${hm(f(r))}</div>
@@ -658,6 +683,13 @@ function iniciales(nombre) {
   const p = String(nombre || '').trim().split(/\s+/);
   if (!p.length || !p[0]) return '?';
   return ((p[0][0] || '') + (p.length > 1 ? p[1][0] : '')).toUpperCase();
+}
+
+// Hora como en el diseño Mi día: "6:50", sin a. m. / p. m.
+function horaCorta(d) { return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; }
+
+function inicialesHome(nombre) {
+  return String(nombre || '').trim().split(/\s+/).slice(0, 2).map(p => (p.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').toUpperCase();
 }
 
 // Caracterización, solo consulta de transformadores: sin órdenes, meta ni pareja
@@ -690,7 +722,7 @@ function pintarLineaDelDia(area, ordenes, retiros, pendientes) {
     ordenes.forEach(o => { const d = fecha(o.fechaHecha); if (d && d.toDateString() === hoy && (o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada')) horas.push(d); });
   }
   horas.sort((a, b) => a - b);
-  const hm = d => d.toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' });
+  const hm = horaCorta;
   const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">${d}</svg>`;
   const IC = { check: '<polyline points="20 6 9 17 4 12"/>', lista: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>', mapa: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>' };
   const rutaMapa = area === 'Caracterizacion' ? 'caracterizacion_mapa' : area === 'AMI' ? 'ami_mapa' : 'mapa';
@@ -704,8 +736,10 @@ function pintarLineaDelDia(area, ordenes, retiros, pendientes) {
   }
   const items = [];
   if (horas.length) {
-    items.push({ h: hm(horas[0]), c: 'ok', i: IC.check, t: 'Primera del día', s: 'Arrancaste la ruta' });
-    items.push({ h: hm(horas[horas.length - 1]), c: 'ac', i: IC.lista, t: `${horas.length} ${horas.length === 1 ? 'hecha' : 'hechas'} hoy`, s: `La última a las ${hm(horas[horas.length - 1])}`, x: barras });
+    const min = Math.max(0, Math.round((Date.now() - horas[horas.length - 1]) / 60000));
+    const hace = min < 1 ? 'hace un momento' : min < 60 ? `hace ${min} min` : `a las ${hm(horas[horas.length - 1])}`;
+    const que = area === 'Caracterizacion' ? (horas.length === 1 ? 'hecha' : 'hechas') : (horas.length === 1 ? 'orden hecha' : 'órdenes hechas');
+    items.push({ h: hm(horas[0]), c: 'ac', i: IC.lista, t: `${horas.length} ${que}`, s: `La última ${hace}`, x: barras });
   }
   items.push({ h: 'Ahora', c: 'ne', i: IC.mapa, t: pendientes ? `${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'}` : 'Sin pendientes',
     s: horas.length ? (pendientes ? 'Sigue con tu ruta' : 'Terminaste lo asignado') : 'Todavía no hay órdenes hechas hoy',
@@ -746,7 +780,7 @@ function renderHomeTecnico(container, session, area, destino) {
 
       <!-- Mi día (rediseño): medidor de la meta de hoy + compañero -->
       <div class="md-hero" id="meta-card">
-        <div class="md-lbl">Meta de hoy · ${escapeHtml(area === 'CAMBIOS' ? 'Cambios' : area === 'Caracterizacion' ? 'Caracterización' : area)}${destino ? ` · ${escapeHtml(destino)}` : ''}</div>
+        <div class="md-lbl">Meta de hoy · ${escapeHtml(area === 'CAMBIOS' ? 'Cambios' : area === 'Caracterizacion' ? 'Caracterización' : area)}</div>
         <div id="meta-inner">
           <div class="md-gauge">
             <svg viewBox="0 0 200 112" aria-hidden="true"><path class="md-trk" d="M16 102 A84 84 0 0 1 184 102" pathLength="100"/><path class="md-prg" id="md-gauge" d="M16 102 A84 84 0 0 1 184 102" pathLength="100" style="--p:0"/></svg>
@@ -755,46 +789,14 @@ function renderHomeTecnico(container, session, area, destino) {
           <div class="md-sub" id="meta-sub">Cargando…</div>
           <i id="meta-bar" hidden></i>
         </div>
-        <div class="md-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg><span id="companeros-row">Cargando…</span></div>
+        <div class="md-chip" id="md-chip"><i id="md-chip-ini"></i><span id="companeros-row">Cargando…</span></div>
       </div>
 
-      <div class="ds-sec" style="margin-top:22px">Tu día</div>
-      <div class="md-tl ds-card" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div>
+      <div class="md-sec">Tu día</div>
+      <div class="md-tl-caja ds-card"><div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div><div class="md-tl" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div></div>
 
-      <div class="ds-acts" style="margin:22px 0 28px">
-        <div class="ds-act" onclick="window.__router.navigateTo('${rutaOrdenes}')">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" width="20" height="20"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></div>
-          <div class="ds-act-t">Órdenes</div>
-        </div>
-        <div class="ds-act" onclick="window.__router.navigateTo('${rutaMapa}')">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg></div>
-          <div class="ds-act-t">Mapa</div>
-        </div>
-        <div class="ds-act" onclick="window.__router.navigateTo('bodega')">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
-          <div class="ds-act-t">Bodega</div>
-        </div>
-        <div class="ds-act" onclick="window.__abrirDevolucion()">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 01-4 4H4"/></svg></div>
-          <div class="ds-act-t">Devolver</div>
-        </div>
-      </div>
-
-      <div class="ds-sec">Avance total de la pareja</div>
-      <div class="ds-card" style="margin-bottom:24px">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
-          <div class="ds-num-md" id="prog-total-pct" style="color:var(--text)">—</div>
-          <div style="font-size:15px;font-weight:600;color:var(--text-2)" id="prog-total-bar-pct">—</div>
-        </div>
-        <div class="ds-bar"><i id="prog-total-bar" class="${color}"></i></div>
-        <div class="ds-lbl" style="margin-top:9px;font-size:12px"><span id="prog-total-sub">Cargando…</span></div>
-      </div>
-
-      <div class="ds-mini" style="margin-bottom:26px">
-        <div class="ds-m"><div class="ds-num-md" id="stat-pendientes">—</div><div class="ds-lbl-sm" style="margin-top:4px">Pendientes</div></div>
-        <div class="ds-m"><div class="ds-num-md" id="stat-hechas">—</div><div class="ds-lbl-sm" style="margin-top:4px">Hechas</div></div>
-        <div class="ds-m"><div class="ds-num-md" id="stat-total">—</div><div class="ds-lbl-sm" style="margin-top:4px">Total</div></div>
-      </div>
+      <!-- Datos que la carga sigue llenando; en el diseño Mi día no se muestran -->
+      <div hidden><i id="prog-total-pct"></i><i id="prog-total-bar-pct"></i><i id="prog-total-bar"></i><i id="prog-total-sub"></i><i id="stat-pendientes"></i><i id="stat-hechas"></i><i id="stat-total"></i></div>
 
     </div>
   `;

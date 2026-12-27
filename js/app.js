@@ -480,6 +480,34 @@ function setupTopbar(session) {
     menu.querySelector('#menu-modo').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });
     pintarModo();
   }
+  // Técnico (rediseño Mi día): en el Inicio la barra muestra su avatar a la
+  // izquierda, "Buenos días" + su nombre y una campana a la derecha.
+  document.body.classList.toggle('es-tec', role === 'tecnico');
+  if (role === 'tecnico') {
+    const tit = document.querySelector('.topbar-title');
+    if (tit && !document.getElementById('topbar-saludo')) {
+      const sal = document.createElement('small');
+      sal.id = 'topbar-saludo'; sal.className = 'topbar-saludo';
+      tit.prepend(sal);
+    }
+    const h = new Date().getHours();
+    const sal = document.getElementById('topbar-saludo');
+    if (sal) sal.textContent = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+    if (!document.getElementById('btn-campana')) {
+      const cam = document.createElement('button');
+      cam.id = 'btn-campana'; cam.className = 'topbar-btn topbar-campana'; cam.title = 'Avisos'; cam.setAttribute('aria-label', 'Avisos');
+      cam.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>';
+      cam.onclick = async () => {
+        const am = await import('./aviso_material.js');
+        if (am.materialPendiente?.().length) am.abrirMaterialPendiente();
+        else (await import('./ui.js')).toast('No tienes avisos nuevos', 'ok');
+      };
+      document.getElementById('topbar').appendChild(cam);
+      const marcar = async () => { const am = await import('./aviso_material.js'); cam.classList.toggle('hay', !!am.materialPendiente?.().length); };
+      window.addEventListener('material-pendiente', marcar);
+      marcar();
+    }
+  }
   // Datos del menú (se actualizan si la sesión se refrescó)
   const nom = document.getElementById('menu-nombre');
   if (nom) nom.textContent = displayName || '';

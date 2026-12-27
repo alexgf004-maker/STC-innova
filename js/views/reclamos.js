@@ -46,14 +46,14 @@ export async function init(container, session) {
         </div>
         <div style="display:flex;gap:8px">
           ${esAdmin_ ? `
-          <button class="icon-btn" id="rc-historico" title="Cargar histórico desde Excel" style="color:#fbbf24;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.1)">
+          <button class="icon-btn" id="rc-historico" title="Cargar histórico desde Excel" style="color:var(--tema-acento)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M22 12v5a2 2 0 01-2 2H4a2 2 0 01-2-2v-5"/><polyline points="8 8 12 4 16 8"/><line x1="12" y1="4" x2="12" y2="16"/></svg>
           </button>
           <button class="icon-btn" id="rc-excel" title="Descargar historial en Excel">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </button>
           <input type="file" id="rc-file" accept=".xlsx,.xls" style="display:none"/>` : `
-          <button class="icon-btn" id="rc-nueva" title="Registrar orden" style="background:#fbbf24;border-color:#fbbf24;color:#0d1117">
+          <button class="icon-btn" id="rc-nueva" title="Registrar orden" style="background:var(--marca);border-color:transparent;color:#fff">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>`}
         </div>
@@ -124,15 +124,9 @@ function renderResumen() {
     return d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear();
   }).length;
   el.innerHTML = `
-    <div style="display:flex;gap:10px;margin-bottom:16px">
-      <div style="flex:1;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center">
-        <div style="font-size:22px;font-weight:800;color:#fbbf24">${total}</div>
-        <div style="font-size:10px;color:var(--text-4)">Total registradas</div>
-      </div>
-      <div style="flex:1;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center">
-        <div style="font-size:22px;font-weight:800;color:#2dd4bf">${delMes}</div>
-        <div style="font-size:10px;color:var(--text-4)">Este mes</div>
-      </div>
+    <div class="pa-kpis" style="grid-template-columns:1fr 1fr">
+      <div class="pa-kpi" style="cursor:default"><small>Total registradas</small><b>${total}</b></div>
+      <div class="pa-kpi" style="cursor:default"><small>Este mes</small><b>${delMes}</b></div>
     </div>`;
 }
 
@@ -178,9 +172,9 @@ function renderLista() {
   }
   el.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">${
     arr.map(r => `
-      <div class="orden-card stacked" style="border-left:3px solid #fbbf24">
+      <div class="orden-card stacked">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <div class="orden-wo" style="color:#fbbf24;font-size:14px">WO ${escapar(r.wo || '—')}</div>
+          <div class="orden-wo" style="font-size:14px">WO ${escapar(r.wo || '—')}</div>
           ${r.nc ? `<div style="font-size:11px;color:var(--text-3)">NC ${escapar(r.nc)}</div>` : ''}
           ${r.cliente ? `<div class="orden-cliente" style="flex:1;min-width:120px">${escapar(r.cliente)}</div>` : '<div style="flex:1"></div>'}
           <div style="font-size:11px;color:var(--text-4)">${fmtFecha(r.fecha)}</div>
@@ -296,7 +290,7 @@ function abrirNueva(pre = {}) {
     ${campo('rc-serie', '# Serie', 'Serie del medidor', true)}
     <div style="margin-bottom:12px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--glass)">
       <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
-        <input type="checkbox" id="rc-censo" style="width:18px;height:18px;accent-color:#fbbf24;cursor:pointer"/>
+        <input type="checkbox" id="rc-censo" style="width:18px;height:18px;accent-color:var(--tema-acento);cursor:pointer"/>
         <span style="font-size:13px;font-weight:600;color:var(--text-2)">Se hizo censo de carga</span>
       </label>
       <div id="rc-censo-wrap" style="display:none;margin-top:10px">
@@ -307,7 +301,7 @@ function abrirNueva(pre = {}) {
     <div id="rc-err" style="display:none;color:#f87171;font-size:12px;margin-bottom:10px"></div>
     <div style="display:flex;gap:8px">
       <button id="rc-cancel" style="flex:1;padding:13px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-3);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Cancelar</button>
-      <button id="rc-guardar" style="flex:2;padding:13px;border-radius:12px;border:none;background:#fbbf24;color:#0d1117;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit"><span id="rc-guardar-lbl">Guardar</span></button>
+      <button id="rc-guardar" style="flex:2;padding:13px;border-radius:12px;border:none;background:var(--marca);color:#fff;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit"><span id="rc-guardar-lbl">Guardar</span></button>
     </div>`;
 
   sheet.style.transform = 'translateY(0)';
@@ -583,7 +577,7 @@ function previsualizarHistorico(nuevos, info) {
   const totalAcciones = nuevos.length + actualizar.length;
 
   if (!totalAcciones) {
-    est.innerHTML = `<div style="background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:14px;font-size:12px;color:#fbbf24">No hay órdenes que cargar ni completar.</div>`;
+    est.innerHTML = `<div style="background:var(--glass-in);border:1px solid var(--border);border-radius:10px;padding:14px;font-size:12px;color:var(--text-2)">No hay órdenes que cargar ni completar.</div>`;
     return;
   }
   const conTec = nuevos.filter(n => n.tecnicoUid).length;
@@ -597,13 +591,13 @@ function previsualizarHistorico(nuevos, info) {
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Nuevas a crear</span><span style="font-weight:700;color:#22c55e">${nuevos.length}</span></div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Existentes a completar (el archivo manda)</span><span style="font-weight:700;color:${actualizar.length?'#38bdf8':'var(--text-4)'}">${actualizar.length}</span></div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Técnico enlazado (en nuevas)</span><span style="font-weight:700;color:#22c55e">${conTec}</span></div>
-        ${sinCruce ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Solo con nombre (sin enlazar)</span><span style="font-weight:700;color:#fbbf24">${sinCruce}</span></div>` : ''}
+        ${sinCruce ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Solo con nombre (sin enlazar)</span><span class="cm-pill warn">${sinCruce}</span></div>` : ''}
         ${conCenso ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Con censo de carga</span><span style="font-weight:700;color:#34d399">${conCenso}</span></div>` : ''}
         ${info.sinWO ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Filas sin WO (omitidas)</span><span style="font-weight:700;color:var(--text-4)">${info.sinWO}</span></div>` : ''}
       </div>
       ${info.sinTecnico.length ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:10px;color:var(--text-4)">Nombres que no cruzaron con un usuario (se guardan como texto): ${info.sinTecnico.map(escapar).join(', ')}</div>` : ''}
     </div>
-    <button class="btn-primary full" id="rc-hist-confirmar" style="border-color:rgba(251,191,36,.4);color:#fbbf24;background:rgba(251,191,36,.1)"><span id="rc-hist-lbl">Procesar ${totalAcciones} órdenes</span></button>`;
+    <button class="btn-primary full" id="rc-hist-confirmar" style=""><span id="rc-hist-lbl">Procesar ${totalAcciones} órdenes</span></button>`;
 
   est.querySelector('#rc-hist-confirmar').onclick = async (e) => {
     const btn = e.currentTarget;

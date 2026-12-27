@@ -107,7 +107,6 @@ function elegirArea(x) {
   container_.querySelectorAll('.rv-area').forEach(b => b.classList.toggle('on', b.dataset.area === x.area));
   container_.querySelector('.rv-area.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // con muchas áreas, que se vea la elegida
   container_.querySelector('#rv-sub').textContent = `${x.nombre} · una por ${x.por === 'pareja' ? 'pareja' : x.por === 'tecnico' ? 'técnico' : 'vehículo'} al día, antes de salir`;
-  temaArea(x.cls);
 
   offArea_.push(x.config().onSnapshot(s => { if (a_ !== x) return; cfg_ = normalizarConfig(x.area, s.exists ? s.data() : {}); pintar(); },
     () => { if (a_ !== x) return; cfg_ = normalizarConfig(x.area, {}); pintar(); }));
@@ -138,15 +137,6 @@ function elegirArea(x) {
   setTab(tab_);
 }
 
-// El tema de colores de la pantalla sigue al área elegida (como lo hace el router al entrar).
-function temaArea(cls) {
-  document.body.dataset.area = cls;
-  clearTimeout(temaArea._t);
-  temaArea._t = setTimeout(() => {
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && document.body.dataset.area === cls) meta.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--tema-base').trim());
-  }, 650);
-}
 
 function setTab(t) {
   tab_ = t;

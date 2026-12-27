@@ -382,6 +382,20 @@ export async function avisoInicio(container, session) {
     const est = estadoDe(r, session);
     const el = document.createElement('div');
     const que = moto ? 'Checklist de la moto' : 'Revisión del vehículo';
+    const slotTl = vista.querySelector('#md-tl-rv');
+    if (slotTl) slotTl.innerHTML = '';
+    if (est === 'lista' && slotTl) {
+      const f = r.revisadaEn?.toDate ? r.revisadaEn.toDate() : null;
+      slotTl.innerHTML = `<div class="md-tl-it md-tl-toca" id="rv-lista" role="button" tabindex="0">
+        <div class="md-tl-h">${f ? `${f.getHours() % 12 || 12}:${String(f.getMinutes()).padStart(2, '0')}` : 'Hoy'}</div>
+        <div class="md-tl-eje"><span class="md-tl-ic ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="20 6 9 17 4 12"/></svg></span><i></i></div>
+        <div class="md-tl-tx"><b>${que}</b><span>Lista${r.vehiculo ? ` · ${esc(r.vehiculo)}` : ''}</span></div>
+      </div>`;
+      const it = slotTl.firstElementChild;
+      it.onclick = () => verHoy(session, r, nueva => { r = nueva; pintar(); });
+      it.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); it.onclick(); } };
+      return;
+    }
     if (est === 'lista') {
       el.id = 'rv-lista';
       el.className = 'mn-revision-card ok';

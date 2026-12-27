@@ -2993,7 +2993,7 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
   border: 1px solid var(--border-md); background: var(--glass); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600;
   cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
 .rv-area-pt { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .55; transition: opacity .2s, box-shadow .2s; }
-.rv-area.on { color: #fff; border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 18%, transparent); }
+.rv-area.on { color: var(--text); border-color: color-mix(in srgb, var(--tema-acento) 55%, transparent); background: color-mix(in srgb, var(--tema-acento) 14%, transparent); }
 .rv-area.on .rv-area-pt { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
 
 /* Checklist de motocicleta (Factibilidades) */
@@ -4222,3 +4222,83 @@ html[data-modo="claro"] .ds-pcard.neutro { --w: 15,23,42 !important; }  /* gana 
 .ds-pcard.neutro .pd-anillo .pd-an-prg { stroke: var(--tema-acento); }
 .ds-pcard.neutro .pd-anillo-v { fill: var(--text); }
 .ds-pcard.neutro .pd-anillo-s { fill: var(--text-3); }
+
+/* Rediseño: los números grandes van en la tinta del texto; el estado lo dicen
+   las pastillas (muchos venían con un color fijo puesto en el HTML). */
+.ds-num-md, .ds-num-lg { color: var(--text) !important; }
+
+/* ═══════════════════════════════════════════════════════════════
+   Rediseño · Inicio "Mi día" tal como el diseño elegido
+   ═══════════════════════════════════════════════════════════════ */
+/* Títulos de sección: chicos, en mayúsculas y apagados (como en todos los diseños) */
+.ds-sec, .md-sec { font-size: 12.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); margin: 20px 4px 10px; }
+/* Tarjeta de la meta: vidrio liso, número grande con "/ meta" chico */
+.md-hero { background: var(--glass); border-radius: 22px; padding: 20px; }
+.md-trk, .md-prg { stroke-width: 11.2; }
+.md-prg { filter: none; }
+.md-num { bottom: 2px; font-size: 60px; font-weight: 700; letter-spacing: -.045em; }
+.md-num small { font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--text-3); }
+.md-sub b { color: var(--text); }
+.md-chip { padding: 4px 12px 4px 4px; border: none; background: rgba(var(--w),.09); color: var(--text); gap: 7px; }
+.md-chip i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 9.5px; font-weight: 800; background: color-mix(in srgb, var(--tema-acento) 20%, transparent); color: var(--tema-acento); }
+.md-chip i[hidden] { display: none; }
+/* "Tu día": una sola tarjeta con los pasos (revisión, material, órdenes, ahora) */
+.md-tl-caja { padding: 6px 16px 14px; }
+.md-tl-caja .md-tl { padding: 0; background: none; border: none; box-shadow: none; }
+.md-tl-toca { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.md-tl-toca:active .md-tl-tx b { opacity: .7; }
+.md-tl-ic.wa { background: color-mix(in srgb, var(--warn, #fbbf24) 16%, transparent); color: var(--warn, #fbbf24); }
+.md-tl-wa { font-style: normal; font-weight: 700; color: var(--warn, #fbbf24); }
+html[data-modo="claro"] .md-tl-wa, html[data-modo="claro"] .md-tl-ic.wa { color: #b45309; }
+/* En el Inicio el material por recibir ya está en "Tu día": sin franja arriba */
+body:has(#md-tl-mat) .am-franja { display: none !important; }
+
+/* Barra de arriba del técnico en su Inicio: avatar, saludo y campana */
+.topbar-saludo, .topbar-campana { display: none; }
+body.es-tec[data-tab="home"] .topbar { border-bottom-color: transparent; }
+body.es-tec[data-tab="home"] .topbar-logo,
+body.es-tec[data-tab="home"] #topbar-sub { display: none; }
+body.es-tec[data-tab="home"] .topbar-actions { order: -1; }
+body.es-tec[data-tab="home"] .topbar-avatar { width: 40px; height: 40px; font-size: 13.5px; border: none;
+  background: color-mix(in srgb, var(--tema-acento) 18%, transparent); color: var(--tema-acento); }
+body.es-tec[data-tab="home"] .topbar-saludo { display: block; font-size: 12px; color: var(--text-3); line-height: 1.2; }
+body.es-tec[data-tab="home"] .topbar-campana { display: flex; position: relative; width: 40px; height: 40px; border-radius: 14px; color: var(--text); font: inherit; }
+.topbar-campana.hay::after { content: ''; position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--warn, #fbbf24); box-shadow: 0 0 0 2px var(--nav-bg); }
+/* En el Inicio el menú de cuenta sale del lado del avatar */
+@media (min-width: 768px) { body.es-tec[data-tab="home"] .topbar-menu { left: 12px; right: auto; } }
+
+/* Menú de abajo (teléfono): cápsula flotante; la pestaña activa es una
+   pastilla suave del color del área (como en el diseño), no un círculo. */
+@media (max-width: 767px) {
+  .navbar { padding: 0 14px max(14px, env(safe-area-inset-bottom)) !important; pointer-events: none !important; }
+  .nav-pill {
+    pointer-events: auto; height: 64px; padding: 0 4px !important; gap: 0 !important; align-items: center;
+    border-radius: 22px !important; border: 1px solid var(--border) !important;
+    background: rgba(16,20,32,.78) !important;
+    backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    box-shadow: 0 18px 40px -18px rgba(0,0,0,.9) !important; overflow: visible;
+  }
+  html[data-modo="claro"] .nav-pill { background: rgba(255,255,255,.86) !important; box-shadow: 0 14px 34px -16px rgba(15,23,42,.28) !important; }
+  .nav-item { height: 56px !important; border-radius: 14px !important; gap: 3px; color: var(--text-3) !important; }
+  .nav-item .nav-ico, .nav-item.active .nav-ico {
+    width: 46px !important; height: 30px !important; border-radius: 12px !important;
+    transform: none !important; box-shadow: none !important;
+  }
+  .nav-item .nav-ico { background: none !important; }
+  .nav-item.active { color: var(--text) !important; }
+  .nav-item.active .nav-ico { background: color-mix(in srgb, var(--tema-acento) 18%, transparent) !important; }
+  .nav-item.active .nav-ico svg { stroke: var(--tema-acento) !important; }
+  .nav-item .nav-lbl, .nav-item.active .nav-lbl { transform: none !important; }
+  .nav-item.active .nav-lbl { font-weight: 600; }
+  .nav-item .nav-badge, .nav-item.active .nav-badge { top: 2px !important; right: calc(50% - 22px) !important; box-shadow: 0 0 0 2px var(--nav-bg) !important; }
+}
+/* Devolver material (en Bodega > Recibido) */
+.bt-devolver { width: 100%; margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.md-tl-tx, .md-tl-tx > span { overflow-wrap: anywhere; }
+.md-tl-h { width: 40px; }
+.md-tl-solo { margin-bottom: 14px; }
+.md-tl-solo .md-tl-eje i { display: none; }
+.pa-kpis.igual .pa-kpi { display: flex; flex-direction: column; }
+.pa-kpis.igual .pa-kpi b { margin-top: auto; }

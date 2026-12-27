@@ -162,6 +162,7 @@ export async function navigateTo(tabId, _esRegreso) {
 
   currentTab = tabId;
   window.__router.currentTab = tabId;
+  document.body.dataset.tab = tabId;
 
   // Revisión de vehículo del día (Cambios, Caracterización, Reclamos y la moto de Factibilidades). Sin ella se
   // muestra la revisión en lugar de la pantalla. Si no se puede comprobar
