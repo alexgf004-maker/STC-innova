@@ -3729,3 +3729,43 @@ html[data-modo="claro"] .listo-fondo { background: rgba(15,23,42,.3); }
 .ev-tb td:nth-child(2) { white-space: nowrap; }
 html[data-modo="claro"] .hm-pill.warn { color: #a16207; }
 html[data-modo="claro"] .hm-pill.ok { color: #15803d; }
+
+/* ── Áreas de trabajo: "Equipo y accesos" (rediseño) ── */
+.ar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+@media (min-width: 1100px) { .ar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
+.ar-card { padding: 18px 20px; display: flex; flex-direction: column; cursor: pointer; transition: border-color .15s, transform .1s; }
+.ar-card:hover { border-color: var(--border-md); }
+.ar-card:active { transform: scale(.99); }
+.ar-cab { display: flex; align-items: center; gap: 12px; }
+.ar-cab b { display: block; font-size: 15.5px; font-weight: 700; color: var(--text); }
+.ar-cab small { display: block; font-size: 12px; color: var(--text-3); }
+.ar-ic { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.ar-ic.cm { color: var(--cm-light); background: color-mix(in srgb, var(--cm-light) 14%, transparent); }
+.ar-ic.cr { color: var(--cr-light); background: color-mix(in srgb, var(--cr-light) 14%, transparent); }
+.ar-ic.am { color: var(--am-light); background: color-mix(in srgb, var(--am-light) 14%, transparent); }
+.ar-ic.rc { color: var(--rc-light); background: color-mix(in srgb, var(--rc-light) 14%, transparent); }
+.ar-ic.fb { color: var(--fb-light); background: color-mix(in srgb, var(--fb-light) 14%, transparent); }
+.ar-ic.mn { color: var(--mn-light); background: color-mix(in srgb, var(--mn-light) 14%, transparent); }
+.ar-flecha { margin-left: auto; color: var(--text-4); flex-shrink: 0; }
+.ar-pend { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; min-height: 36px; }
+.ar-pend-n { font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--warn-light); }
+.ar-pend-t { font-size: 13px; font-weight: 600; color: var(--text-3); }
+.ar-al-dia { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 99px; font-size: 12px; font-weight: 600;
+  color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 25%, transparent); }
+.ar-cargando { font-size: 12.5px; color: var(--text-4); }
+.ar-hoy { display: flex; justify-content: space-between; margin-top: 12px; font-size: 12.5px; color: var(--text-3); }
+.ar-hoy b { color: var(--text); }
+.ar-barra { height: 6px; border-radius: 99px; background: rgba(var(--w),.08); margin-top: 6px; overflow: hidden; }
+.ar-barra i { display: block; height: 100%; border-radius: 99px; background: var(--tema-acento); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.ar-barra i.cm { background: var(--cm-light); } .ar-barra i.cr { background: var(--cr-light); } .ar-barra i.rc { background: var(--rc-light); }
+.ar-barra i.fb { background: var(--fb-light); } .ar-barra i.mn { background: var(--mn-light); } .ar-barra i.am { background: var(--am-light); }
+.ar-lbl { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-4); margin: 14px 0 8px; }
+.ar-eq { display: flex; flex-wrap: wrap; gap: 6px; }
+.ar-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 99px; background: var(--glass-in); border: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--text-2); }
+.ar-avs { display: flex; }
+.ar-avs i { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9.5px; font-weight: 700; font-style: normal;
+  background: rgba(var(--w),.1); color: var(--text); border: 2px solid var(--glass); }
+.ar-avs i + i { margin-left: -7px; }
+.ar-acc { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; }
+.ar-btn { flex: 1; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ar-btn.principal { background: var(--marca); border: none; color: #fff; box-shadow: var(--marca-sh); }

@@ -11,6 +11,7 @@ import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { META_CARACT, instalacionLograda, metas, cargarMetas } from '../metas.js';
 import { DESTINO_CONSULTA } from '../transformadores.js';
 import { areaVisible } from '../areas_ocultas.js';
+import { hechoHoy } from '../hecho_hoy.js';
 
 
 export async function init(container, session) {
@@ -931,30 +932,9 @@ function renderHomeOficina(container, session) {
   cargarEnVivo();
 }
 
-// ── En vivo: lo hecho hoy en todas las áreas ──────
-// Solo se leen los documentos cerrados HOY (consultas por fecha), no las
-// colecciones completas.
-const FUENTES_VIVO = [
-  { area: 'CAMBIOS',         col: 'cambios_ordenes',         fecha: 'fechaHecha', ok: o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada', quien: o => o.parejaDelDia?.length ? null : o.hechaPor, txt: o => `marcó ${o.wo ? 'WO ' + o.wo : 'NC ' + (o.nc || '')} como realizada` },
-  { area: 'Caracterizacion', col: 'caracterizacion_ordenes', fecha: 'fechaHecha', ok: o => o.estado === 'por_confirmar' || o.estado === 'confirmada', txt: o => `instaló en NC ${o.nc || o.ncTitular || ''}` },
-  { area: 'Caracterizacion', col: 'caracterizacion_retiros', fecha: 'fechaHecho', ok: o => o.estado === 'retirado' || o.estado === 'no_retirado', txt: o => o.estado === 'retirado' ? 'registró un retiro' : 'marcó un retiro como no retirado' },
-  { area: 'Factibilidades',  col: 'factibilidades_ordenes',  fecha: 'fechaHecha', ok: o => !!o.resultado, txt: o => `cerró la factibilidad ${o.orden || o.nc || ''}`.trim(), porTec: true },
-  { area: 'Reclamos',        col: 'reclamos_siget',          fecha: 'fecha',      ok: () => true, txt: o => `registró ${o.wo ? 'WO ' + o.wo : 'un reclamo'}`, porTec: true },
-];
+// ── En vivo: lo hecho hoy en todas las áreas (js/hecho_hoy.js) ──
 async function cargarEnVivo() {
-  const ini = new Date(); ini.setHours(0, 0, 0, 0);
-  const desde = firebase.firestore.Timestamp.fromDate(ini);
-  const toD = ts => ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null);
-  const eventos = [];
-  await Promise.all(FUENTES_VIVO.filter(f => areaVisible(f.area)).map(f =>
-    db.collection(f.col).where(f.fecha, '>=', desde).limit(600).get().then(snap => {
-      snap.docs.forEach(d => {
-        const o = d.data(); const t = toD(o[f.fecha]);
-        if (!t || !f.ok(o)) return;
-        const quien = f.porTec ? (o.hechaPor || o.tecnicoNombre || o.asignadoNombre || '') : (o.pareja || o.hechaPor || '');
-        eventos.push({ area: f.area, t, quien, txt: f.txt(o), pareja: f.porTec ? (o.hechaPor || o.tecnicoNombre || o.asignadoNombre || '—') : (o.pareja || '—') });
-      });
-    }).catch(e => console.warn('[home] en vivo', f.col, e.message))));
+  const eventos = await hechoHoy();
   if (!document.getElementById('ev-total')) return;   // ya salió del inicio
 
   const total = eventos.length;

@@ -10,6 +10,10 @@
  */
 
 import { navigateTo } from '../router.js';
+import { db } from '../firebase.js';
+import { tecnicosActivos, actual } from '../vivo.js';
+import { hechoHoy } from '../hecho_hoy.js';
+import { escapeHtml } from '../ui.js';
 import { areaVisible } from '../areas_ocultas.js';
 
 // Áreas con vista de órdenes propia. `tab` es el id del módulo en /views/.
@@ -84,32 +88,89 @@ export function init(container, session) {
     return;
   }
 
-  // Misma tarjeta con degradado que la de "Meta del día" del técnico (ds-pcard)
+  // Rediseño "Equipo y accesos": por área, lo que espera revisión, lo hecho
+  // hoy y quién está en campo (por pareja), con accesos directos.
+  const svg = (d, n = 18) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
   const tarjeta = a => `
-    <div class="ds-pcard ${a.grad}" onclick="window.__router.navigateTo('${a.tab}')" style="cursor:pointer;padding:19px 21px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
-        <div style="width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="21" height="21">${a.icon}</svg>
-        </div>
-        <div class="ds-pcard-badge">${a.sub}</div>
+    <div class="ar-card ds-card" onclick="window.__router.navigateTo('${a.tab}')">
+      <div class="ar-cab">
+        <span class="ar-ic ${a.grad}">${svg(a.icon)}</span>
+        <div style="min-width:0"><b>${a.label}</b><small>${a.sub}</small></div>
+        <span class="ar-flecha">${svg('<polyline points="9 18 15 12 9 6"/>', 17)}</span>
       </div>
-      <div style="font-size:22px;font-weight:700;color:#fff;line-height:1.1">${a.label}</div>
-      <div style="height:1px;background:rgba(255,255,255,.15);margin:14px 0 11px"></div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <div class="ds-pcard-foot" style="font-size:12px">${a.detalle}</div>
-        <svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>
+      <div class="ar-pend" id="ar-pend-${a.id}"><span class="ar-cargando">…</span></div>
+      <div class="ar-hoy"><span>Hechas hoy</span><b id="ar-hoy-${a.id}">—</b></div>
+      <div class="ar-barra"><i id="ar-barra-${a.id}" class="${a.grad}" style="width:0%"></i></div>
+      <div class="ar-lbl">En campo</div>
+      <div class="ar-eq" id="ar-eq-${a.id}"><span class="ar-cargando">Cargando…</span></div>
+      <div class="ar-acc">
+        <button class="ar-btn principal" id="ar-rev-${a.id}" hidden onclick="event.stopPropagation();window.__router.navigateTo('${a.tab}')"></button>
+        <button class="ar-btn" onclick="event.stopPropagation();window.__router.navigateTo('${a.tab}')">Abrir ${a.label}</button>
       </div>
     </div>`;
 
   container.scrollTop = 0;
   container.innerHTML = `
     <div class="ds-view anim-up">
-      <div style="margin-bottom:22px">
+      <div style="margin-bottom:20px">
         <div style="font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15">Áreas de trabajo</div>
-        <div style="font-size:12px;color:var(--text-4);margin-top:4px">Elige el área que vas a gestionar</div>
+        <div style="font-size:12px;color:var(--text-4);margin-top:4px" id="ar-sub">${new Date().toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px">
-        ${disponibles.map(tarjeta).join('')}
-      </div>
+      <div class="ar-grid">${disponibles.map(tarjeta).join('')}</div>
     </div>`;
+  cargarDatos(disponibles);
+}
+
+// id de la tarjeta -> área como se guarda en Firestore
+const AREA_DE = { cambios: 'CAMBIOS', caracterizacion: 'Caracterizacion', ami: 'AMI', reclamos: 'Reclamos', factibilidades: 'Factibilidades', mantenimiento: 'Mantenimiento' };
+// Lo que espera revisión de la oficina (mismas consultas que el Inicio)
+const POR_REVISAR = {
+  cambios: { col: 'cambios_ordenes', campo: 'estadoCampo', valor: 'hecha', txt: 'por aprobar' },
+  caracterizacion: { col: 'caracterizacion_ordenes', campo: 'estado', valor: 'por_confirmar', txt: 'por confirmar' },
+};
+
+async function cargarDatos(disponibles) {
+  const iniciales = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(p => (p.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').toUpperCase() || '?';
+  const ponerHTML = (id, h) => { const el = document.getElementById(id); if (el) el.innerHTML = h; };
+  const [tecs, eventos, revs] = await Promise.all([
+    tecnicosActivos(db).catch(() => []),
+    hechoHoy().catch(() => []),
+    Promise.all(disponibles.map(a => {
+      const r = POR_REVISAR[a.id];
+      if (!r) return Promise.resolve(null);
+      const enVivo = actual(`${r.col}|*`);
+      if (enVivo) return Promise.resolve(enVivo.filter(o => o[r.campo] === r.valor).length);
+      return db.collection(r.col).where(r.campo, '==', r.valor).limit(300).get().then(s => s.size).catch(() => null);
+    })),
+  ]);
+  if (!document.querySelector('.ar-grid')) return;   // ya salió de Áreas
+  const enCampo = tecs.filter(u => u.asignacionActual?.area && u.asignacionActual?.destino);
+  const sub = document.getElementById('ar-sub');
+  if (sub) sub.textContent += ` · ${enCampo.length} técnico${enCampo.length !== 1 ? 's' : ''} en campo`;
+  const maxHoy = Math.max(1, ...disponibles.map(a => eventos.filter(e => e.area === AREA_DE[a.id]).length));
+  disponibles.forEach((a, i) => {
+    const area = AREA_DE[a.id];
+    const n = revs[i];
+    const r = POR_REVISAR[a.id];
+    ponerHTML(`ar-pend-${a.id}`, n ? `<span class="ar-pend-n">${n >= 300 ? '300+' : n}</span><span class="ar-pend-t">${r.txt}</span>`
+      : n === 0 ? '<span class="ar-al-dia">Al día, nada pendiente</span>'
+      : `<span class="ar-pend-t">${a.detalle}</span>`);
+    const btn = document.getElementById(`ar-rev-${a.id}`);
+    if (btn && n) { btn.hidden = false; btn.textContent = `Revisar ${n >= 300 ? '300+' : n}`; }
+    const hoy = eventos.filter(e => e.area === area).length;
+    ponerHTML(`ar-hoy-${a.id}`, String(hoy));
+    const barra = document.getElementById(`ar-barra-${a.id}`);
+    if (barra) setTimeout(() => { barra.style.width = Math.round(hoy / maxHoy * 100) + '%'; }, 80);
+    // Equipo: una ficha por pareja (o por técnico en las áreas individuales)
+    const grupos = {};
+    enCampo.filter(u => u.asignacionActual.area === area).forEach(u => {
+      const d = u.asignacionActual.destino;
+      (grupos[d] = grupos[d] || []).push(u.displayName || '');
+    });
+    const claves = Object.keys(grupos).sort((x, y) => x.localeCompare(y, 'es', { numeric: true }));
+    ponerHTML(`ar-eq-${a.id}`, claves.length ? claves.map(d => `
+      <span class="ar-chip" title="${escapeHtml(grupos[d].join(', '))}">
+        <span class="ar-avs">${grupos[d].slice(0, 3).map(nm => `<i>${escapeHtml(iniciales(nm))}</i>`).join('')}</span>${escapeHtml(String(d).replace('Pareja ', 'P'))}
+      </span>`).join('') : '<span class="ar-cargando">Nadie asignado hoy</span>');
+  });
 }
