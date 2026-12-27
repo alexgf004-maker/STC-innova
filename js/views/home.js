@@ -872,18 +872,33 @@ function renderHomeOficina(container, session) {
 
       <div id="aviso-solicitudes"></div>
 
-      <div class="ds-pcard otc" style="margin-bottom:24px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div class="ds-pcard-lbl">Pendiente de revisar</div>
-          <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
+      <!-- En vivo (rediseño): lo hecho hoy por hora, por revisar, en campo,
+           lo último que pasó y cómo va cada pareja. -->
+      <div class="ev-grid">
+        <div class="ev-hecho ds-card">
+          <div class="ev-cab">
+            <div><div class="ev-lbl">Hecho hoy</div><div class="ev-big" id="ev-total">—<small> órdenes</small></div></div>
+            <span class="ev-pill" id="ev-hora"></span>
+          </div>
+          <div class="ev-barras" id="ev-barras"></div>
+          <div class="ev-areas" id="ev-areas"></div>
         </div>
-        <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px" id="hm-rev-total">—</div>
-        <div style="font-size:12px;color:rgba(255,255,255,.75);margin-top:8px" id="hm-rev-sub">Cargando…</div>
-        <div style="height:1px;background:rgba(255,255,255,.15);margin:16px 0 12px"></div>
-        <div style="display:flex;align-items:center;gap:7px">
-          <svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0">${IC_HOME.usuarios}</svg>
-          <div style="font-size:13px;color:rgba(255,255,255,.9);font-weight:500" id="hm-campo">Cargando…</div>
+        <div class="ev-kpis">
+          <div class="ev-kpi ds-card warn" onclick="window.__router.navigateTo('areas')">
+            <div class="ev-lbl">Por revisar</div>
+            <div class="ev-kpi-n" id="hm-rev-total">—</div>
+            <div class="ev-kpi-s" id="hm-rev-sub">Cargando…</div>
+          </div>
+          <div class="ev-kpi ds-card" onclick="window.__router.navigateTo('usuarios')">
+            <div class="ev-lbl">En campo</div>
+            <div class="ev-kpi-n" id="ev-campo-n">—<small> técnicos</small></div>
+            <div class="ev-kpi-s" id="hm-campo">Cargando…</div>
+          </div>
         </div>
+      </div>
+      <div class="ev-grid2">
+        <div class="ds-card ev-feed"><div class="ev-h3">Ahora mismo</div><div id="ev-feed"><div class="ev-vacio">Cargando…</div></div></div>
+        <div class="ds-card ev-parejas"><div class="ev-h3">Parejas en campo</div><div id="ev-parejas"><div class="ev-vacio">Cargando…</div></div></div>
       </div>
 
       <div class="ds-sec">Áreas</div>
@@ -913,6 +928,72 @@ function renderHomeOficina(container, session) {
   pintarAvisoSolicitudes();
   cargarRevisiones();
   cargarPersonalHoy();
+  cargarEnVivo();
+}
+
+// ── En vivo: lo hecho hoy en todas las áreas ──────
+// Solo se leen los documentos cerrados HOY (consultas por fecha), no las
+// colecciones completas.
+const FUENTES_VIVO = [
+  { area: 'CAMBIOS',         col: 'cambios_ordenes',         fecha: 'fechaHecha', ok: o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada', quien: o => o.parejaDelDia?.length ? null : o.hechaPor, txt: o => `marcó ${o.wo ? 'WO ' + o.wo : 'NC ' + (o.nc || '')} como realizada` },
+  { area: 'Caracterizacion', col: 'caracterizacion_ordenes', fecha: 'fechaHecha', ok: o => o.estado === 'por_confirmar' || o.estado === 'confirmada', txt: o => `instaló en NC ${o.nc || o.ncTitular || ''}` },
+  { area: 'Caracterizacion', col: 'caracterizacion_retiros', fecha: 'fechaHecho', ok: o => o.estado === 'retirado' || o.estado === 'no_retirado', txt: o => o.estado === 'retirado' ? 'registró un retiro' : 'marcó un retiro como no retirado' },
+  { area: 'Factibilidades',  col: 'factibilidades_ordenes',  fecha: 'fechaHecha', ok: o => !!o.resultado, txt: o => `cerró la factibilidad ${o.orden || o.nc || ''}`.trim(), porTec: true },
+  { area: 'Reclamos',        col: 'reclamos_siget',          fecha: 'fecha',      ok: () => true, txt: o => `registró ${o.wo ? 'WO ' + o.wo : 'un reclamo'}`, porTec: true },
+];
+async function cargarEnVivo() {
+  const ini = new Date(); ini.setHours(0, 0, 0, 0);
+  const desde = firebase.firestore.Timestamp.fromDate(ini);
+  const toD = ts => ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null);
+  const eventos = [];
+  await Promise.all(FUENTES_VIVO.filter(f => areaVisible(f.area)).map(f =>
+    db.collection(f.col).where(f.fecha, '>=', desde).limit(600).get().then(snap => {
+      snap.docs.forEach(d => {
+        const o = d.data(); const t = toD(o[f.fecha]);
+        if (!t || !f.ok(o)) return;
+        const quien = f.porTec ? (o.hechaPor || o.tecnicoNombre || o.asignadoNombre || '') : (o.pareja || o.hechaPor || '');
+        eventos.push({ area: f.area, t, quien, txt: f.txt(o), pareja: f.porTec ? (o.hechaPor || o.tecnicoNombre || o.asignadoNombre || '—') : (o.pareja || '—') });
+      });
+    }).catch(e => console.warn('[home] en vivo', f.col, e.message))));
+  if (!document.getElementById('ev-total')) return;   // ya salió del inicio
+
+  const total = eventos.length;
+  document.getElementById('ev-total').innerHTML = `${total}<small> ${total === 1 ? 'orden' : 'órdenes'}</small>`;
+  const ahora = new Date();
+  const ultimaHora = eventos.filter(e => ahora - e.t < 3600000).length;
+  document.getElementById('ev-hora').textContent = ultimaHora ? `${ultimaHora} en la última hora` : 'Nada en la última hora';
+  // Barras por hora (6 a. m. a 6 p. m.)
+  const horas = Array.from({ length: 13 }, (_, i) => 6 + i);
+  const cuenta = horas.map(h => eventos.filter(e => e.t.getHours() === h).length);
+  const max = Math.max(1, ...cuenta);
+  document.getElementById('ev-barras').innerHTML = `<div class="ev-bars">${cuenta.map((n, i) => `<i class="${horas[i] === ahora.getHours() ? 'on' : n ? 'hay' : ''}" style="height:${n ? Math.round(n / max * 85) + 15 : 4}%" title="${n} a las ${((horas[i] + 11) % 12) + 1}"><span>${n || ''}</span></i>`).join('')}</div>
+    <div class="ev-bars-h">${horas.map(h => `<span>${((h + 11) % 12) + 1}</span>`).join('')}</div>`;
+  // Por área
+  const porArea = {};
+  eventos.forEach(e => { porArea[e.area] = (porArea[e.area] || 0) + 1; });
+  document.getElementById('ev-areas').innerHTML = Object.keys(porArea).sort((a, b) => porArea[b] - porArea[a])
+    .map(a => `<span><i class="dot ${AREA_INFO_HOME[a]?.cls || ''}"></i>${escapeHtml(AREA_INFO_HOME[a]?.label || a)} <b>${porArea[a]}</b></span>`).join('');
+  // Ahora mismo: lo último
+  const hace = t => { const m = Math.round((ahora - t) / 60000); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h`; };
+  const ult = [...eventos].sort((a, b) => b.t - a.t).slice(0, 6);
+  document.getElementById('ev-feed').innerHTML = ult.length ? ult.map(e => `
+    <div class="ev-it">
+      <div class="ev-av">${escapeHtml(iniciales(e.quien || '?'))}<i class="dot ${AREA_INFO_HOME[e.area]?.cls || ''}"></i></div>
+      <div class="ev-it-tx"><b>${escapeHtml(e.quien || 'Alguien')} ${escapeHtml(e.txt)}</b><span>${escapeHtml(AREA_INFO_HOME[e.area]?.label || e.area)}</span></div>
+      <span class="ev-it-h">${hace(e.t)}</span>
+    </div>`).join('') : '<div class="ev-vacio">Todavía no hay órdenes cerradas hoy.</div>';
+  // Parejas en campo
+  const grupos = {};
+  eventos.forEach(e => {
+    const k = e.area + '|' + e.pareja;
+    if (!grupos[k]) grupos[k] = { area: e.area, pareja: e.pareja, n: 0, ult: e.t };
+    grupos[k].n++; if (e.t > grupos[k].ult) grupos[k].ult = e.t;
+  });
+  const filas = Object.values(grupos).sort((a, b) => b.ult - a.ult);
+  document.getElementById('ev-parejas').innerHTML = filas.length ? `<table class="ev-tb">
+    <tr><th>Pareja</th><th>Área</th><th>Hechas</th><th>Última</th></tr>
+    ${filas.map(g => `<tr><td><b>${escapeHtml(g.pareja)}</b></td><td><i class="dot ${AREA_INFO_HOME[g.area]?.cls || ''}"></i>${escapeHtml(AREA_INFO_HOME[g.area]?.label || g.area)}</td><td>${g.n}</td><td class="mu">${hace(g.ult)}</td></tr>`).join('')}
+  </table>` : '<div class="ev-vacio">Aún nadie cerró órdenes hoy.</div>';
 }
 
 async function cargarRevisiones() {
@@ -974,8 +1055,9 @@ async function cargarPersonalHoy() {
 
     // Resumen en la tarjeta de arriba y en el acceso a Usuarios
     const campo = document.getElementById('hm-campo');
-    if (campo) campo.textContent = `${asignados.length} técnico${asignados.length !== 1 ? 's' : ''} en campo`
-      + (sinAsignar.length ? ` · ${sinAsignar.length} sin asignar` : '');
+    if (campo) campo.textContent = sinAsignar.length ? `${sinAsignar.length} sin asignar hoy` : 'Todos asignados';
+    const campoN = document.getElementById('ev-campo-n');
+    if (campoN) campoN.innerHTML = `${asignados.length}<small> técnico${asignados.length !== 1 ? 's' : ''}</small>`;
     const subU = document.getElementById('hm-sub-usuarios');
     if (subU) subU.innerHTML = sinAsignar.length
       ? `<span class="hm-pill warn">${sinAsignar.length} sin asignar hoy</span>`
