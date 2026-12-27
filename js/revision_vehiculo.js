@@ -327,32 +327,26 @@ export function pantallaPendiente(container, session, onListo) {
   const area = areaConRevision(session);
   const moto = AREAS_REVISION[area]?.tipo === 'moto';
   const id = claveHoy(session);
-  container.innerHTML = `<div class="ds-view anim-up"><div class="dev-module" id="rv-pend" style="margin-top:16px;padding:28px 20px">
-    <div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div></div></div>`;
+  container.innerHTML = `<div class="ds-view anim-up"><div id="rv-pend" style="margin-top:16px">
+    <div class="ds-card"><div class="ds-lbl" style="text-align:center;padding:28px 16px">Cargando…</div></div></div></div>`;
   const caja = container.querySelector('#rv-pend');
   let r = null, off = null, terminado = false;
   const tabsRev = AREAS_REVISION[area]?.tabs || [];
   candadosMenu(tabsRev, true);
   const listo = () => { if (terminado) return; terminado = true; off?.(); hechas_.add(id); candadosMenu(tabsRev, false); onListo?.(); };
   const pintar = () => {
+    // Rediseño "Primero lo primero": la misma tarjeta del Inicio
     const est = estadoDe(r, session);
     const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
-    const t = est === 'sin'
-      ? (moto
-        ? { tit: 'Primero, el checklist de la moto', txt: 'Antes de salir, revisa tu motocicleta y tu equipo de protección. Sin el checklist no se ven las órdenes ni el mapa.', btn: 'Llenar el checklist', id: 'rv-ir', pie: 'una por técnico al día' }
-        : esConsultaTransformadores(session)
-          ? { tit: 'Primero, la revisión del vehículo', txt: 'Antes de salir, revisa el vehículo y las herramientas. Sin ella no se abre la consulta de transformadores.', btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una al día' }
-          : { tit: 'Primero, la revisión del vehículo', txt: `Antes de salir, revisa el vehículo y las herramientas de la pareja (${esc(session.asignacionActual?.destino || '')}). Sin ella no se ${area === 'Reclamos' ? 'ven los reclamos' : 'ven las órdenes ni el mapa'}. La llena cualquiera de los dos y firman los dos.`, btn: 'Hacer la revisión', id: 'rv-ir', pie: 'una por pareja al día' })
-      : est === 'firmar'
-        ? { tit: 'Falta tu firma', txt: `${esc(r.revisadoPorNombre || 'Tu compañero')} ya hizo la revisión del vehículo. Revísala y fírmala para ver tus órdenes y el mapa.`, btn: 'Ver y firmar', id: 'rv-firmar', pie: 'firman los dos de la pareja' }
-        : { tit: 'Esperando la otra firma', txt: `Falta la firma de ${esc(nombres(faltan))} desde su teléfono. Cuando firme, se abren tus órdenes solas.`, btn: 'Ver la revisión', id: 'rv-ver', pie: 'firman los dos de la pareja' };
-    caja.innerHTML = `
-      <div style="width:64px;height:64px;border-radius:20px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;color:var(--tema-acento);background:var(--glass-in);border:1px solid var(--border-md)">${svg(moto ? ICO_MOTO : ICO_CAMION, 30)}</div>
-      <div class="dev-title" style="font-size:17px;color:var(--text)">${t.tit}</div>
-      <p style="font-size:13px">${t.txt}</p>
-      <button class="${est === 'esperar' ? 'btn-action outline' : 'btn-primary full'}" id="${t.id}" style="margin-top:16px">${t.btn}</button>
-      <div style="font-size:11px;color:var(--text-4);margin-top:10px">${esc(AREAS_REVISION[area]?.nombre || '')} · ${t.pie}</div>`;
-    caja.querySelector(`#${t.id}`).onclick = () => est === 'sin'
+    const consulta = esConsultaTransformadores(session);
+    const detalle = [
+      moto ? 'Checklist de hoy' : consulta ? 'Consulta de transformadores' : esc(session.asignacionActual?.destino || ''),
+      r?.vehiculo ? esc(r.vehiculo) : '',
+    ].filter(Boolean).join(' · ');
+    caja.innerHTML = tarjetaPrimero({ est, moto, detalle, pareja: AREAS_REVISION[area]?.por === 'pareja' && !consulta,
+      quien: esc(r?.revisadoPorNombre || ''), faltan: esc(nombres(faltan)),
+      candado: consulta ? 'La consulta se abre al terminarla' : area === 'Reclamos' ? 'Reclamos se abre al terminarla' : 'Órdenes y Mapa se abren al terminarla' });
+    caja.querySelector('#rv-primero-btn').onclick = () => est === 'sin'
       ? abrirRevisionPareja(session, nueva => { r = nueva; if (estadoDe(r, session) === 'lista') listo(); else pintar(); })
       : verHoy(session, r, nueva => { r = nueva; if (estadoDe(r, session) === 'lista') listo(); else pintar(); });
   };

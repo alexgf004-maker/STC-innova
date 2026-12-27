@@ -30,7 +30,7 @@ const svg = (d, n = 18) => `<svg viewBox="0 0 24 24" fill="none" stroke="current
  */
 export function tarjetaPrimero({ est = 'sin', moto = false, detalle = '', quien = '', faltan = '', pareja = true, candado = 'Órdenes y Mapa se abren al terminarla' }) {
   const pasos = moto ? ['Moto y km', 'Revisión', 'Equipo'] : ['Vehículo y km', 'Sí / No', 'Firmas'];
-  const hechos = est === 'firmar' ? 2 : est === 'esperar' ? 3 : 0;
+  const hechos = est === 'firmar' || est === 'esperar' ? 2 : 0;   // en las dos falta alguna firma
   const t = est === 'firmar'
     ? { tit: 'Falta tu firma', txt: `${quien || 'Tu compañero'} ya la llenó. Revisa lo que marcó y fírmala.`, btn: 'Revisar y firmar', clase: 'p' }
     : est === 'esperar'
