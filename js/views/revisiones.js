@@ -83,7 +83,7 @@ export function init(container, session) {
       <div id="rv-activa"></div>
       <div class="area-tabs" style="margin-bottom:14px">
         <button class="area-tab rv-tab" data-tab="dia">Revisiones</button>
-        <button class="area-tab rv-tab" data-tab="km">Kilometraje</button>
+        <button class="area-tab rv-tab" data-tab="km">Garaje</button>
         <button class="area-tab rv-tab" data-tab="ajustes">Ajustes</button>
       </div>
       <div id="rv-cont"></div>
@@ -342,28 +342,41 @@ function pintarKm() {
     </div>
     ${nVenc || nProx ? `<div class="rv-mant-res ${nVenc ? 'vencido' : 'proximo'}">Mantenimiento: ${[nVenc && `<b>${nVenc} vencido${nVenc !== 1 ? 's' : ''}</b>`, nProx && `<b>${nProx} próximo${nProx !== 1 ? 's' : ''}</b> (faltan ${esc(textoKm(AVISO_MANT_KM))} o menos)`].filter(Boolean).join(' · ')}. Van primero en la lista.</div>` : ''}
     <div class="flex-col gap-8">
-      ${vehs.length ? vehs.map(v => `
-        <div class="ds-card rv-km">
-          <div style="display:flex;align-items:flex-start;gap:10px">
-            <div style="flex:1;min-width:0">
-              <div style="font-size:15px;font-weight:700;color:var(--text)">${esc(v.nombre)}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}</div>
-              ${v.otrosNombres.length ? `<div style="font-size:11.5px;color:var(--text-4);margin-top:2px">También escrito como: ${esc(v.otrosNombres.join(', '))}</div>` : ''}
-              ${v.enLista ? '' : '<div style="font-size:11.5px;color:#fbbf24;margin-top:2px">No está en la lista de vehículos (lo escribieron a mano)</div>'}
-              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${v.ult ? `Último: <b style="color:var(--text)">${esc(textoKm(v.ult.km))}</b> · ${esc((v.ult.fecha || '').split('-').reverse().join('/'))} · ${esc(v.ult.nombre || '')}${v.ult.corregidoPorNombre ? ` · corregido por ${esc(v.ult.corregidoPorNombre)}` : ''}` : 'Sin último kilometraje guardado'}</div>
+      ${vehs.length ? vehs.map(v => {
+        // Garaje (rediseño): placa dibujada, cuentakilómetros, barra hasta el
+        // próximo mantenimiento y la revisión de hoy.
+        const cada = v.mant?.cada || 0;
+        const pctMant = v.em.faltan == null || !cada ? null : Math.max(0, Math.min(100, Math.round((cada - v.em.faltan) / cada * 100)));
+        const hoyRev = v.revs.find(r => r.fecha === hoy);
+        const digitos = v.kmAct == null ? '— — — — — —' : String(Math.round(v.kmAct)).padStart(6, '0').split('').join('');
+        return `
+        <div class="ds-card rv-km rv-garaje ${v.em.nivel}">
+          <div class="rv-g-cab">
+            <div class="rv-placa ${v.tipo === 'moto' ? 'moto' : ''}"><small>EL SALVADOR</small><b>${esc(v.nombre)}</b></div>
+            <div class="rv-g-info">
+              ${v.tipo === 'moto' ? '<span class="rv-tipo">Moto</span>' : ''}
+              ${v.otrosNombres.length ? `<div class="rv-g-nota">También escrito como: ${esc(v.otrosNombres.join(', '))}</div>` : ''}
+              ${v.enLista ? '' : '<div class="rv-g-nota warn">No está en la lista de vehículos (lo escribieron a mano)</div>'}
+              <div class="rv-g-hoy">${hoyRev ? `<span class="estado-badge ${fallasRevision(hoyRev).length ? 'crit' : 'ok'}">${fallasRevision(hoyRev).length ? `Hoy: ${fallasRevision(hoyRev).length} falla${fallasRevision(hoyRev).length !== 1 ? 's' : ''}` : 'Revisado hoy'}</span> <span>${esc(hoyRev.revisadoPorNombre || '')} · ${esc(horaTexto(hoyRev.revisadaEn) || '')}</span>` : '<span class="estado-badge muted">Sin revisión hoy</span>'}</div>
             </div>
+          </div>
+          <div class="rv-odo-fila">
+            <div class="rv-odo">${digitos.split('').map(d => `<i>${esc(d)}</i>`).join('')}<span>km</span></div>
+            <div class="rv-g-ult">${v.ult ? `${esc((v.ult.fecha || '').split('-').reverse().join('/'))} · ${esc(v.ult.nombre || '')}${v.ult.corregidoPorNombre ? ` · corregido por ${esc(v.ult.corregidoPorNombre)}` : ''}` : 'Sin kilometraje guardado'}</div>
             ${v.ult ? `<button class="btn-action outline" data-corregir="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Corregir</button>` : ''}
           </div>
           <div class="rv-mant ${v.em.nivel}">
             <div style="flex:1;min-width:0">
               <div style="font-size:11px;color:var(--text-4);text-transform:uppercase;letter-spacing:.04em">Mantenimiento ${BADGE[v.em.nivel]}</div>
-              <div style="font-size:12.5px;color:${v.em.nivel === 'sin' ? 'var(--text-3)' : '#fff'};margin-top:3px">${esc(v.em.texto)}</div>
+              <div style="font-size:12.5px;color:var(--text-2);margin-top:3px">${esc(v.em.texto)}</div>
+              ${pctMant != null ? `<div class="rv-mant-bar"><i style="width:${pctMant}%"></i></div>` : ''}
             </div>
             ${v.enLista ? `<button class="btn-action ${v.em.nivel === 'sin' ? a_.cls : 'outline'}" data-mant="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">${v.em.nivel === 'sin' ? 'Programar' : 'Editar'}</button>`
               : `<button class="btn-action ${a_.cls}" data-agregar="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Agregar a la lista</button>`}
           </div>
           <div class="rv-km-tot"><span>7 días <b>${esc(textoKm(v.r7) || '0 km')}</b></span><span>${DIAS_KM} días <b>${esc(textoKm(v.r30) || '0 km')}</b></span></div>
-          ${v.revs.length ? `<div class="rv-km-lista">${v.revs.slice(0, 10).map(r => `<div><span>${esc(String(r.fecha).split('-').reverse().slice(0, 2).join('/'))}</span><b>${esc(textoKm(r.kilometraje))}</b><span>${r.kmAnterior != null ? `+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))}` : '—'}</span><span>${esc(r.revisadoPorNombre || '')} · ${esc(r._area || '')}</span></div>`).join('')}</div>` : ''}
-        </div>`).join('')
+          ${v.revs.length ? `<details class="rv-g-hist"><summary>Historial (${Math.min(10, v.revs.length)})</summary><div class="rv-km-lista">${v.revs.slice(0, 10).map(r => `<div><span>${esc(String(r.fecha).split('-').reverse().slice(0, 2).join('/'))}</span><b>${esc(textoKm(r.kilometraje))}</b><span>${r.kmAnterior != null ? `+${esc(Number(r.kilometraje - r.kmAnterior).toLocaleString('es-SV'))}` : '—'}</span><span>${esc(r.revisadoPorNombre || '')} · ${esc(r._area || '')}</span></div>`).join('')}</div></details>` : ''}
+        </div>`; }).join('')
         : '<div class="dev-module"><div class="dev-title">Todavía no hay vehículos</div><p>Agrégalos en Ajustes; el kilometraje aparece cuando los técnicos hagan la revisión antes de salir.</p></div>'}
     </div>`;
   cont.querySelector('#rvk-excel').onclick = () => excelKm(vehs);
