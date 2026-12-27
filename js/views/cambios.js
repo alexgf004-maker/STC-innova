@@ -1176,7 +1176,7 @@ function metrosA(o) {
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(posTec_.lat)) * Math.cos(rad(c.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
 }
-const txtDist = m => m == null ? '' : m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+const txtDist = m => m == null ? '' : m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
 function navegarOrden(id) {
   const o = ordenes.find(x => x.id === id); const c = o && coordsOrden(o);
   if (c) window.open(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`, '_blank');

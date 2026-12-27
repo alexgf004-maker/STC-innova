@@ -315,6 +315,20 @@ function renderShell(container) {
   document.getElementById('mapa-panel')?.addEventListener('click', e => {
     if (e.target === document.getElementById('mapa-panel')) closePanel();
   });
+  // Deslizar la tarjeta: arriba la abre entera, abajo la achica o la cierra
+  (() => {
+    const pn = document.getElementById('mapa-panel');
+    if (!pn) return;
+    let y0 = null;
+    pn.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
+    pn.addEventListener('touchend', e => {
+      if (y0 == null || !pn.classList.contains('mp-desl')) return;
+      const dy = e.changedTouches[0].clientY - y0; y0 = null;
+      const sc = pn.querySelector('.panel-scroll-info');
+      if (dy < -40) pn.classList.add('mp-abierta');
+      else if (dy > 50 && (!sc || sc.scrollTop <= 0)) { if (pn.classList.contains('mp-abierta')) pn.classList.remove('mp-abierta'); else closePanel(); }
+    }, { passive: true });
+  })();
 
   // Eventos de sheets (ahora ya existen en el DOM)
   document.getElementById('btn-confirmar-zona')?.addEventListener('click', confirmarZona);
@@ -789,129 +803,96 @@ function verOrden(id) {
       titulo: o.wo ? `WO ${o.wo}` : `NC ${o.nc || '—'}`, cliente: o.cliente, direccion: o.direccion,
       fechaLectura: lect.fecha, ruta: o.unidadLectura, etiquetaRuta: 'Unidad de lectura', extra: [['NC', o.wo ? o.nc : '']],
     });
+    panel.classList.remove('mp-desl', 'mp-abierta');
     panel.classList.add('open');
     return;
   }
 
+  // Rediseño "Deslizable": primero una tarjeta corta (lo necesario para
+  // llegar y cerrar); al deslizar hacia arriba o tocar "Ver todo" se abre
+  // con todos los datos y las demás acciones, cada una con su nombre.
+  const svg = (d, n = 16, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
+  const IC = {
+    pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>',
+    nav: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    reloj: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+    ayuda: '<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+    lapiz: '<path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
+    basura: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>',
+    tel: '<path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 014.17 9.82a19.79 19.79 0 01-3.07-8.59A2 2 0 013.08 1h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L7.09 8.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>',
+    arriba: '<polyline points="18 15 12 9 6 15"/>',
+  };
+  const dato = (k, v, { ancho = false, mono = false } = {}) => v ? `<div class="mp-dato${ancho ? ' ancho' : ''}"><small>${k}</small><b${mono ? ' class="mono"' : ''}>${escapeHtml(String(v))}</b></div>` : '';
+  let dist = '';
+  try {
+    if (geoMarker_ && o.latitud && o.longitud) {
+      const m = map_.distance(geoMarker_.getLatLng(), [parseFloat(o.latitud), parseFloat(o.longitud)]);
+      if (isFinite(m)) dist = m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+    }
+  } catch (e) { dist = ''; }
+  const estado = o.estadoCampo === 'hecha' ? '<span class="estado-badge ok">Realizada</span>'
+    : o.estadoCampo === 'aprobada' ? '<span class="estado-badge ok">Confirmada</span>'
+    : o.estadoCampo === 'visita' ? '<span class="estado-badge warn">Visita</span>'
+    : '<span class="estado-badge muted">Pendiente</span>';
+  const puedeCerrar = isTecnico && (!o.estadoCampo || o.estadoCampo === 'visita');
+
   content.innerHTML = `
     <div class="panel-scroll-info">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:11px">
-      <div style="flex:1;min-width:0">
-        <div style="font-size:17px;font-weight:800;color:#fff;letter-spacing:-.01em">${escapeHtml(etiquetaOrden(o))}</div>
-        <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.85);margin-top:2px">${escapeHtml(o.cliente || '—')}</div>
-        ${o.especial ? `<div class="mapa-esp-chip"><span class="leyenda-rombo"></span>Ruta especial · ${escapeHtml(o.voltaje ? o.voltaje + 'V' : 'medidor especial')}</div>` : ''}
-        ${esTelegestionado(o) ? '<div class="mapa-tele-chip"><span class="leyenda-hex"></span>Telegestionado</div>' : ''}
-      </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
-        ${o.pareja ? `<div class="pareja-chip" style="color:${c};border-color:${c}33;background:${c}15">${o.pareja}</div>` : ''}
-        ${o.estadoCampo === 'hecha'  ? '<div class="estado-badge ok">Realizada</div>'    : ''}
-        ${o.estadoCampo === 'visita' ? '<div class="estado-badge warn">Visita</div>'     : ''}
-        ${!o.estadoCampo             ? '<div class="estado-badge muted">Pendiente</div>' : ''}
-      </div>
+    <div class="mp-cab">
+      <b>${escapeHtml(etiquetaOrden(o))}</b>${estado}
+      ${dist ? `<span class="mp-dist">${svg(IC.pin, 12)}${dist}</span>` : ''}
+    </div>
+    <div class="mp-cli">
+      <span>${escapeHtml(o.cliente || '—')}</span>
+      ${!isTecnico && o.pareja ? `<span class="pareja-chip" style="color:${c};border-color:${c}33;background:${c}15">${escapeHtml(o.pareja)}</span>` : ''}
+    </div>
+    ${o.especial || esTelegestionado(o) ? `<div class="mp-tags">
+      ${o.especial ? `<div class="mapa-esp-chip"><span class="leyenda-rombo"></span>Ruta especial · ${escapeHtml(o.voltaje ? o.voltaje + 'V' : 'medidor especial')}</div>` : ''}
+      ${esTelegestionado(o) ? '<div class="mapa-tele-chip"><span class="leyenda-hex"></span>Telegestionado</div>' : ''}
+    </div>` : ''}
+    ${o.direccion ? `<div class="mp-dir">${svg(IC.pin, 17)}<span>${escapeHtml(o.direccion)}</span></div>` : ''}
+    <div class="mp-datos">
+      ${dato('Serie medidor', o.serieActual || o.serie, { mono: true })}
+      ${dato('NC', o.nc)}
     </div>
 
-    <!-- Dirección — legible bajo el sol -->
-    ${o.direccion ? `
-    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:10px 12px;margin-bottom:11px">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-      <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.95);line-height:1.4">${escapeHtml(o.direccion)}</div>
-    </div>` : ''}
-    ${o.ubicacionAprox ? `
-    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);border-radius:11px;padding:9px 12px;margin-bottom:11px;font-size:12px;color:#fde68a;line-height:1.4">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      <span><b>Ubicación aproximada</b>: sacada de la dirección. Puede estar lejos de la casa; guíate por la dirección${o.referencia ? ' y la referencia' : ''}.</span>
-    </div>` : ''}
-
-    <!-- Info técnica -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px">
-      ${(o.serieActual || o.serie) ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Serie medidor</div>
-        <div style="font-size:15px;font-weight:700;color:var(--cm-light);font-family:monospace">${escapeHtml(o.serieActual || o.serie)}</div>
+    <div class="mp-mas">
+      ${o.ubicacionAprox ? `<div class="mp-aviso">${svg(IC.info, 15)}<span><b>Ubicación aproximada</b>: sacada de la dirección. Puede estar lejos de la casa; guíate por la dirección${o.referencia ? ' y la referencia' : ''}.</span></div>` : ''}
+      <div class="mp-datos">
+        ${dato('Marca', o.marca)}${dato('DSCT', o.dsct)}${dato('MRU', o.unidadLectura)}${dato('Tarifa', o.tarifa)}${dato('Tipo', o.woClass)}
+        ${o.referencia ? dato('Referencia', textoReferencia(o.referencia), { ancho: true }) : ''}
+        ${dato('Concepto', o.concepto, { ancho: true })}
+      </div>
+      ${o.motivoVisita ? `<div class="mp-aviso warn"><span><b>Motivo de visita</b>: ${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}</span></div>` : ''}
+      ${o.telefono ? `<a class="mp-tel" href="tel:${escapeHtml(o.telefono)}">${svg(IC.tel, 15)}${escapeHtml(o.telefono)}</a>` : ''}
+      ${puedeCerrar ? `<div class="mp-acc2">
+        ${!o.estadoCampo ? `<button onclick="window.__mapa.marcarVisita('${o.id}')">${svg(IC.reloj)}<span>Registrar visita</span></button>` : ''}
+        <button class="naranja" onclick="window.__mapa.abrirYaCambiado('${o.id}')">${svg(IC.info)}<span>Ya estaba cambiado</span></button>
+        <button class="ambar" onclick="window.__mapa.abrirPedirAyuda('${o.id}')">${svg(IC.ayuda)}<span>Pedir ayuda</span></button>
       </div>` : ''}
-      ${o.nc ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">NC</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.nc)}</div>
-      </div>` : ''}
-      ${o.marca ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Marca</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.marca)}</div>
-      </div>` : ''}
-      ${o.dsct ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DSCT</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.dsct)}</div>
-      </div>` : ''}
-      ${o.unidadLectura ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">MRU</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.unidadLectura)}</div>
-      </div>` : ''}
-      ${o.tarifa ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Tarifa</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.tarifa)}</div>
-      </div>` : ''}
-      ${o.woClass ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Tipo</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.woClass)}</div>
-      </div>` : ''}
-      ${o.referencia ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Referencia</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(textoReferencia(o.referencia))}</div>
-      </div>` : ''}
-      ${o.concepto ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Concepto</div>
-        <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtml(o.concepto)}</div>
-      </div>` : ''}
-      ${o.motivoVisita ? `<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#fbbf24;margin-bottom:3px">Motivo visita</div>
-        <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}</div>
+      ${!isTecnico ? `<div class="mp-acc2">
+        <button onclick="window.__mapa.asignarIndividual('${o.id}')">${svg(IC.lapiz)}<span>Asignar pareja</span></button>
+        <button class="rojo" onclick="window.__mapa.eliminarOrden('${o.id}')">${svg(IC.basura)}<span>Eliminar orden</span></button>
       </div>` : ''}
     </div>
-
-    ${o.telefono ? `
-    <div class="panel-orden-tel">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13">
-        <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 014.17 9.82a19.79 19.79 0 01-3.07-8.59A2 2 0 013.08 1h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L7.09 8.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>
-      </svg>
-      <a href="tel:${escapeHtml(o.telefono)}">${escapeHtml(o.telefono)}</a>
-    </div>` : ''}
     </div><!-- fin panel-scroll-info -->
 
-    <div class="panel-orden-actions panel-actions-fixed">
-      ${isTecnico && (!o.estadoCampo || o.estadoCampo === 'visita') ? `
-        <button class="btn-action cm" onclick="window.__mapa.marcarHecha('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          Realizada
-        </button>` : ''}
-      <button class="btn-action outline" onclick="window.__mapa.abrirGoogleMaps(${o.latitud},${o.longitud})">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-        Navegar
-      </button>
-      ${!isTecnico ? `
-        <button class="btn-action cm" onclick="window.__mapa.asignarIndividual('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-          Asignar pareja
-        </button>
-        <button class="icon-btn" title="Eliminar orden" style="color:#f87171;border-color:rgba(239,68,68,.3)" onclick="window.__mapa.eliminarOrden('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-        </button>` : ''}
-      ${isTecnico && !o.estadoCampo ? `
-        <button class="icon-btn" title="Registrar visita" onclick="window.__mapa.marcarVisita('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        </button>` : ''}
-      ${isTecnico && (!o.estadoCampo || o.estadoCampo === 'visita') ? `
-        <button class="icon-btn" title="Ya estaba cambiado" style="color:#fb923c;border-color:rgba(249,115,22,.3)" onclick="window.__mapa.abrirYaCambiado('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        </button>
-        <button class="icon-btn" title="Pedir ayuda" style="color:#fbbf24;border-color:rgba(251,191,36,.3)" onclick="window.__mapa.abrirPedirAyuda('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </button>` : ''}
+    <div class="panel-orden-actions panel-actions-fixed mp-acc">
+      <button class="btn-action outline" onclick="window.__mapa.abrirGoogleMaps(${Number(o.latitud) || 0},${Number(o.longitud) || 0})">${svg(IC.nav)} Navegar</button>
+      ${puedeCerrar ? `<button class="btn-action cm" onclick="window.__mapa.marcarHecha('${o.id}')">${svg(IC.check, 16, 2.6)} Realizada</button>` : ''}
+      <button class="icon-btn mp-vertodo" title="Ver todo" aria-label="Ver todo" onclick="document.getElementById('mapa-panel').classList.toggle('mp-abierta')">${svg(IC.arriba, 18)}</button>
     </div>
+    <div class="mp-pista">Desliza arriba para ver todo</div>
   `;
-
+  panel.classList.remove('mp-abierta');
+  panel.classList.add('mp-desl');
   panel.classList.add('open');
 }
 
 function closePanel() {
-  document.getElementById('mapa-panel')?.classList.remove('open');
+  document.getElementById('mapa-panel')?.classList.remove('open', 'mp-abierta');
   selectedOrden_ = null;
 }
 
@@ -1338,6 +1319,7 @@ function verContiguo(c) {
       </button>
     </div>
   `;
+  panel.classList.remove('mp-desl', 'mp-abierta');
   panel.classList.add('open');
 }
 

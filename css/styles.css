@@ -3588,3 +3588,49 @@ html[data-modo="claro"] .cm-pill.violet { color: #6d28d9; }
 html[data-modo="claro"] .cm-pill.esp { color: #a21caf; }
 html[data-modo="claro"] .cm-pill.tele { color: #0e7490; }
 html[data-modo="claro"] .estado-badge.info { color: #0369a1; }
+
+/* ── Mapa: tarjeta "Deslizable" (rediseño). Corta al tocar un punto; al
+      deslizar arriba (o con la flecha) muestra todo y las demás acciones. ── */
+.mapa-panel.mp-desl { transition: transform .3s cubic-bezier(.16,1,.3,1), max-height .3s ease; }
+.mapa-panel.mp-desl:not(.mp-abierta) { max-height: calc(48% + var(--nav-espacio, 0px)); }
+.mapa-panel.mp-desl:not(.mp-abierta) .mp-mas { display: none; }
+.mapa-panel.mp-desl.mp-abierta { max-height: calc(88% + var(--nav-espacio, 0px)); }
+.mapa-panel.mp-desl.mp-abierta .mp-pista { display: none; }
+.mapa-panel.mp-abierta .mp-vertodo svg { transform: rotate(180deg); }
+.mp-vertodo svg { transition: transform .2s; }
+.mp-cab { display: flex; align-items: center; gap: 8px; }
+.mp-cab b { font-size: 19px; font-weight: 800; letter-spacing: -.02em; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-dist { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+.mp-cli { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; }
+.mp-cli > span:first-child { font-size: 14px; font-weight: 600; color: var(--text-2); min-width: 0; }
+.mp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mp-tags > div { margin-top: 0 !important; }
+.mp-dir { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(var(--w),.07); border: 1px solid var(--border); font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--text); }
+.mp-dir svg { flex-shrink: 0; margin-top: 1px; color: var(--tema-acento); }
+.mp-datos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.mp-datos:empty { display: none; }
+.mp-dato { background: var(--glass-in); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; min-width: 0; }
+.mp-dato.ancho { grid-column: 1 / -1; }
+.mp-dato small { display: block; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-4); margin-bottom: 2px; }
+.mp-dato b { display: block; font-size: 14px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.mp-dato b.mono { font-family: ui-monospace, monospace; color: var(--tema-acento); }
+.mp-aviso { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 9px 12px; border-radius: 11px; font-size: 12.5px; line-height: 1.4;
+  background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.35); color: #fde68a; }
+.mp-aviso.warn { color: var(--text); }
+.mp-aviso.warn b { color: var(--warn-light); }
+.mp-aviso svg { flex-shrink: 0; margin-top: 1px; }
+html[data-modo="claro"] .mp-aviso { color: #78350f; background: #fef3c7; }
+.mp-tel { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--tema-acento); text-decoration: none; }
+.mp-acc2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0 4px; }
+.mp-acc2 button { display: flex; align-items: center; gap: 8px; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--glass-in); color: var(--text-2); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.mp-acc2 button svg { flex-shrink: 0; }
+.mp-acc2 button.naranja svg { color: #fb923c; } .mp-acc2 button.ambar svg { color: #fbbf24; } .mp-acc2 button.rojo { color: #f87171; }
+.mp-acc { display: grid !important; grid-template-columns: 1fr 1.3fr 46px; gap: 8px; margin-top: 12px; }
+.mp-acc:not(:has(.btn-action.cm)) { grid-template-columns: 1fr 46px; }
+.mp-acc .btn-action { height: 46px; font-size: 14px; margin: 0; }
+.mp-acc .icon-btn { width: 46px; height: 46px; }
+.mp-pista { text-align: center; font-size: 11px; color: var(--text-4); margin-top: 8px; }
+.mp-acc .btn-action.cm { background: var(--marca); color: #fff; border: none; box-shadow: var(--marca-sh); }
+.mp-cli .pareja-chip { flex-shrink: 0; white-space: nowrap; }
