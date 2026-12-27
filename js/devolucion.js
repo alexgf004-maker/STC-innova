@@ -28,7 +28,7 @@ const DIBUJOS = [
   [/conector|enchufe|terminal|empalme/, '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 01-12 0zM12 18v4"/>'],
 ];
 const CAJA = '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>';
-const dibujo = n => { const t = String(n || '').toLowerCase(); return ico((DIBUJOS.find(([r]) => r.test(t)) || [0, CAJA])[1]); };
+export const dibujo = n => { const t = String(n || '').toLowerCase(); return ico((DIBUJOS.find(([r]) => r.test(t)) || [0, CAJA])[1]); };
 
 // Series consecutivas por rango
 function expandirRango(ini, fin) {

@@ -7,6 +7,7 @@
 import { db } from '../firebase.js';
 import { toast, escapeHtml, hoyLocal, guardarConEspera } from '../ui.js';
 import { xlsxListo } from '../libs.js';
+import { abrirVale } from '../salida_vale.js';
 import { materialPendiente, abrirMaterialPendiente } from '../aviso_material.js';
 
 // ── Constantes (iguales al original) ─────────────
@@ -1871,7 +1872,7 @@ function abrirDevolucion(salida) {
   });
 }
 // ══════════════════════════════════════════════════
-// FORMULARIO DESPACHO — 2 pasos
+// NUEVA SALIDA — vale (la pantalla vive en js/salida_vale.js)
 // ══════════════════════════════════════════════════
 function abrirDespacho(solicitud=null) {
   const campanaDespacho = solicitud?.area || areaFiltro_ || 'CAMBIOS';
@@ -1880,10 +1881,9 @@ function abrirDespacho(solicitud=null) {
     responsable:solicitud?.usuarioNombre||'',
     pareja:solicitud?.parejaAcompanante||'',
     usuarioResp:'',
-    contratista:'INNOVA',
+    contratista:CONTRATISTAS[0],
     instalador:'',
-    placa:solicitud?.placaVehiculo&&PLACAS.includes(solicitud.placaVehiculo)?solicitud.placaVehiculo:(solicitud?.placaVehiculo?'__otro__':''),
-    placaOtro:solicitud?.placaVehiculo&&!PLACAS.includes(solicitud.placaVehiculo)?solicitud.placaVehiculo:'',
+    placa:solicitud?.placaVehiculo||'',
     fechaSol:hoyLocal(),
     fechaEnt:hoyLocal()
   };
@@ -1895,11 +1895,6 @@ function abrirDespacho(solicitud=null) {
     });
   }
 
-  let step=solicitud?2:1, busq='';
-  const ov=document.createElement('div');
-  ov.className='bod-flow';
-  document.body.appendChild(ov);
-
   // Carga seriales disponibles de un item (para validación en vivo). Cachea.
   async function cargarSerialesItem(itemId){
     if(serialesCache_[itemId]) return serialesCache_[itemId];
@@ -1908,401 +1903,22 @@ function abrirDespacho(solicitud=null) {
         .where('itemId','==',itemId).where('estado','==','disponible').get();
       serialesCache_[itemId]=snap.docs.map(d=>String(d.data().serial).trim());
     }catch(e){
-      console.warn('[bodega] Error cargando seriales:',e);
-      serialesCache_[itemId]=[];
+      console.warn('[bodega] Error cargando seriales:',e);   // no se guarda: se reintenta al abrirlas
     }
-    return serialesCache_[itemId];
+    return serialesCache_[itemId]||null;
   }
 
-  // Cabecera fija de cada paso (fondo sólido: el contenido pasa por debajo)
-  const cabecera=(idBack,titulo,sub)=>`
-    <div class="bod-flow-head">
-      <button class="icon-btn" id="${idBack}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="15 18 9 12 15 6"/></svg></button>
-      <div style="flex:1;min-width:0"><div class="t">${titulo}</div><div class="s">${sub}</div></div>
-    </div>`;
-  const totalPasos=()=>sel.some(s=>s.requiereSerial)?3:2;
+  const areaSalida=solicitud?.area||areaFiltro_;
+  const vale=abrirVale({
+    campana:CAMPANA_LABEL[areaSalida]||areaSalida, esCampana:esCampanaNueva,
+    area:areaSalida==='ReclamosSIGET'?'Reclamos':areaSalida,
+    hdr, sel, items:allItems_.filter(i=>i.area===areaSalida), placas:PLACAS,
+    disponible:id=>safeNum(allItems_.find(i=>i.id===id)?.stock)-reservadoPendiente(id),
+    tecnicos:tecnicos_, buscarTecnico,
+    cargarSeries:cargarSerialesItem, seriesDe:id=>serialesCache_[id]||null,
+    enviar:handleDespacho, alCerrar:renderTab,
+  });
 
-  function renderStep1(){
-    ov.innerHTML=`<div class="bod-flow-wrap">
-      ${cabecera('btn-cerrar-despacho','Nueva salida',`Paso 1 de ${totalPasos()} · Datos de la entrega`)}
-      <div class="bod-flow-body">
-        <div class="ds-card flex-col gap-12">
-          <div class="ds-sec" style="margin:0">Quién recibe</div>
-          <div class="form-field">
-            <div class="form-label">Técnico que recibe *</div>
-            <div style="position:relative">
-              <input class="form-input" id="hdr-resp" value="${escapeHtml(hdr.responsable)}" placeholder="Escribe para buscar…" autocomplete="off"/>
-              <div id="hdr-resp-lista" class="bod-ac-lista"></div>
-            </div>
-          </div>
-          ${esCampanaNueva?`
-          <div class="form-field">
-            <div class="form-label">Usuario responsable</div>
-            <input class="form-input" id="hdr-usuario" value="${escapeHtml(hdr.usuarioResp||'')}" placeholder="Usuario asignado (opcional)" autocomplete="off"/>
-          </div>
-          <div class="form-field">
-            <div class="form-label">Pareja / acompañante</div>
-            <div style="position:relative">
-              <input class="form-input" id="hdr-pareja" value="${escapeHtml(hdr.pareja)}" placeholder="Escribe para buscar…" autocomplete="off"/>
-              <div id="hdr-pareja-lista" class="bod-ac-lista"></div>
-            </div>
-          </div>`:''}
-        </div>
-        <div class="ds-card flex-col gap-12">
-          <div class="ds-sec" style="margin:0">Vehículo y fechas</div>
-          <div class="form-field">
-            <div class="form-label">Empresa contratista *</div>
-            <div class="select-row" id="hdr-cont">
-              ${CONTRATISTAS.map(c=>`<div class="select-chip ${hdr.contratista===c?'active':''}" data-val="${c}">${c}</div>`).join('')}
-            </div>
-          </div>
-          <div class="form-field">
-            <div class="form-label">Placa del vehículo</div>
-            <div class="select-row flex-wrap" id="hdr-placa">
-              ${PLACAS.map(p=>`<div class="select-chip ${hdr.placa===p?'active':''}" data-val="${p}">${p}</div>`).join('')}
-              <div class="select-chip ${hdr.placa==='__otro__'?'active':''}" data-val="__otro__">Otra</div>
-            </div>
-            <input class="form-input" id="hdr-placa-otro" style="margin-top:8px;display:${hdr.placa==='__otro__'?'':'none'}" placeholder="Ingresa la placa" value="${escapeHtml(hdr.placaOtro)}"/>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-            <div class="form-field"><div class="form-label">Fecha solicitud</div><input class="form-input" id="hdr-fsol" type="date" value="${escapeHtml(hdr.fechaSol)}"/></div>
-            <div class="form-field"><div class="form-label">Fecha entrega</div><input class="form-input" id="hdr-fent" type="date" value="${escapeHtml(hdr.fechaEnt)}"/></div>
-          </div>
-        </div>
-      </div>
-      <div class="bod-flow-foot">
-        <div id="s1-err" class="form-error" style="margin-bottom:8px"></div>
-        <button class="bod-btn-main bod-btn-full" id="btn-s1">Continuar a materiales</button>
-      </div>
-    </div>`;
-
-    setupChipsDyn(ov,'hdr-cont');
-    ov.querySelector('#btn-cerrar-despacho')?.addEventListener('click', () => { ov.remove(); renderTab(); });
-
-    // Autocompletado genérico de técnicos (reutilizable)
-    function setupAutocompleteTec(inputId, listaId) {
-      const input = ov.querySelector('#'+inputId);
-      const lista = ov.querySelector('#'+listaId);
-      if (!input || !lista) return;
-      function render(filtro) {
-        const q = safeStr(filtro,'').toLowerCase().trim();
-        const matches = tecnicos_.filter(t => safeStr(t.displayName).toLowerCase().includes(q));
-        if (!matches.length) { lista.style.display='none'; return; }
-        lista.innerHTML = matches.map(t=>`<div class="ac-opt" data-nombre="${safeH(t.displayName)}">${safeH(t.displayName)}</div>`).join('');
-        lista.style.display='block';
-        lista.querySelectorAll('.ac-opt').forEach(opt=>{
-          opt.addEventListener('click',()=>{ input.value=opt.dataset.nombre; lista.style.display='none'; });
-        });
-      }
-      input.addEventListener('focus',()=>render(input.value));
-      input.addEventListener('input',()=>render(input.value));
-      document.addEventListener('click',(e)=>{ if(input && !input.contains(e.target) && !lista.contains(e.target)) lista.style.display='none'; });
-    }
-    setupAutocompleteTec('hdr-resp','hdr-resp-lista');
-    setupAutocompleteTec('hdr-pareja','hdr-pareja-lista');
-
-
-    ov.querySelector('#hdr-placa')?.querySelectorAll('.select-chip').forEach(c=>{
-      c.addEventListener('click',()=>{ov.querySelectorAll('#hdr-placa .select-chip').forEach(x=>x.classList.remove('active'));c.classList.add('active');ov.querySelector('#hdr-placa-otro').style.display=c.dataset.val==='__otro__'?'':'none';});
-    });
-    ov.querySelector('#btn-s1').addEventListener('click',()=>{
-      const resp=ov.querySelector('#hdr-resp')?.value.trim();
-      const cont=ov.querySelector('#hdr-cont .select-chip.active')?.dataset.val;
-      const errEl=ov.querySelector('#s1-err');
-      errEl.style.display='none';
-      if(!resp||!cont){errEl.textContent='Técnico que recibe y contratista son obligatorios.';errEl.style.display='block';return;}
-      hdr.responsable=resp;hdr.contratista=cont;
-      hdr.pareja=ov.querySelector('#hdr-pareja')?.value.trim()||'';
-      hdr.usuarioResp=ov.querySelector('#hdr-usuario')?.value.trim()||'';
-      hdr.instalador='';
-      hdr.placa=ov.querySelector('#hdr-placa .select-chip.active')?.dataset.val||'';
-      hdr.placaOtro=ov.querySelector('#hdr-placa-otro').value.trim();
-      hdr.fechaSol=ov.querySelector('#hdr-fsol').value;
-      hdr.fechaEnt=ov.querySelector('#hdr-fent').value;
-      step=2;renderStep2();
-    });
-  }
-
-  function renderStep2(){
-    const itemsArea=allItems_.filter(i=>i.area===(solicitud?.area||areaFiltro_));
-    const hayserial=sel.some(s=>s.requiereSerial);
-    ov.innerHTML=`<div class="bod-flow-wrap">
-      ${cabecera('back1','Materiales',`Paso 2 de ${totalPasos()} · Toca un material para agregarlo`)}
-      <div class="bod-flow-body">
-        ${sel.length?`
-        <div class="ds-card" style="border-color:var(--bod-border)">
-          <div class="bod-sec" style="margin-bottom:10px"><div class="ds-sec" style="margin:0">Seleccionados</div><span class="bod-count">${sel.length}</span></div>
-          <div class="flex-col gap-6">
-            ${sel.map((s,idx)=>`
-              <div class="bod-sel-row">
-                <div style="flex:1;min-width:0">
-                  <div style="font-size:13px;font-weight:600;line-height:1.3">${tcH(s.name)}</div>
-                  ${s.requiereSerial?`<div style="font-size:11px;color:var(--bod-light);margin-top:2px">Requiere serial</div>`:''}
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-                  <button class="bod-qty" onclick="window.__d_dec(${idx})">−</button>
-                  <div style="min-width:36px;text-align:center;font-size:16px;font-weight:600;color:var(--bod-light)">${s.cantidad}</div>
-                  <button class="bod-qty on" onclick="window.__d_inc(${idx})">+</button>
-                  <button class="bod-qty del" onclick="window.__d_del(${idx})" title="Quitar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-                </div>
-              </div>`).join('')}
-          </div>
-        </div>`:''}
-        <div class="buscar-wrap" style="margin-bottom:0">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" style="color:var(--text-4);flex-shrink:0"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input class="buscar-input" id="bus-mat" placeholder="Buscar material, SAP o AX…" value="${busq}" autocomplete="off"/>
-        </div>
-        <div id="lista-mat" class="flex-col gap-8"></div>
-      </div>
-      <div class="bod-flow-foot">
-        <div id="s2-err" class="form-error" style="margin-bottom:8px"></div>
-        <button class="bod-btn-main bod-btn-full" id="btn-des" ${!sel.length?'disabled':''}>
-          <span id="btn-des-lbl">${!sel.length?'Agrega al menos un material':hayserial?`Continuar a seriales`:esCampanaNueva?`Enviar para aceptación · ${sel.length} material${sel.length>1?'es':''}`:`Registrar salida · ${sel.length} material${sel.length>1?'es':''}`}</span>
-        </button>
-      </div>
-    </div>`;
-
-    window.__d_del=idx=>{sel.splice(idx,1);renderStep2();};
-    window.__d_dec=idx=>{if(sel[idx].cantidad>1){sel[idx].cantidad--;}renderStep2();};
-    window.__d_inc=idx=>{if(sel[idx].cantidad<sel[idx].stock){sel[idx].cantidad++;}renderStep2();};
-
-    ov.querySelector('#back1').onclick=()=>{step=1;renderStep1();};
-    ov.querySelector('#bus-mat').addEventListener('input',e=>{busq=e.target.value;renderLista();});
-    ov.querySelector('#btn-des').addEventListener('click',()=>{
-      if(!sel.length) return;
-      if(hayserial){ step=3; renderStep3(); }
-      else handleDespacho();
-    });
-    renderLista();
-
-    function renderLista(){
-      const el=ov.querySelector('#lista-mat');
-      if(!el) return;
-      const q=busq.toLowerCase().trim();
-      const selIds=new Set(sel.map(s=>s.itemId));
-      const disponible=i=>safeNum(i.stock)-reservadoPendiente(i.id);
-      // Los que se pueden despachar primero; los sin disponible al final
-      const lista=(q?itemsArea.filter(i=>i.name.toLowerCase().includes(q)||(i.sapCode||'').includes(q)||(i.axCode||'').includes(q)):itemsArea)
-        .slice().sort((a,b)=>(disponible(a)>0?0:1)-(disponible(b)>0?0:1));
-      if(!lista.length){el.innerHTML=`<div class="dev-module"><div class="dev-title">Sin resultados</div><p>Prueba con otro nombre o código.</p></div>`;return;}
-      el.innerHTML=lista.map(item=>{
-        const ag=selIds.has(item.id);
-        const disp=disponible(item);
-        const reservado=safeNum(item.stock)-disp;
-        const sinDisp=disp<=0;
-        return `<div class="bod-mat-row ${ag?'sel':''} ${sinDisp&&!ag?'off':''}" data-item="${item.id}">
-          <div style="flex:1;min-width:0">
-            <div style="font-size:14px;font-weight:600;line-height:1.3">${tcH(item.name)}</div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
-              ${item.requiereSerial?'<span class="estado-badge muted">Serial</span>':''}
-              <span style="font-size:12px;color:${sinDisp?'var(--text-4)':'var(--text-3)'}">${Math.max(0,disp)} ${safeH(item.unit,'')} disponibles${reservado>0?` · ${reservado} reservados`:''}</span>
-            </div>
-          </div>
-          ${ag?`<span class="bod-add ok">&#10003;</span>`:sinDisp?`<span class="estado-badge crit">${item.stock>0?'Reservado':'Agotado'}</span>`:`<span class="bod-add">+</span>`}
-        </div>`;
-      }).join('');
-      el.querySelectorAll('[data-item]').forEach(row=>{
-        row.addEventListener('click',()=>{
-          const item=itemsArea.find(i=>i.id===row.dataset.item);
-          if(!item||safeNum(item.stock)-reservadoPendiente(item.id)<=0||sel.some(s=>s.itemId===item.id)) return;
-          mostrarModalCantidad(item,cant=>{
-            sel.push({itemId:item.id,name:item.name,unit:item.unit,stock:item.stock,sapCode:item.sapCode,axCode:item.axCode,cantidad:cant,requiereSerial:item.requiereSerial,modoSerial:'individual',seriales:[],serialInicio:'',serialFin:''});
-            if(item.requiereSerial) cargarSerialesItem(item.id); // precargar para validación
-            renderStep2();
-          });
-        });
-      });
-    }
-  }
-
-  // Ordena series de forma natural (por el número final)
-  // Ordena series de forma natural (por el número final)
-  // Ordena series de forma natural (por el número final)
-  function ordenarSeries(arr){
-    return arr.slice().sort((a,b)=>{
-      const na=parseInt(String(a).replace(/\D/g,''),10);
-      const nb=parseInt(String(b).replace(/\D/g,''),10);
-      if(!isNaN(na)&&!isNaN(nb)&&na!==nb) return na-nb;
-      return String(a).localeCompare(String(b));
-    });
-  }
-
-  // Busca una serie disponible a partir de lo que se escribió.
-  // Acepta dígitos parciales (ej. "087" encuentra "12345087").
-  // Devuelve {serial} | {error}
-  function resolverSerie(texto, disponibles, yaMarcadas){
-    const t = String(texto||'').trim();
-    if(!t) return {error:'vacío'};
-    const exacta = disponibles.find(x=>String(x)===t);
-    if(exacta) return {serial:exacta};
-    const cand = disponibles.filter(x=>String(x).includes(t));
-    if(cand.length===1) return {serial:cand[0]};
-    if(cand.length>1)  return {error:`La serie ${t} coincide con ${cand.length}. Escribe más dígitos.`};
-    const marcada = (yaMarcadas||[]).some(x=>String(x).includes(t));
-    if(marcada) return {error:`La serie ${t} ya la marcaste.`};
-    return {error:`La serie ${t} no está disponible en bodega.`};
-  }
-
-  function renderStep3(){
-    const conSerial=sel.filter(s=>s.requiereSerial);
-    ov.innerHTML=`<div class="bod-flow-wrap">
-      ${cabecera('back2','Seriales','Paso 3 de 3 · Marca las series que entregas')}
-
-      <div class="bod-flow-body">
-        ${conSerial.map(s=>{const idx=sel.indexOf(s);return `
-          <div class="ds-card">
-
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-              <div style="font-size:14px;font-weight:700">${tcH(s.name)}</div>
-              <div id="est-${idx}"></div>
-            </div>
-
-            <!-- Series marcadas -->
-            <div id="marc-${idx}"></div>
-
-            <!-- BLOQUE 1: rango -->
-            <div style="background:rgba(139,92,246,.05);border:1px solid rgba(139,92,246,.18);border-radius:10px;padding:10px;margin-bottom:8px">
-              <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--bod-light);margin-bottom:7px">Tomé un bloque seguido</div>
-              <div style="display:flex;gap:6px;align-items:center">
-                <input class="form-input" id="rd-${idx}" inputmode="numeric" autocomplete="off" placeholder="Del…" style="flex:1;padding:9px 10px;font-size:13px;font-family:monospace;text-align:center"/>
-                <span style="font-size:11px;color:var(--text-4)">al</span>
-                <input class="form-input" id="rh-${idx}" inputmode="numeric" autocomplete="off" placeholder="…al" style="flex:1;padding:9px 10px;font-size:13px;font-family:monospace;text-align:center"/>
-                <button class="icon-btn" id="brg-${idx}" style="width:38px;height:38px;flex-shrink:0;color:var(--bod-light);border-color:var(--bod-border);background:var(--bod-glass);font-size:18px">+</button>
-              </div>
-            </div>
-
-            <!-- BLOQUE 2: suelta -->
-            <div style="background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px">
-              <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);margin-bottom:7px">Agregar una suelta</div>
-              <div style="display:flex;gap:6px">
-                <input class="form-input" id="su-${idx}" inputmode="numeric" autocomplete="off" placeholder="Número del medidor" style="flex:1;padding:9px 10px;font-size:13px;font-family:monospace"/>
-                <button class="icon-btn" id="bsu-${idx}" style="width:38px;height:38px;flex-shrink:0;color:var(--bod-light);border-color:var(--bod-border);background:var(--bod-glass);font-size:18px">+</button>
-              </div>
-            </div>
-
-            <!-- Mensaje de resultado -->
-            <div id="msg-${idx}" style="font-size:11px;font-weight:600;margin-bottom:8px;display:none"></div>
-
-            <!-- Atajos -->
-            <div id="acc-${idx}" style="display:flex;gap:6px;flex-wrap:wrap"></div>
-          </div>`;}).join('')}
-      </div>
-
-      <div class="bod-flow-foot">
-        <div id="s3-err" class="form-error" style="margin-bottom:8px"></div>
-        <button class="bod-btn-main bod-btn-full" id="btn-des3"><span id="btn-des-lbl">${esCampanaNueva?'Enviar para aceptación':`Registrar salida · ${sel.length} item${sel.length>1?'s':''}`}</span></button>
-      </div>
-    </div>`;
-
-    const msg=(idx,texto,color)=>{
-      const el=document.getElementById(`msg-${idx}`);
-      if(!el) return;
-      if(!texto){ el.style.display='none'; return; }
-      el.textContent=texto; el.style.color=color; el.style.display='block';
-    };
-
-    // Agregar un RANGO
-    window.__d_rango=idx=>{
-      const s=sel[idx];
-      const disp=ordenarSeries(serialesCache_[s.itemId]||[]).filter(x=>!s.seriales.includes(x));
-      const elD=document.getElementById(`rd-${idx}`), elH=document.getElementById(`rh-${idx}`);
-      const a=resolverSerie(elD?.value, disp, s.seriales);
-      if(a.error){ msg(idx, a.error==='vacío'?'Escribe la serie inicial.':a.error, '#ef4444'); return; }
-      const b=resolverSerie(elH?.value, disp, s.seriales);
-      if(b.error){ msg(idx, b.error==='vacío'?'Escribe la serie final.':b.error, '#ef4444'); return; }
-
-      const i=disp.indexOf(a.serial), j=disp.indexOf(b.serial);
-      const [ini,fin] = i<=j ? [i,j] : [j,i];
-      const tramo=disp.slice(ini,fin+1);
-      s.seriales=ordenarSeries([...s.seriales, ...tramo]);
-      if(elD) elD.value=''; if(elH) elH.value='';
-      msg(idx, `Se agregaron ${tramo.length}: de la ${tramo[0]} a la ${tramo[tramo.length-1]}.`, '#22c55e');
-      pintarSerial(idx);
-    };
-
-    // Agregar una SUELTA
-    window.__d_suelta=idx=>{
-      const s=sel[idx];
-      const disp=ordenarSeries(serialesCache_[s.itemId]||[]).filter(x=>!s.seriales.includes(x));
-      const el=document.getElementById(`su-${idx}`);
-      const r=resolverSerie(el?.value, disp, s.seriales);
-      if(r.error){ msg(idx, r.error==='vacío'?'Escribe el número del medidor.':r.error, '#ef4444'); return; }
-      s.seriales=ordenarSeries([...s.seriales, r.serial]);
-      if(el){ el.value=''; el.focus(); }
-      msg(idx, `Se agregó la ${r.serial}.`, '#22c55e');
-      pintarSerial(idx);
-    };
-
-    window.__d_del=(idx,serial)=>{
-      sel[idx].seriales=sel[idx].seriales.filter(x=>x!==serial);
-      msg(idx,'',''); pintarSerial(idx);
-    };
-    window.__d_first=idx=>{
-      const s=sel[idx];
-      s.seriales=ordenarSeries(serialesCache_[s.itemId]||[]).slice(0,s.cantidad);
-      msg(idx, `Se agregaron las primeras ${s.seriales.length}.`, '#22c55e');
-      pintarSerial(idx);
-    };
-    window.__d_clear=idx=>{ sel[idx].seriales=[]; msg(idx,'',''); pintarSerial(idx); };
-
-    ov.querySelector('#back2').onclick=()=>{step=2;renderStep2();};
-    ov.querySelector('#btn-des3').addEventListener('click',handleDespacho);
-
-    conSerial.forEach(s=>{
-      const idx=sel.indexOf(s);
-      document.getElementById(`brg-${idx}`)?.addEventListener('click',()=>window.__d_rango(idx));
-      document.getElementById(`bsu-${idx}`)?.addEventListener('click',()=>window.__d_suelta(idx));
-      document.getElementById(`rh-${idx}`)?.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault();window.__d_rango(idx);} });
-      document.getElementById(`su-${idx}`)?.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault();window.__d_suelta(idx);} });
-      if(!serialesCache_[s.itemId]){
-        cargarSerialesItem(s.itemId).then(()=>{ if(step===3) pintarSerial(idx); });
-      }
-      pintarSerial(idx);
-    });
-  }
-
-  // Repinta contador, marcadas y atajos (nunca los inputs)
-  function pintarSerial(idx){
-    const s=sel[idx];
-    if(!s) return;
-    const estEl  = document.getElementById(`est-${idx}`);
-    const marcEl = document.getElementById(`marc-${idx}`);
-    const accEl  = document.getElementById(`acc-${idx}`);
-    const cache  = serialesCache_[s.itemId];
-
-    if(estEl) estEl.innerHTML = estadoHTML(s, cache);
-
-    if(marcEl){
-      marcEl.innerHTML = s.seriales.length ? `
-        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">
-          ${s.seriales.map(ser=>`
-            <div onclick="window.__d_del(${idx},'${ser}')" style="cursor:pointer;display:flex;align-items:center;gap:6px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.4);border-radius:7px;padding:6px 9px;font-family:monospace;font-size:11px;font-weight:700;color:#22c55e">
-              <span>${ser}</span><span style="color:#ef4444;font-size:12px">&#10007;</span>
-            </div>`).join('')}
-        </div>`
-        : `<div style="font-size:11px;color:var(--text-4);margin-bottom:10px">${cache ? `${cache.length} series disponibles en bodega.` : 'Cargando series…'}</div>`;
-    }
-
-    if(accEl){
-      const b=[];
-      if(cache && cache.length>=s.cantidad && !s.seriales.length)
-        b.push(`<div class="select-chip" style="font-size:10px;cursor:pointer" onclick="window.__d_first(${idx})">Tomar las primeras ${s.cantidad}</div>`);
-      if(s.seriales.length)
-        b.push(`<div class="select-chip" style="font-size:10px;cursor:pointer" onclick="window.__d_clear(${idx})">Limpiar</div>`);
-      accEl.innerHTML=b.join('');
-    }
-  }
-
-  function estadoHTML(s, cache){
-    const n = s.seriales.length;
-    if(!cache) return `<div style="font-size:11px;color:var(--text-4)">Cargando…</div>`;
-    if(cache.length < s.cantidad)
-      return `<div style="font-size:11px;font-weight:700;color:#ef4444">Solo hay ${cache.length} en bodega</div>`;
-    const base = `${n} de ${s.cantidad}`;
-    if(n === s.cantidad) return `<div style="font-size:11px;font-weight:700;color:#22c55e">&#10003; ${base}</div>`;
-    if(n > s.cantidad)   return `<div style="font-size:11px;font-weight:700;color:#ef4444">${base} · sobran ${n-s.cantidad}</div>`;
-    return `<div style="font-size:11px;font-weight:600;color:#fbbf24">${base}</div>`;
-  }
   // Valida las series de un item contra los disponibles en bodega.
   function validarSeriales(s){
     const disp=serialesCache_[s.itemId]||null;
@@ -2327,32 +1943,26 @@ function abrirDespacho(solicitud=null) {
 
   async function handleDespacho(){
     if(!sel.length) return;
-    // El error puede mostrarse en paso 2 o 3
-    const errEl=ov.querySelector('#s3-err')||ov.querySelector('#s2-err');
+    vale.ocupado(true);
+    const falla=(texto,itemConSerie)=>{ vale.ocupado(false); vale.error(texto); if(itemConSerie) vale.abrirSeries(itemConSerie); };
 
     // ── Validación de seriales (obligatoria) ──
     const conSerial=sel.filter(s=>s.requiereSerial);
     if(conSerial.length){
       // Asegurar que los seriales estén cargados
-      for(const s of conSerial){ await cargarSerialesItem(s.itemId); }
+      for(const s of conSerial){ if(!await cargarSerialesItem(s.itemId)) return falla('No se pudieron revisar las series. Revisa tu señal e intenta de nuevo.'); }
       for(const s of conSerial){
         const v=validarSeriales(s);
         if(v.lista.length!==s.cantidad){
-          if(errEl){errEl.textContent=`${tc(s.name)}: indicaste ${v.lista.length} serie(s) pero vas a entregar ${s.cantidad}.`;errEl.style.display='block';}
-          if(step!==3){step=3;renderStep3();}
-          return;
+          return falla(`${tc(s.name)}: indicaste ${v.lista.length} serie(s) pero vas a entregar ${s.cantidad}.`,s.itemId);
         }
         // Duplicados dentro de la misma entrega
         const dup=v.lista.find((x,i)=>v.lista.indexOf(x)!==i);
         if(dup){
-          if(errEl){errEl.textContent=`${tc(s.name)}: la serie ${dup} está repetida.`;errEl.style.display='block';}
-          if(step!==3){step=3;renderStep3();}
-          return;
+          return falla(`${tc(s.name)}: la serie ${dup} está repetida.`,s.itemId);
         }
         if(v.invalidos.length){
-          if(errEl){errEl.textContent=`${tc(s.name)}: la(s) serie(s) ${v.invalidos.slice(0,3).join(', ')}${v.invalidos.length>3?'…':''} no está(n) disponible(s) en bodega.`;errEl.style.display='block';}
-          if(step!==3){step=3;renderStep3();}
-          return;
+          return falla(`${tc(s.name)}: la(s) serie(s) ${v.invalidos.slice(0,3).join(', ')}${v.invalidos.length>3?'…':''} no está(n) disponible(s) en bodega.`,s.itemId);
         }
       }
     }
@@ -2371,17 +1981,11 @@ function abrirDespacho(solicitud=null) {
       const reservado=reservadoPendiente(s.itemId);
       const disp=safeNum(item?.stock)-reservado;
       if(safeNum(s.cantidad)>disp){
-        if(errEl){errEl.textContent=`${tc(s.name)}: quieres entregar ${s.cantidad} pero solo hay ${Math.max(0,disp)} disponible(s)${reservado?` (${reservado} ya reservados en despachos pendientes)`:''}.`;errEl.style.display='block';}
-        return;
+        return falla(`${tc(s.name)}: quieres entregar ${s.cantidad} pero solo hay ${Math.max(0,disp)} disponible(s)${reservado?` (${reservado} ya reservados en despachos pendientes)`:''}.`);
       }
     }
 
-    const btn=ov.querySelector('#btn-des3')||ov.querySelector('#btn-des');
-    if(errEl) errEl.style.display='none';
-    if(btn) btn.disabled=true;
-    const lbl=document.getElementById('btn-des-lbl');
-    if(lbl) lbl.innerHTML='<div class="spinner"></div>';
-    const placa=hdr.placa==='__otro__'?hdr.placaOtro:hdr.placa;
+    const placa=hdr.placa;
 
     const areaDespacho=solicitud?.area||areaFiltro_;
     const esCampanaNueva=(areaDespacho==='CAMBIOS'||areaDespacho==='AMI'||areaDespacho==='Caracterizacion'||areaDespacho==='ReclamosSIGET');
@@ -2394,10 +1998,7 @@ function abrirDespacho(solicitud=null) {
         const tecPareja=buscarTecnico(hdr.pareja);
         // Sin técnico ligado el despacho no le aparece a nadie: no se envía
         if(!tecRecibe){
-          if(errEl){errEl.textContent=`No encontré a "${hdr.responsable}" entre los técnicos de la app. Vuelve al primer paso y elígelo de la lista para que le llegue.`;errEl.style.display='block';}
-          if(btn) btn.disabled=false;
-          const l0=document.getElementById('btn-des-lbl'); if(l0) l0.textContent='Enviar para aceptación';
-          return;
+          return falla(`No encontré a "${hdr.responsable}" entre los técnicos de la app. Elígelo de la lista para que le llegue.`);
         }
         const pendData={
           area:areaDespacho,
@@ -2413,17 +2014,14 @@ function abrirDespacho(solicitud=null) {
         };
         const pendRef=await db.collection('despachos_pendientes').add(pendData);
         despachosPendientes_.unshift({id:pendRef.id,...pendData,fecha:firebase.firestore.Timestamp.now()});
-        ov.remove();
+        vale.cerrar();
         toast('Enviado al técnico para aceptación','ok');
         if(activeTab_==='solicitudes') renderSolicitudes();
         actualizarBadgeSolicitudes();
         window.__recontarSolicitudes?.();
       }catch(err){
         console.error('[bodega] Error despacho pendiente:',err);
-        if(errEl){errEl.textContent=`Error: ${err.message}`;errEl.style.display='block';}
-        if(btn) btn.disabled=false;
-        const lbl2=document.getElementById('btn-des-lbl');
-        if(lbl2) lbl2.textContent='Enviar para aceptación';
+        falla('No se pudo enviar. Revisa tu señal e intenta de nuevo.');
       }
       return;
     }
@@ -2491,21 +2089,16 @@ function abrirDespacho(solicitud=null) {
       // Limpiar caché de seriales de los items despachados (ya cambiaron)
       for(const s of sel){ if(s.requiereSerial) delete serialesCache_[s.itemId]; }
 
-      ov.remove();
+      vale.cerrar();
       toast('Salida registrada','ok');
       showMemo({...salidaData,id:ref.id,fecha:new Date()});
       renderSolicitudes();
       actualizarBadgeSolicitudes();
     }catch(err){
       console.error('[bodega] Error despacho:',err);
-      if(errEl){errEl.textContent=`Error: ${err.message}`;errEl.style.display='block';}
-      if(btn) btn.disabled=false;
-      const lbl2=document.getElementById('btn-des-lbl');
-      if(lbl2) lbl2.textContent=`Registrar salida · ${sel.length} item${sel.length>1?'es':''}`;
+      falla('No se pudo registrar. Revisa tu señal e intenta de nuevo.');
     }
   }
-
-  if(step===2) renderStep2(); else renderStep1();
 }
 
 // ── Memo oficial DELSUR ───────────────────────────

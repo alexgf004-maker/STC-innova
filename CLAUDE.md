@@ -653,6 +653,12 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 - Movimiento: `js/hoja_mapa.js`. Se abre corta y sigue al dedo; se vuelve al mapa con la X, deslizando abajo o tocando el mapa. Solo se mueve con `transform`: animar la altura se trababa en teléfonos.
 - En PC (820 px o más) sale a la derecha.
 
+### Nueva salida de bodega (el vale)
+- `js/salida_vale.js` dibuja la pantalla y llena `hdr` y `sel`; validar stock, series y guardar sigue en `handleDespacho` (js/views/bodega.js). CAMBIOS, AMI, Caracterización y Reclamos van a `despachos_pendientes` (el técnico acepta); lo demás descuenta inventario de una vez.
+- Se entrega a CUALQUIER técnico activo, no solo a las parejas de hoy (son un atajo). Quien recibe debe estar en la app (le llega el aviso); el acompañante se puede escribir a mano.
+- El botón principal dice qué falta y lleva ahí. En PC (900px o más) el catálogo queda al lado y el menú sigue a la vista; en el teléfono es una hoja.
+- Si las series no cargan no se guarda una lista vacía: se reintenta al volver a abrirlas.
+
 ### Cambiar PIN y Devolver material (pantallas completas `.aura-pant`)
 - `js/cambio_pin.js`: credencial + teclado, 3 pasos (actual, nuevo, repetir). `app.js` la abre desde el menú o como obligatoria (`users.pinChanged` falso; textos según `pinMotivo`). Si el servidor dice que el actual no es, vuelve al paso 1; sin señal no borra lo escrito.
 - `js/devolucion.js`: lista con más y menos; lo de serie abre una hoja (caja, rango, una por una). Entra con la campaña del área del técnico. Guarda en `devoluciones_pendientes` igual que siempre. AMI solo sale si no está oculta o si el técnico es de AMI.
