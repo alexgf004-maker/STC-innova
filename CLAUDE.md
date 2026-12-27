@@ -628,6 +628,7 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 
 ### Inicio del técnico ("Tablero")
 - `js/tablero.js`, igual para Cambios, Caracterización, Factibilidades, AMI, Reclamos y Consulta: meta con arco, mapa pequeño (solo se mira; "Seguir ruta" abre el mapa), cuadros de 2 en 2 y barras de la semana. Mantenimiento conserva su inicio con las jornadas.
+- El mapa pequeño va siempre en vista de calle (la oficina lo pidió), aunque el mapa grande esté en satélite.
 - El mapa pequeño usa la ubicación solo si el permiso ya estaba dado: el Inicio nunca lo pide.
 - Cuadros que llenan otros módulos: `#tb-veh` (revisión, `js/revision_vehiculo.js`) y `#tb-mat` (despachos, `home.js`). El de urgentes llama a `pedirUrgentes()` de `js/barra_mapa.js` y abre el mapa con las tarjetas.
 - Sin la revisión del día, `.rv-pend` atenúa meta y mapa.

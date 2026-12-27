@@ -130,7 +130,7 @@ export function crearTablero(container, o = {}) {
         doubleClickZoom: false, boxZoom: false, keyboard: false, zoomAnimation: false, fadeAnimation: false, preferCanvas: true });
       const ver = l => map.fitBounds(L.latLngBounds(l.map(p => [p.lat, p.lng])), { paddingTopLeft: [26, 26], paddingBottomRight: [26, 88], maxZoom: 16, animate: false });
       ver(pts);
-      capa = crearCapaBase(map, { keepBuffer: 0 });
+      capa = crearCapaBase(map, { keepBuffer: 0 }, 'calle');   // siempre calle, aunque el mapa grande esté en satélite
       const lienzo = L.canvas({ padding: 0.1 });
       const punto = (p, r, c, borde = 2) => L.circleMarker([p.lat, p.lng], { renderer: lienzo, radius: r, color: '#fff', weight: borde, fillColor: c, fillOpacity: 1, interactive: false }).addTo(map);
       const aro = (p, r, c) => L.circleMarker([p.lat, p.lng], { renderer: lienzo, radius: r, stroke: false, fillColor: c, fillOpacity: .24, interactive: false }).addTo(map);
@@ -156,7 +156,7 @@ export function crearTablero(container, o = {}) {
       if (!vivo() || !el) return;
       const ini = lunes(), hoy = (new Date().getDay() + 6) % 7, n = Array(7).fill(0);
       fechas.forEach(f => { if (f && f >= ini) { const i = (f.getDay() + 6) % 7; if (f - ini < 7.1 * 864e5) n[i]++; } });
-      const dias = [0, 1, 2, 3, 4, 5, 6].filter(i => i < 5 || n[i] || i === hoy), max = Math.max(1, ...n), total = n.reduce((a, b) => a + b, 0);
+      const dias = [0, 1, 2, 3, 4, 5, 6].filter(i => i < 5 || n[i] || i === hoy || (i === 5 && hoy === 6)), max = Math.max(1, ...n), total = n.reduce((a, b) => a + b, 0);
       el.innerHTML = `<div class="tb-lbl">Tu semana<em>${total}</em></div>
         <div class="tb-barras" role="img" aria-label="${dias.map(i => `${['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][i]} ${n[i]}`).join(', ')}">${dias.map(i =>
           `<div class="${i === hoy ? 'hoy' : ''}"><i class="${n[i] ? '' : 'cero'}" style="height:${n[i] ? Math.round(10 + n[i] / max * 34) : 5}px"></i>${'LMMJVSD'[i]}</div>`).join('')}</div>`;

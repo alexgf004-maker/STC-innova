@@ -15,9 +15,10 @@ function guardada() {
   try { return localStorage.getItem(CLAVE) === 'satelite' ? 'satelite' : 'calle'; } catch { return 'calle'; }
 }
 
-/** Crea la capa base en el mapa y la devuelve (con .cambiar() y .tipo()). */
-export function crearCapaBase(map, extra = {}) {
-  let tipo = guardada();
+/** Crea la capa base en el mapa y la devuelve (con .cambiar() y .tipo()).
+ *  fija: 'calle' | 'satelite' para no seguir la elección guardada (mapa pequeño del Inicio). */
+export function crearCapaBase(map, extra = {}, fija = null) {
+  let tipo = fija || guardada();
   const capa = L.tileLayer(URLS[tipo], {
     maxZoom: 20, attribution: '© Google', keepBuffer: 4,
     errorTileUrl: TRANSPARENTE, className: 'capa-base', ...extra,
