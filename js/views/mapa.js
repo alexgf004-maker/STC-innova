@@ -9,7 +9,8 @@
  */
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
-import { engancharHoja, mostrarPunto, alternarHoja, PISTA } from '../hoja_mapa.js';
+import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
+import { cabeza, placa, lugar, lista, accesos, aviso, estado, telefono, metros, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { suscribir, leer } from '../vivo.js';
@@ -353,7 +354,7 @@ function renderShell(container) {
     });
   });
 
-  window.__mapa = { verTodo: () => alternarHoja(document.getElementById('mapa-panel')), verOrden, marcarHecha, marcarVisita, abrirGoogleMaps, confirmarRealizada, confirmarVisita, asignarIndividual, confirmarIndividual, confirmarZona, cancelarZona, abrirYaCambiado, abrirPedirAyuda, abrirGenerarOrden, buscarContiguos, limpiarContiguos, eliminarOrden };
+  window.__mapa = { verOrden, marcarHecha, marcarVisita, abrirGoogleMaps, confirmarRealizada, confirmarVisita, asignarIndividual, confirmarIndividual, confirmarZona, cancelarZona, abrirYaCambiado, abrirPedirAyuda, abrirGenerarOrden, buscarContiguos, limpiarContiguos, eliminarOrden };
 
   // onSnapshot ya maneja actualizaciones en tiempo real
   // Este listener es fallback para cambios desde cambios.js
@@ -792,86 +793,59 @@ function verOrden(id) {
     return;
   }
 
-  // Rediseño "Deslizable": primero una tarjeta corta (lo necesario para
-  // llegar y cerrar); al deslizar hacia arriba o tocar "Ver todo" se abre
-  // con todos los datos y las demás acciones, cada una con su nombre.
-  const svg = (d, n = 16, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" width="${n}" height="${n}">${d}</svg>`;
-  const IC = {
-    pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>',
-    nav: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
-    check: '<polyline points="20 6 9 17 4 12"/>',
-    reloj: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
-    info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
-    ayuda: '<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
-    lapiz: '<path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
-    basura: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>',
-    tel: '<path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 014.17 9.82a19.79 19.79 0 01-3.07-8.59A2 2 0 013.08 1h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L7.09 8.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>',
-    arriba: '<polyline points="18 15 12 9 6 15"/>',
-  };
-  const dato = (k, v, { ancho = false, mono = false } = {}) => v ? `<div class="mp-dato${ancho ? ' ancho' : ''}"><small>${k}</small><b${mono ? ' class="mono"' : ''}>${escapeHtml(String(v))}</b></div>` : '';
+  // Diseño "Placa del medidor" (js/ficha_mapa.js): corta con lo necesario para
+  // llegar, comparar el medidor y cerrar; al deslizar, el resto de los datos.
   let dist = '';
   try {
-    if (geoMarker_ && o.latitud && o.longitud) {
-      const m = map_.distance(geoMarker_.getLatLng(), [parseFloat(o.latitud), parseFloat(o.longitud)]);
-      if (isFinite(m)) dist = m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
-    }
+    if (geoMarker_ && o.latitud && o.longitud) dist = metros(map_.distance(geoMarker_.getLatLng(), [parseFloat(o.latitud), parseFloat(o.longitud)]));
   } catch (e) { dist = ''; }
-  const estado = o.estadoCampo === 'hecha' ? '<span class="estado-badge ok">Realizada</span>'
-    : o.estadoCampo === 'aprobada' ? '<span class="estado-badge ok">Confirmada</span>'
-    : o.estadoCampo === 'visita' ? '<span class="estado-badge warn">Visita</span>'
-    : '<span class="estado-badge muted">Pendiente</span>';
+  const est = o.estadoCampo === 'hecha' ? estado('Realizada', 'ok')
+    : o.estadoCampo === 'aprobada' ? estado('Confirmada', 'ok')
+    : o.estadoCampo === 'visita' ? estado('Visita', 'warn')
+    : 'Pendiente';
   const puedeCerrar = isTecnico && (!o.estadoCampo || o.estadoCampo === 'visita');
+  const etiqueta = etiquetaOrden(o);
+  const ref = o.referencia ? textoReferencia(o.referencia) : '';
 
   content.innerHTML = `
+    ${cabeza({ titulo: o.cliente || etiqueta, sub: [
+      o.cliente ? etiqueta : '',
+      o.nc && !etiqueta.includes(String(o.nc)) ? `NC ${o.nc}` : '',
+      est,
+      !isTecnico ? (o.pareja ? { html: `<em class="fm-par" style="--c:${c}">${escapeHtml(o.pareja)}</em>` } : estado('Sin asignar', 'warn')) : '',
+    ] })}
     <div class="panel-scroll-info">
     <div class="hoja-corta" data-clave="${escapeHtml(o.id)}">
-    <div class="mp-cab">
-      <b>${escapeHtml(etiquetaOrden(o))}</b>${estado}
-      ${dist ? `<span class="mp-dist">${svg(IC.pin, 12)}${dist}</span>` : ''}
-    </div>
-    <div class="mp-cli">
-      <span>${escapeHtml(o.cliente || '—')}</span>
-      ${!isTecnico && o.pareja ? `<span class="pareja-chip" style="color:${c};border-color:${c}33;background:${c}15">${escapeHtml(o.pareja)}</span>` : ''}
-    </div>
-    ${o.especial || esTelegestionado(o) ? `<div class="mp-tags">
-      ${o.especial ? `<div class="mapa-esp-chip"><span class="leyenda-rombo"></span>Ruta especial · ${escapeHtml(o.voltaje ? o.voltaje + 'V' : 'medidor especial')}</div>` : ''}
-      ${esTelegestionado(o) ? '<div class="mapa-tele-chip"><span class="leyenda-hex"></span>Telegestionado</div>' : ''}
-    </div>` : ''}
-    ${o.direccion ? `<div class="mp-dir">${svg(IC.pin, 17)}<span>${escapeHtml(o.direccion)}</span></div>` : ''}
-    <div class="mp-datos">
-      ${dato('Serie medidor', o.serieActual || o.serie, { mono: true })}
-      ${dato('NC', o.nc)}
-    </div>
-
+      ${placa({ numero: o.serieActual || o.serie, detalle: [o.marca, o.tarifa ? `Tarifa ${o.tarifa}` : ''] })}
+      ${o.especial || esTelegestionado(o) ? `<div class="mp-tags">
+        ${o.especial ? `<div class="mapa-esp-chip"><span class="leyenda-rombo"></span>Ruta especial · ${escapeHtml(o.voltaje ? o.voltaje + 'V' : 'medidor especial')}</div>` : ''}
+        ${esTelegestionado(o) ? '<div class="mapa-tele-chip"><span class="leyenda-hex"></span>Telegestionado</div>' : ''}
+      </div>` : ''}
+      ${lugar({ direccion: o.direccion, detalle: [dist, ref], lat: o.latitud, lng: o.longitud })}
     </div><!-- fin hoja-corta -->
     <div class="hoja-mas">
-      ${o.ubicacionAprox ? `<div class="mp-aviso">${svg(IC.info, 15)}<span><b>Ubicación aproximada</b>: sacada de la dirección. Puede estar lejos de la casa; guíate por la dirección${o.referencia ? ' y la referencia' : ''}.</span></div>` : ''}
-      <div class="mp-datos">
-        ${dato('Marca', o.marca)}${dato('DSCT', o.dsct)}${dato('MRU', o.unidadLectura)}${dato('Tarifa', o.tarifa)}${dato('Tipo', o.woClass)}
-        ${o.referencia ? dato('Referencia', textoReferencia(o.referencia), { ancho: true }) : ''}
-        ${dato('Concepto', o.concepto, { ancho: true })}
-      </div>
-      ${o.motivoVisita ? `<div class="mp-aviso warn"><span><b>Motivo de visita</b>: ${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}</span></div>` : ''}
-      ${o.telefono ? `<a class="mp-tel" href="tel:${escapeHtml(o.telefono)}">${svg(IC.tel, 15)}${escapeHtml(o.telefono)}</a>` : ''}
-      ${puedeCerrar ? `<div class="mp-acc2">
-        ${!o.estadoCampo ? `<button onclick="window.__mapa.marcarVisita('${o.id}')">${svg(IC.reloj)}<span>Registrar visita</span></button>` : ''}
-        <button class="naranja" onclick="window.__mapa.abrirYaCambiado('${o.id}')">${svg(IC.info)}<span>Ya estaba cambiado</span></button>
-        <button class="ambar" onclick="window.__mapa.abrirPedirAyuda('${o.id}')">${svg(IC.ayuda)}<span>Pedir ayuda</span></button>
-      </div>` : ''}
-      ${!isTecnico ? `<div class="mp-acc2">
-        <button onclick="window.__mapa.asignarIndividual('${o.id}')">${svg(IC.lapiz)}<span>Asignar pareja</span></button>
-        <button class="rojo" onclick="window.__mapa.eliminarOrden('${o.id}')">${svg(IC.basura)}<span>Eliminar orden</span></button>
-      </div>` : ''}
+      ${o.ubicacionAprox ? aviso(`<b>Ubicación aproximada</b>: sacada de la dirección. Puede estar lejos de la casa; guíate por la dirección${o.referencia ? ' y la referencia' : ''}.`) : ''}
+      ${o.motivoVisita ? aviso(`<b>Motivo de visita</b>: ${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}`, 'warn') : ''}
+      ${lista([
+        ref.length > 60 ? ['Referencia', ref] : null,
+        ['Concepto', o.concepto], ['MRU', o.unidadLectura], ['DSCT', o.dsct], ['Tipo', o.woClass],
+        ['Teléfono', telefono(o.telefono)],
+      ])}
+      ${accesos(puedeCerrar ? [
+        !o.estadoCampo && { icono: 'reloj', texto: 'Registrar visita', clic: `window.__mapa.marcarVisita('${o.id}')` },
+        { icono: 'cambio', texto: 'Ya estaba cambiado', tono: 'ambar', clic: `window.__mapa.abrirYaCambiado('${o.id}')` },
+        { icono: 'ayuda', texto: 'Pedir ayuda', tono: 'rojo', clic: `window.__mapa.abrirPedirAyuda('${o.id}')` },
+      ] : [])}
     </div>
     </div><!-- fin panel-scroll-info -->
 
     <div class="hoja-pie">
-    <div class="panel-orden-actions panel-actions-fixed mp-acc">
-      <button class="btn-action outline" onclick="window.__mapa.abrirGoogleMaps(${Number(o.latitud) || 0},${Number(o.longitud) || 0})">${svg(IC.nav)} Navegar</button>
-      ${puedeCerrar ? `<button class="btn-action cm" onclick="window.__mapa.marcarHecha('${o.id}')">${svg(IC.check, 16, 2.6)} Realizada</button>` : ''}
-      <button class="icon-btn mp-vertodo" title="Ver todo" aria-label="Ver todo" onclick="window.__mapa.verTodo()">${svg(IC.arriba, 18)}</button>
-    </div>
-    ${PISTA}
+      ${puedeCerrar ? `<button class="fm-btn marca" onclick="window.__mapa.marcarHecha('${o.id}')">${icono('check', 18, 2.8)}Realizada</button>` : ''}
+      ${!isTecnico ? `<div class="fm-fila">
+        <button class="fm-btn marca" onclick="window.__mapa.asignarIndividual('${o.id}')">${icono('persona')}${o.pareja ? 'Cambiar pareja' : 'Asignar pareja'}</button>
+        <button class="fm-btn rojo solo" title="Eliminar orden" aria-label="Eliminar orden" onclick="window.__mapa.eliminarOrden('${o.id}')">${icono('basura')}</button>
+      </div>` : ''}
+      ${PISTA}
     </div>
   `;
   panel.classList.add('mp-desl');
@@ -1318,28 +1292,12 @@ function verContiguo(c) {
   const etiqueta = esCentro ? 'NC buscado'
     : c.offset < 0 ? Math.abs(c.offset) + ' antes en la ruta'
     : c.offset + ' después en la ruta';
-  const colorEtiqueta = esCentro ? 'var(--cm-light)' : '#fbbf24';
 
   content.innerHTML = `
-    <div class="panel-orden-header">
-      <div style="flex:1;min-width:0">
-        <div class="panel-orden-wo">NC ${escapeHtml(c.nc)}</div>
-        <div class="panel-orden-cliente">${escapeHtml(c.nombre || '—')}</div>
-        <div class="panel-orden-dir">${escapeHtml(c.direccion || '')}</div>
-      </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
-        <div class="pareja-chip" style="color:${colorEtiqueta};border-color:${colorEtiqueta}33;background:${colorEtiqueta}15">${etiqueta}</div>
-      </div>
-    </div>
-    <div class="panel-detail-grid">
-      ${c.aparato ? `<div class="panel-detail-item"><div class="panel-detail-key">Medidor</div><div class="panel-detail-val" style="font-family:monospace;font-weight:700;color:var(--cm-light)">${c.aparato}</div></div>` : ''}
-      ${c.marca ? `<div class="panel-detail-item"><div class="panel-detail-key">Marca</div><div class="panel-detail-val">${escapeHtml(c.marca)}</div></div>` : ''}
-    </div>
-    <div class="panel-orden-actions">
-      <button class="btn-action outline" onclick="window.__mapa.abrirGoogleMaps(${c.lat},${c.lng})">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-        Navegar
-      </button>
+    ${cabeza({ titulo: c.nombre || `NC ${c.nc}`, sub: [c.nombre ? `NC ${c.nc}` : '', estado(etiqueta, esCentro ? 'on' : 'warn')] })}
+    <div class="panel-scroll-info">
+      ${placa({ numero: c.aparato, detalle: [c.marca] })}
+      ${lugar({ direccion: c.direccion, lat: c.lat, lng: c.lng })}
     </div>
   `;
   panel.classList.remove('mp-desl', 'mp-abierta');

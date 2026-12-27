@@ -622,6 +622,11 @@ Logo con degradado azul-cian (`#3b82f6→#22d3ee`) con sombra, botón de
 ingresar sólido con el mismo degradado (antes era outline vacío — se
 cambió a sólido para que se sintiera más "premium"/invitante).
 
+### Ventana de la orden en los mapas ("Placa del medidor")
+- Contenido: `js/ficha_mapa.js` (cabeza, placa, lugar, lista, accesos). Cambios, Caracterización (instalaciones y retiros, técnico y oficina) y Factibilidades usan las mismas piezas; en Factibilidades la placa es el plazo. No volver a las cajitas iguales: lo que se compara en campo es el número del medidor, por eso va grande y arriba.
+- Movimiento: `js/hoja_mapa.js`. Se abre corta y sigue al dedo; se vuelve al mapa con la X, deslizando abajo o tocando el mapa. Solo se mueve con `transform`: animar la altura se trababa en teléfonos.
+- En PC (820 px o más) sale a la derecha.
+
 ## Pendientes de fondo conocidos (no resueltos, anotados a propósito)
 
 

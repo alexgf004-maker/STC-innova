@@ -13,6 +13,7 @@
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
+import { cabeza, placa, lugar, lista, accesos, aviso, estado, telefono, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { tecnicosActivos } from '../vivo.js';
 import { suscribirAbiertas, suscribirConfig, META_DEFECTO, AREA, aplicarModoAtrasadas } from '../factibilidades_comun.js';
@@ -463,91 +464,50 @@ function verOrden(id) {
   const actua = puedeActuar(o, session_);
   const fmt = v => { const d = aFecha(v); return d ? d.toLocaleString('es-SV', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; };
   const visitas = (Array.isArray(o.visitas) ? o.visitas : []).slice().sort((a, b) => (aFecha(b.fecha) || 0) - (aFecha(a.fecha) || 0));
-  const fila = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:3px"><span style="color:var(--text-3)">${k}</span><span style="color:var(--text);text-align:right">${v}</span></div>`;
   const { dias, color } = sem(o);
   const s = color ? SEMAFORO[color] : null;
   const lib = aFecha(o.fechaLiberacion);
+  const v = vencimiento(o, cfg_.festivosSet);
+  const ref = o.referencia ? textoReferencia(o.referencia) : '';
+  const porPadron = o.ubicacionFuente === 'padron';
   document.getElementById('mapa-panel-content').innerHTML = `
+    ${cabeza({ titulo: o.cliente || o.numeroOrden, sub: [
+      o.cliente && o.numeroOrden ? `Orden ${o.numeroOrden}` : '',
+      o.estado === 'visita' ? estado('Sin acceso', 'warn') : '',
+      o.revision === 'devuelta' ? estado('Devuelta', 'crit') : '',
+      foco_?.cercanasIds.has(o.id) ? estado('Cercana', 'on') : '',
+      role_ !== 'tecnico' ? (o.asignadoNombre || estado('Sin asignar', 'warn')) : '',
+    ] })}
     <div class="panel-scroll-info">
-      <div class="hoja-corta" data-clave="${esc(o.id)}">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:11px">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:17px;font-weight:800;color:var(--text);letter-spacing:-.01em">${esc(o.numeroOrden || '—')}</div>
-          ${o.cliente ? `<div style="font-size:13px;font-weight:500;color:var(--text-2);margin-top:2px">${esc(o.cliente)}</div>` : ''}
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
-          ${o.estado === 'visita' ? '<div class="estado-badge warn">Sin acceso</div>' : ''}
-          ${o.revision === 'devuelta' ? '<div class="estado-badge crit">Devuelta</div>' : ''}
-          ${foco_?.cercanasIds.has(o.id) ? '<div class="estado-badge" style="color:#a78bfa;border-color:rgba(167,139,250,.45);background:rgba(139,92,246,.15)">Cercana</div>' : ''}
-        </div>
-      </div>
-      ${o.revision === 'devuelta' && o.motivoDevolucion ? `<div style="font-size:12px;line-height:1.45;color:var(--crit-light);background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.4);border-radius:10px;padding:8px 10px;margin:-2px 0 11px"><b>Devuelta por ${esc(o.devueltaPor || 'la oficina')}:</b> ${esc(o.motivoDevolucion)}</div>` : ''}
-      ${foco_?.cercanasIds.has(o.id) ? `<div style="font-size:12px;color:#a78bfa;margin:-4px 0 11px">Está cerca de una de tus ${foco_.nivel === 'rojo' ? 'atrasadas' : 'por vencer'}: aprovecha y hazla de paso.</div>` : ''}
-      <div style="display:flex;align-items:center;gap:12px;border-radius:12px;padding:10px 12px;margin-bottom:11px;background:${s ? s.color + '1f' : 'var(--glass)'};border:1px solid ${s ? s.color + '66' : 'var(--border)'}">
-        <div style="font-size:30px;font-weight:600;line-height:1;color:${s ? s.color : 'var(--text)'}">${dias ?? '—'}</div>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:700;color:var(--text)">${dias == null ? 'Sin fecha de liberación' : `día${dias !== 1 ? 's' : ''} hábil${dias !== 1 ? 'es' : ''} · ${s.texto}`}</div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:2px">${lib ? 'Liberada el ' + lib.toLocaleDateString('es-SV', { weekday: 'short', day: 'numeric', month: 'short' }) : ''}</div>
-          ${(() => { const v = vencimiento(o, cfg_.festivosSet); return v.estado ? `<div style="font-size:13px;font-weight:800;margin-top:4px;color:${v.estado === 'vencida' ? 'var(--crit-light)' : v.estado === 'hoy' ? 'var(--warn-light)' : 'var(--warn-light)'}">${esc(textoVence(v, cfg_.festivosSet))}</div>` : ''; })()}
-        </div>
-      </div>
-      ${o.direccion ? `
-      <div class="ds-hilite" style="display:flex;align-items:flex-start;gap:8px;margin-bottom:11px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-        <div style="font-size:13px;font-weight:500;color:var(--text);line-height:1.4">${esc(o.direccion)}</div>
-      </div>` : ''}
-      </div>
-      <div class="hoja-mas">
-      ${o.ubicacionAprox && !o.coordCorregida ? `
-      <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);border-radius:11px;padding:9px 12px;margin-bottom:11px;font-size:12px;color:var(--warn-light);line-height:1.4">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        <span>${o.ubicacionFuente === 'padron'
-          ? `<b>Ubicación aproximada</b>: junto al ${esc(o.ubicacionNivel || 'punto de referencia')}. Guíate por la referencia; estando en el sitio, corrige la ubicación.`
-          : `<b>Ubicación aproximada</b>${o.ubicacionNivel ? ` (a nivel de ${esc(o.ubicacionNivel)})` : ''}: sacada de la dirección. Guíate por la dirección y la referencia; estando en el sitio, corrige la ubicación.`}</span>
-      </div>` : ''}
-      ${o.referencia || o.telefono || o.claseActividad ? `
-      <div style="padding:10px 12px;background:var(--glass);border:1px solid var(--border);border-radius:10px;margin-bottom:11px">
-        ${o.claseActividad ? fila('Tipo', esc(o.claseActividad)) : ''}
-        ${o.referencia ? fila('Referencia', esc(textoReferencia(o.referencia))) : ''}
-        ${o.telefono ? fila('Teléfono', `<a href="tel:${esc(o.telefono)}" style="color:#3b82f6">${esc(o.telefono)}</a>`) : ''}
-      </div>` : ''}
-      ${role_ !== 'tecnico' ? `<div style="font-size:12px;color:var(--text-3);margin-bottom:11px">Asignada a <b style="color:${o.asignadoNombre ? 'var(--text)' : 'var(--warn-light)'}">${esc(o.asignadoNombre || 'nadie')}</b>${o.asignacionManual ? ' · reasignada en la app' : ''}</div>` : ''}
-      ${visitas.length ? `
-      <div style="padding:10px 12px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);border-radius:10px;margin-bottom:11px">
-        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--warn-light);margin-bottom:6px">Visitas sin acceso (${visitas.length})</div>
-        ${visitas.map(v => `<div style="font-size:12px;color:var(--text);margin-bottom:4px"><span style="color:var(--text-3)">${fmt(v.fecha)} · ${esc(v.tecnico || '')}</span><br>${esc(v.observacion || '')}</div>`).join('')}
-      </div>` : ''}
-      ${o.coordCorregida ? `
-      <div style="padding:10px 12px;background:var(--glass);border:1px solid var(--border);border-radius:10px;margin-bottom:11px">
-        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--fb-light);margin-bottom:6px">Ubicación corregida</div>
-        ${fila('Por', esc(o.corregidaPor || ''))}
-        ${o.fechaCorreccion ? fila('Cuándo', fmt(o.fechaCorreccion)) : ''}
-      </div>` : ''}
-      </div>
+    <div class="hoja-corta" data-clave="${esc(o.id)}">
+      ${placa({ etiqueta: 'Plazo', ic: 'reloj', color: s ? s.color : '',
+        numero: dias == null ? 'Sin fecha' : `${dias} día${dias !== 1 ? 's' : ''} hábil${dias !== 1 ? 'es' : ''}`,
+        detalle: [s ? s.texto : '', v.estado ? { html: `<b>${esc(textoVence(v, cfg_.festivosSet))}</b>` } : '', lib ? 'Liberada el ' + lib.toLocaleDateString('es-SV', { weekday: 'short', day: 'numeric', month: 'short' }) : ''] })}
+      ${o.revision === 'devuelta' && o.motivoDevolucion ? aviso(`<b>Devuelta por ${esc(o.devueltaPor || 'la oficina')}:</b> ${esc(o.motivoDevolucion)}`, 'crit') : ''}
+      ${lugar({ direccion: o.direccion, detalle: [ref], lat, lng })}
+    </div>
+    <div class="hoja-mas">
+      ${foco_?.cercanasIds.has(o.id) ? aviso(`Está cerca de una de tus ${foco_.nivel === 'rojo' ? 'atrasadas' : 'por vencer'}: aprovecha y hazla de paso.`) : ''}
+      ${o.ubicacionAprox && !o.coordCorregida ? aviso(porPadron
+        ? `<b>Ubicación aproximada</b>: junto al ${esc(o.ubicacionNivel || 'punto de referencia')}. Guíate por la referencia; estando en el sitio, corrige la ubicación.`
+        : `<b>Ubicación aproximada</b>${o.ubicacionNivel ? ` (a nivel de ${esc(o.ubicacionNivel)})` : ''}: sacada de la dirección. Guíate por la dirección y la referencia; estando en el sitio, corrige la ubicación.`) : ''}
+      ${visitas.map(x => aviso(`<b>Sin acceso</b> · ${fmt(x.fecha)} · ${esc(x.tecnico || '')}${x.observacion ? '<br>' + esc(x.observacion) : ''}`, 'warn')).join('')}
+      ${lista([
+        ref.length > 60 ? ['Referencia', ref] : null,
+        ['Tipo', o.claseActividad],
+        role_ !== 'tecnico' ? ['Asignada a', (o.asignadoNombre || 'Nadie') + (o.asignacionManual ? ' (reasignada en la app)' : '')] : null,
+        o.coordCorregida ? ['Ubicación corregida', [o.corregidaPor, o.fechaCorreccion ? fmt(o.fechaCorreccion) : ''].filter(Boolean).join(' · ') || 'Sí'] : null,
+        ['Teléfono', telefono(o.telefono)],
+      ])}
+      ${accesos(actua ? [{ icono: 'gps', texto: 'Corregir ubicación con mi GPS', clic: `window.__fbMapa.gps('${o.id}')` }] : [])}
+    </div>
     </div>
     <div class="hoja-pie">
-    <div class="panel-orden-actions panel-actions-fixed">
-      ${actua ? `
-      <button class="btn-action fb" onclick="window.__fbMapa.resultado('${o.id}')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        Resultado
-      </button>` : ''}
-      <button class="btn-action outline" onclick="window.__fbMapa.abrirGoogleMaps(${lat},${lng})">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-        Navegar
-      </button>
-      ${role_ !== 'tecnico' ? `
-      <button class="btn-action fb" onclick="window.__fbMapa.reasignar('${o.id}')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        Reasignar
-      </button>` : ''}
-      ${actua ? `
-      <button class="btn-action outline" style="flex-basis:100%" onclick="window.__fbMapa.gps('${o.id}')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-        Corregir ubicación con mi GPS
-      </button>` : ''}
-    </div>
-    ${PISTA}
+      ${actua || role_ !== 'tecnico' ? `<div class="fm-fila">
+        ${actua ? `<button class="fm-btn marca" onclick="window.__fbMapa.resultado('${o.id}')">${icono('check', 18, 2.8)}Resultado</button>` : ''}
+        ${role_ !== 'tecnico' ? `<button class="fm-btn${actua ? '' : ' marca'}" onclick="window.__fbMapa.reasignar('${o.id}')">${icono('persona')}Reasignar</button>` : ''}
+      </div>` : ''}
+      ${PISTA}
     </div>`;
   const panel = document.getElementById('mapa-panel');
   panel.classList.add('open');

@@ -2,7 +2,7 @@
  * hoja_mapa.js — Ventana "Deslizable" de la orden sobre el mapa (Cambios,
  * Caracterización y Factibilidades). Sigue al dedo:
  *   - se abre CORTA (lo necesario) y deja ver el mapa;
- *   - deslizar arriba, o la flecha: se ve todo;
+ *   - deslizar arriba, o tocar la pista o la rayita: se ve todo;
  *   - deslizar abajo: vuelve a la corta y, otra vez, se cierra.
  * Para volver al mapa: la X, deslizar abajo o tocar el mapa (nunca lo tapa entero).
  *
@@ -15,12 +15,11 @@
  *
  *   engancharHoja(hoja, { cerrar })   una sola vez, al crear la vista
  *   mostrarPunto(map, latlng, hoja)   corre el mapa si la ventana tapa el punto
- *   alternarHoja(hoja)                la flecha "Ver todo"
  *   PISTA                             texto de ayuda para el pie
  */
 const EQUIS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 const GRANDE = 'mp-abierta';
-export const PISTA = '<div class="hoja-pista"><span>Desliza arriba para ver todo</span><span>Desliza abajo para volver al mapa</span></div>';
+export const PISTA = '<button type="button" class="hoja-pista"><span>Desliza arriba para ver todo</span><span>Desliza abajo para volver al mapa</span></button>';
 
 const bajaDe = hoja => parseFloat(hoja.dataset.baja) || 0;
 function poner(hoja) {
@@ -43,7 +42,7 @@ function medir(hoja) {
   hoja.classList.toggle('hoja-sin-mas', !baja);
   poner(hoja);
 }
-export function alternarHoja(hoja) { hoja.classList.toggle(GRANDE); poner(hoja); }
+const alternar = hoja => { if (bajaDe(hoja)) { hoja.classList.toggle(GRANDE); poner(hoja); } };
 
 export function engancharHoja(hoja, { cerrar }) {
   if (!hoja) return;
@@ -51,6 +50,12 @@ export function engancharHoja(hoja, { cerrar }) {
   barra.className = 'hoja-barra';
   barra.innerHTML = `<i></i><button type="button" class="hoja-x" title="Volver al mapa" aria-label="Volver al mapa">${EQUIS}</button>`;
   barra.querySelector('.hoja-x').onclick = e => { e.stopPropagation(); cerrar(); };
+
+  hoja.addEventListener('click', e => {
+    const ir = e.target.closest('[data-ir]');
+    if (ir) window.open(`https://www.google.com/maps/dir/?api=1&destination=${ir.dataset.ir}`, '_blank');
+    else if (e.target.closest('.hoja-pista, .hoja-barra')) alternar(hoja);
+  });
 
   // Contenido nuevo: devolver la barra y medir. La misma orden refrescada
   // conserva cómo estaba (corta o abierta); otra orden empieza corta.
@@ -122,7 +127,7 @@ export function engancharHoja(hoja, { cerrar }) {
 
 export function mostrarPunto(map, latlng, hoja) {
   if (!map || !hoja || window.innerWidth >= 820) return;   // en PC la ventana no tapa el centro
-  requestAnimationFrame(() => {
+  const correr = () => {
     try {
       const caja = map.getContainer().getBoundingClientRect();
       const alto = hoja.offsetHeight - (hoja.classList.contains('hoja-baja') ? bajaDe(hoja) : 0);
@@ -132,5 +137,9 @@ export function mostrarPunto(map, latlng, hoja) {
       if (p.y > 110 && p.y < libre - 24 && dentroX) return;
       map.panBy([dentroX ? 0 : p.x - caja.width / 2, p.y - Math.max(110, libre * .66)], { animate: true, duration: .3 });
     } catch (e) { /* el mapa ya se cerró */ }
+  };
+  // Si el mapa todavía va llegando al punto (se abrió desde la lista), esperar a que termine
+  requestAnimationFrame(() => {
+    if (map._animatingZoom || map._panAnim?._inProgress) map.once('moveend', () => requestAnimationFrame(correr)); else correr();
   });
 }

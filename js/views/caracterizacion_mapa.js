@@ -13,6 +13,7 @@
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
+import { cabeza, placa, lugar, lista, accesos, aviso, estado, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { suscribir as suscribirVivo, tecnicosActivos } from '../vivo.js';
 import { esConsultaTransformadores, DESTINO_CONSULTA } from '../transformadores.js';
@@ -59,7 +60,7 @@ export async function init(container, session) {
     st.id = 'crc-pulso-css';
     st.textContent = `
       @keyframes crc-pulso{0%{transform:scale(.8);opacity:.5}100%{transform:scale(1.8);opacity:0}}
-      .crc-hoja{position:fixed;left:0;right:0;bottom:0;z-index:1200;transform:translateY(calc(100% + 120px));transition:transform .3s cubic-bezier(.16,1,.3,1);background:var(--sheet-bg);border-top:1px solid var(--border-md);border-radius:20px 20px 0 0;padding:0 20px calc(var(--nav-espacio,0px) + 22px);max-height:68vh;overflow-y:auto}
+      .crc-hoja{position:fixed;left:0;right:0;bottom:0;z-index:1200;transform:translateY(calc(100% + 120px));transition:transform .3s cubic-bezier(.16,1,.3,1);background:var(--sheet-bg);border-top:1px solid var(--border-md);border-radius:20px 20px 0 0;padding:0 20px calc(var(--nav-espacio,0px) + 22px);max-height:72vh;overflow-y:auto}
       .crc-hoja.abierta{transform:translateY(var(--baja,0px))}
       #crc-leaflet .leaflet-top.leaflet-left{display:none}
       #crc-leaflet .leaflet-control-attribution{display:none}
@@ -556,18 +557,7 @@ function distPunto(q) {
   return m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
 }
 
-// Botón para irse hasta el punto con Google Maps (o la app de mapas del teléfono)
-function botonNavegar(lat, lng) {
-  if (lat == null || lng == null) return '';
-  return `<button class="btn-action outline crc-navegar" data-lat="${lat}" data-lng="${lng}" style="width:100%;margin-bottom:12px">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-      Navegar hasta aquí
-    </button>`;
-}
-function ligarNavegar(sheet) {
-  sheet.querySelectorAll('.crc-navegar').forEach(b => b.onclick = () =>
-    window.open(`https://www.google.com/maps/dir/?api=1&destination=${b.dataset.lat},${b.dataset.lng}`, '_blank'));
-}
+const conA = d => (d ? 'a ' + d : '');
 
 function abrirDetalleRetiro(retiroId) {
   const r = retiros_.find(x => x.id === retiroId);
@@ -578,55 +568,28 @@ function abrirDetalleRetiro(retiroId) {
   const hecho = r.estado === 'retirado' || r.estado === 'no_retirado';
 
   sheet.innerHTML = `
+    ${cabeza({ titulo: r.nombre || `NC ${r.nc}`, sub: [
+      { html: `<em class="fm-par" style="--c:${RETIRO_COLOR}">Retiro</em>` }, r.nombre ? `NC ${r.nc}` : '',
+      r.estado === 'retirado' ? estado('Retirado', 'ok') : r.estado === 'no_retirado' ? estado('No se pudo', 'crit') : 'Pendiente',
+      esAdmin_ ? (r.pareja || estado('Sin asignar', 'warn')) : '',
+    ] })}
     <div class="panel-scroll-info">
-    <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);border-radius:8px;padding:3px 10px;margin-bottom:10px">
-      <div style="width:9px;height:9px;background:${RETIRO_COLOR};border-radius:2px"></div>
-      <span style="font-size:11px;font-weight:800;letter-spacing:.04em;color:${RETIRO_COLOR}">RETIRO</span>
+      ${placa({ numero: r.medidor, detalle: [r.ds] })}
+      ${lugar({ direccion: r.direccion, detalle: [conA(distPunto(r))], lat: r.lat, lng: r.lng })}
+      ${hecho ? aviso(`<b>${r.estado === 'retirado' ? 'Retirado' : 'No se pudo retirar'}</b>${r.motivo ? `: ${escapeHtml(r.motivo)}` : ''}${r.hechoPor ? `<br>Por ${escapeHtml(r.hechoPor)}${r.fechaHecho ? ' · ' + fmtFechaCorta(r.fechaHecho) : ''}` : ''}`, r.estado === 'retirado' ? 'ok' : 'crit') : ''}
     </div>
-    <div style="font-size:17px;font-weight:800;color:var(--text);margin-bottom:2px">${escapeHtml(r.nombre || r.nc)}</div>
-    <div style="font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:12px">NC ${escapeHtml(r.nc)}${r.pareja ? ' · ' + escapeHtml(r.pareja) : ''}</div>
 
-    ${r.direccion ? `
-    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(var(--w),.08);border:1px solid rgba(var(--w),.12);border-radius:11px;padding:10px 12px;margin-bottom:12px">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-      <div style="font-size:13px;font-weight:500;color:var(--text);line-height:1.4">${escapeHtml(r.direccion)}</div>
-    </div>` : ''}
-    ${botonNavegar(r.lat, r.lng)}
-
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px">
-      ${r.medidor ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-4);margin-bottom:3px">Medidor</div>
-        <div style="font-size:15px;font-weight:700;color:${RETIRO_COLOR};font-family:monospace">${escapeHtml(r.medidor)}</div>
-      </div>` : ''}
-      ${r.ds ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-4);margin-bottom:3px">DS</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(r.ds)}</div>
-      </div>` : ''}
-    </div>
-    </div><!-- fin panel-scroll-info -->
-
-    <div class="panel-actions-fixed">
-    ${hecho ? `
-      <div style="background:var(--glass);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:8px">
-        <div style="font-size:12px;font-weight:700;color:${r.estado === 'retirado' ? '#22c55e' : '#ef4444'}">${r.estado === 'retirado' ? 'Retirado' : 'No se pudo retirar'}</div>
-        ${r.motivo ? `<div style="font-size:11px;color:#f87171;margin-top:4px">${escapeHtml(r.motivo)}</div>` : ''}
-        ${r.hechoPor ? `<div style="font-size:10px;color:var(--text-4);margin-top:6px">Por ${escapeHtml(r.hechoPor)}${r.fechaHecho ? ' · ' + fmtFechaCorta(r.fechaHecho) : ''}</div>` : ''}
-      </div>
-      ${!esAdmin_ ? `<button id="crc-ret-deshacer" style="width:100%;padding:11px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-3);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">Volver a marcar</button>` : `
-      <div style="display:flex;gap:8px">
-        <button id="crc-ret-devolver" style="flex:1;padding:13px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-2);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Devolver a pendiente</button>
-        <button id="crc-ret-confirmar" class="btn-marca" style="flex:1.4;padding:13px;border-radius:12px;font-size:13px;cursor:pointer;font-family:inherit">Revisado · quitar del mapa</button>
+    <div class="hoja-pie">
+    ${!hecho ? `<div class="fm-fila">
+        <button id="crc-ret-nopudo" class="fm-btn">No se pudo</button>
+        <button id="crc-ret-ok" class="fm-btn marca">${icono('check', 18, 2.8)}Retirado</button>
+      </div>` : !esAdmin_ ? '<button id="crc-ret-deshacer" class="fm-btn">Volver a marcar</button>' : `<div class="fm-fila">
+        <button id="crc-ret-devolver" class="fm-btn">Devolver</button>
+        <button id="crc-ret-confirmar" class="fm-btn marca">Quitar del mapa</button>
       </div>`}
-    ` : `
-      <div style="display:flex;gap:8px">
-        <button id="crc-ret-nopudo" style="flex:1;padding:13px;border-radius:12px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.1);color:#f87171;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">No se pudo</button>
-        <button id="crc-ret-ok" style="flex:2;padding:13px;border-radius:12px;border:none;background:#22c55e;color:#0a1628;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit">Retirado</button>
-      </div>
-    `}
     </div>
   `;
   sheet.classList.add('abierta');
-  ligarNavegar(sheet);
   if (r.lat != null) mostrarPunto(map_, [r.lat, r.lng], sheet);
 
   if (!hecho) {
@@ -840,75 +803,47 @@ function abrirDetalle(ordenId, nivel) {
   const cerrada = o.estado === 'por_confirmar' || o.estado === 'confirmada';
   const sheet = container_.querySelector('#crc-sheet');
 
-  const siguiente = nivel === 'titular' ? 'suplente1' : nivel === 'suplente1' ? 'suplente2' : null;
-  const haySiguiente = siguiente && o[siguiente];
   const visitas = Array.isArray(o.visitas) ? o.visitas : [];
-  const actual = o[nivel] ? nivel : 'titular';
-  // Medidor, DS y tarifa del punto en el que se está: van con él, antes de los suplentes
-  const datosPunto = [
-    p.medidor ? `<div class="crc-dato ancho"><small>Medidor</small><b class="mono">${escapeHtml(p.medidor)}</b></div>` : '',
-    p.ds ? `<div class="crc-dato"><small>DS</small><b>${escapeHtml(p.ds)}</b></div>` : '',
-    o.tarifa ? `<div class="crc-dato"><small>Tarifa</small><b>${escapeHtml(o.tarifa)}</b></div>` : '',
-  ].join('');
+  // Diseño "Placa del medidor": el punto de ahora manda; los que siguen, en una
+  // línea debajo. Al deslizar salen sus direcciones y la vuelta atrás.
+  const niveles = NIVELES_CAS.filter(k => o[k]);
+  const otros = niveles.filter(k => k !== nivel);
+  const luego = k => niveles.indexOf(k) > niveles.indexOf(nivel);
+  const quedan = !cerrada && otros.some(luego);
 
   sheet.innerHTML = `
+    ${cabeza({ titulo: p.nombre || `NC ${p.nc || ''}`, sub: [
+      o.esUPR ? { html: `<em class="fm-par" style="--c:${UPR_COLOR}">UPR</em>` } : 'Instalación',
+      p.nombre && p.nc ? `NC ${p.nc}` : '',
+      estado(NIVEL_LABEL[nivel] || 'Titular', cerrada ? '' : 'on'),
+      esAdmin_ ? o.pareja : '',
+    ] })}
     <div class="panel-scroll-info">
     <div class="hoja-corta" data-clave="${escapeHtml(o.id)}-${nivel}">
-    ${o.esUPR ? `<div style="display:flex;align-items:center;gap:7px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.45);border-radius:10px;padding:9px 12px;margin-bottom:12px">
-      <span style="font-size:13px;font-weight:800;letter-spacing:.06em;color:${UPR_COLOR}">UPR</span>
-      <span style="font-size:11px;color:var(--text-3)">${o.tarifa ? 'Tarifa ' + o.tarifa : 'Punto UPR'}</span>
-    </div>` : ''}
-    <!-- Rediseño A "cascada": los puntos de la orden en fila; el de ahora resaltado con sus botones -->
-    <div class="crc-cas-cab"><b>${o.esUPR ? 'UPR' : 'Instalación'} · NC ${escapeHtml(o.titular?.nc || p.nc || '')}</b>${o.pareja ? `<span class="cm-pill muted">${escapeHtml(o.pareja)}</span>` : ''}</div>
-    <div class="crc-cas-sub">${NIVELES_CAS.filter(k => o[k]).length > 1 ? `${NIVELES_CAS.filter(k => o[k]).length} puntos en cascada` : 'Un solo punto'}</div>
-    <div class="crc-cas">
-      ${NIVELES_CAS.filter(k => o[k]).map((k, i) => {
-        const q = o[k];
-        const ahora = k === nivel && !cerrada;
-        const fallo = visitas.includes(k);
-        const hecha = cerrada && o.logranoEn === k;
-        const estado = ahora ? 'ahora' : fallo ? 'fallo' : hecha ? 'hecha' : NIVELES_CAS.indexOf(k) > NIVELES_CAS.indexOf(nivel) ? 'luego' : '';
-        return `<div class="crc-cas-p ${estado}${i ? ' une' : ''}">${distPunto(q) ? `<span class="crc-cas-m">${distPunto(q)}</span>` : ''}
-          <span class="crc-cas-n">${k === 'titular' ? 'T' : NIVELES_CAS.indexOf(k)}</span>
-          <div class="crc-cas-tx">
-            <div class="crc-cas-et">${NIVEL_LABEL[k]}${ahora ? '<span class="cm-pill crit">Ahora</span>' : fallo ? '<span class="cm-pill muted">No se pudo</span>' : hecha ? '<span class="cm-pill ok">Se hizo aquí</span>' : ''}</div>
-            <div class="crc-cas-nom">${escapeHtml(q.nombre || '—')}</div>
-            <div class="crc-cas-dir">NC ${escapeHtml(q.nc || '')}${q.direccion ? ` · ${escapeHtml(q.direccion)}` : ''}</div>
-            ${k === actual && datosPunto ? `<div class="crc-datos">${datosPunto}</div>` : ''}
-            ${ahora ? '<div class="crc-cas-acc" id="crc-cas-acc"></div>' : ''}
-          </div>
-        </div>${k === actual ? '</div></div><div class="hoja-mas"><div class="crc-cas">' : ''}`;   // hasta el de ahora va en la corta
-      }).join('')}
+      ${placa({ numero: p.medidor, detalle: [p.ds, o.tarifa ? `Tarifa ${o.tarifa}` : ''] })}
+      ${lugar({ direccion: p.direccion, detalle: [conA(distPunto(p))], lat: p.lat, lng: p.lng })}
+      ${cerrada ? aviso(`<b>${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr'}</b> · ${o.estado === 'confirmada' ? 'confirmada' : 'esperando confirmación'}`, o.logranoEn ? 'ok' : 'warn') : ''}
+      ${otros.length ? `<div class="fm-sig"><div class="fm-sig-t">${quedan ? 'Si no se puede, sigue con' : 'Otros puntos de la orden'}</div>
+        ${otros.map(k => `<div class="${luego(k) ? '' : 'pasado'}"><em>${k === 'titular' ? 'T' : NIVELES_CAS.indexOf(k)}</em><span>${escapeHtml(o[k].nombre || NIVEL_LABEL[k])}</span><small>${visitas.includes(k) ? 'No se pudo' : escapeHtml(distPunto(o[k]))}</small></div>`).join('')}
+      </div>` : ''}
     </div>
-    </div><!-- fin hoja-mas -->
+    <div class="hoja-mas">
+      ${lista(otros.map(k => [NIVEL_LABEL[k], [o[k].nc ? 'NC ' + o[k].nc : '', o[k].direccion].filter(Boolean).join(' · ')]))}
+      ${!cerrada && nivel !== 'titular' ? accesos([{ icono: 'atras', id: 'crc-atras', texto: `Volver al ${NIVEL_LABEL[nivelAnterior(nivel)]}` }]) : ''}
+      ${!cerrada && nivel === 'suplente2' ? '<div class="fm-nota">Es el último punto. Si tampoco se pudo aquí, la orden queda sin lograr.</div>' : ''}
+    </div>
     </div><!-- fin panel-scroll-info -->
 
     <div class="hoja-pie">
-    <div class="panel-actions-fixed">
-    ${!cerrada && p.lat != null && p.lng != null ? `<button class="btn-action outline crc-navegar crc-nav-nivel" data-lat="${p.lat}" data-lng="${p.lng}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-      Navegar al ${NIVEL_LABEL[nivel] || 'punto'}</button>` : cerrada ? botonNavegar(p.lat, p.lng) : ''}
-    ${cerrada ? `
-      <div style="text-align:center;padding:12px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);font-size:13px;font-weight:700;color:#fbbf24">
-        ${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr'} · esperando confirmación
-      </div>
-    ` : `
-      ${nivel !== 'titular' ? `<button id="crc-atras" style="width:100%;padding:11px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-3);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="15 18 9 12 15 6"/></svg>
-        Volver al ${NIVEL_LABEL[nivelAnterior(nivel)]}
-      </button>` : ''}
-      ${haySiguiente ? `<div style="font-size:10px;color:var(--text-4);text-align:center;margin-top:10px">Si no se pudo aquí, sigues con el ${NIVEL_LABEL[siguiente]}</div>`
-        : nivel==='suplente2' ? `<div style="font-size:10px;color:var(--text-4);text-align:center;margin-top:10px">Último punto. Si tampoco se pudo aquí, la orden queda sin lograr.</div>` : ''}
-    `}
-    </div>
-    ${PISTA}
+      ${!cerrada ? `<div class="fm-fila">
+        <button id="crc-visita" class="fm-btn">No se pudo</button>
+        <button id="crc-hecha" class="fm-btn marca">Se hizo aquí</button>
+      </div>` : ''}
+      ${PISTA}
     </div>
   `;
 
-  const acc = sheet.querySelector('#crc-cas-acc');
-  if (acc) acc.innerHTML = `<button id="crc-visita" class="cm-btn">No se pudo</button><button id="crc-hecha" class="cm-btn marca">Se hizo aquí</button>`;
   sheet.classList.add('abierta');
-  ligarNavegar(sheet);
 
   if (!cerrada) {
     sheet.querySelector('#crc-hecha').onclick = () => marcarHecha(ordenId, nivel);
@@ -1240,21 +1175,21 @@ function abrirConfirmar(ordenId) {
   const t = o.titular || {};
   const visitas = Array.isArray(o.visitas) ? o.visitas : [];
   const sheet = container_.querySelector('#crc-sheet-zona');
+  const q = o[o.logranoEn] || t;
   sheet.innerHTML = `
-    <div style="font-size:15px;font-weight:800;margin-bottom:2px">${escapeHtml(t.nombre || o.ncTitular)}</div>
-    <div style="font-size:11px;color:var(--text-4);margin-bottom:14px">NC ${o.ncTitular}${o.pareja ? ' · ' + o.pareja : ''}</div>
-
-    <div style="background:var(--glass);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:14px">
-      <div style="font-size:12px;font-weight:700;color:#22c55e;margin-bottom:6px">${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr (solo visitas)'}</div>
-      ${visitas.length ? `<div style="font-size:11px;color:#fbbf24">Visitas cobrables: ${visitas.map(v=>NIVEL_LABEL[v]).join(', ')} (${visitas.length})</div>` : `<div style="font-size:11px;color:var(--text-4)">Sin visitas</div>`}
-      ${o.hechaPor ? `<div style="font-size:10px;color:var(--text-4);margin-top:6px">Marcada por ${escapeHtml(o.hechaPor)}</div>` : ''}
+    ${cabeza({ titulo: q.nombre || `NC ${o.ncTitular}`, sub: [`NC ${q.nc || o.ncTitular}`, o.logranoEn ? NIVEL_LABEL[o.logranoEn] : '', o.pareja, estado('Por confirmar', 'warn')] })}
+    <div class="panel-scroll-info">
+      ${placa({ numero: q.medidor, detalle: [q.ds, o.tarifa ? `Tarifa ${o.tarifa}` : ''] })}
+      ${lugar({ direccion: q.direccion, lat: q.lat, lng: q.lng })}
+      ${aviso(`<b>${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr (solo visitas)'}</b>${o.hechaPor ? `<br>Marcada por ${escapeHtml(o.hechaPor)}` : ''}`, o.logranoEn ? 'ok' : 'warn')}
+      ${lista([['Visitas cobrables', visitas.length ? `${visitas.map(v => NIVEL_LABEL[v]).join(', ')} (${visitas.length})` : 'Ninguna']])}
     </div>
-
-    <div style="display:flex;gap:8px">
-      <button id="crc-conf-rech" style="flex:1;padding:12px;border-radius:12px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.1);color:#f87171;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Regresar a por hacer</button>
-      <button id="crc-conf-ok" style="flex:2;padding:12px;border-radius:12px;border:none;background:#22c55e;color:#0a1628;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit"><span id="crc-conf-lbl">Marcar como lista</span></button>
-    </div>`;
+    <div class="hoja-pie"><div class="fm-fila">
+      <button id="crc-conf-rech" class="fm-btn">Regresar</button>
+      <button id="crc-conf-ok" class="fm-btn marca">${icono('check', 18, 2.8)}<span id="crc-conf-lbl">Marcar como lista</span></button>
+    </div></div>`;
   sheet.classList.add('abierta');
+  if (q.lat != null) mostrarPunto(map_, [q.lat, q.lng], sheet);
 
   sheet.querySelector('#crc-conf-ok').onclick = () => confirmarOrden(ordenId, sheet);
   sheet.querySelector('#crc-conf-rech').onclick = () => regresarPendiente(ordenId, sheet);
@@ -1295,26 +1230,23 @@ function abrirAsignarIndividual(ordenId) {
   if (!o) return;
   const t = o.titular || {};
   const nSup = [o.suplente1, o.suplente2].filter(s => s && s.nc).length;
-  const dato = (etq, val) => val ? `<div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;margin-bottom:3px"><span style="color:var(--text-4)">${etq}</span><span style="color:var(--text-2);text-align:right">${escapeHtml(val)}</span></div>` : '';
   const sheet = container_.querySelector('#crc-sheet-zona');
+  const chip = (val, txt, on) => `<button type="button" class="crc-ip fm-chip${on ? ' on' : ''}" data-val="${escapeHtml(val)}">${escapeHtml(txt)}</button>`;
   sheet.innerHTML = `
-    ${o.esUPR ? `<div style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;color:${UPR_COLOR};background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.45);border-radius:8px;padding:3px 9px;margin-bottom:8px">UPR${o.tarifa ? ' · ' + o.tarifa : ''}</div>` : ''}
-    <div style="font-size:15px;font-weight:800;margin-bottom:2px">${escapeHtml(t.nombre || o.ncTitular)}</div>
-    <div style="font-size:11px;color:var(--text-4);margin-bottom:12px">NC ${o.ncTitular} · ${o.pareja ? o.pareja : 'sin asignar'}</div>
-    <div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px">
-      ${dato('Dirección', t.direccion)}
-      ${dato('Medidor', t.medidor)}
-      ${dato('DS', t.ds)}
-      ${!o.esUPR ? dato('Tarifa', o.tarifa) : ''}
-      ${dato('Suplentes', nSup ? `${nSup} suplente${nSup>1?'s':''}` : 'Sin suplentes')}
-    </div>
-    <div class="form-label" style="margin-bottom:8px">Asignar a</div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px" id="crc-ind-parejas">
-      ${parejasDisponibles().map(p => `<div class="crc-ip" data-val="${escapeHtml(p)}" style="cursor:pointer;padding:9px 16px;border-radius:20px;border:1px solid ${o.pareja===p?'#a78bfa':'var(--border)'};background:${o.pareja===p?'rgba(167,139,250,.15)':'var(--glass)'};font-size:13px;font-weight:700">${escapeHtml(p)}</div>`).join('')}
-      <div class="crc-ip" data-val="null" style="cursor:pointer;padding:9px 16px;border-radius:20px;border:1px solid var(--border);background:var(--glass);font-size:13px;font-weight:700;color:var(--text-4)">Quitar</div>
-    </div>
-    <button id="crc-ind-cerrar" style="width:100%;padding:11px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-3);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">Cerrar</button>`;
+    ${cabeza({ titulo: t.nombre || `NC ${o.ncTitular}`, sub: [
+      o.esUPR ? { html: `<em class="fm-par" style="--c:${UPR_COLOR}">UPR</em>` } : 'Instalación', `NC ${o.ncTitular}`, o.pareja || estado('Sin asignar', 'warn'),
+    ] })}
+    <div class="panel-scroll-info">
+      ${placa({ numero: t.medidor, detalle: [t.ds, o.tarifa ? `Tarifa ${o.tarifa}` : ''] })}
+      ${lugar({ direccion: t.direccion, detalle: [nSup ? `${nSup} suplente${nSup > 1 ? 's' : ''}` : 'Sin suplentes'], lat: t.lat, lng: t.lng })}
+      <div class="fm-sig-t">Asignar a</div>
+      <div class="fm-chips" id="crc-ind-parejas">
+        ${parejasDisponibles().map(p => chip(p, p, o.pareja === p)).join('')}
+        ${o.pareja ? chip('null', 'Quitar', false) : ''}
+      </div>
+    </div>`;
   sheet.classList.add('abierta');
+  if (t.lat != null) mostrarPunto(map_, [t.lat, t.lng], sheet);
 
   sheet.querySelectorAll('.crc-ip').forEach(chip => chip.onclick = async () => {
     const val = chip.dataset.val === 'null' ? null : chip.dataset.val;
@@ -1325,7 +1257,6 @@ function abrirAsignarIndividual(ordenId) {
       toast(val ? `Asignada a ${val}` : 'Asignación quitada', 'ok');
     } catch (e) { toast('Error: ' + e.message, 'error'); }
   });
-  sheet.querySelector('#crc-ind-cerrar').onclick = () => { sheet.classList.remove('abierta'); };
 }
 
 // ── Quitar todas las asignaciones (admin) ──
