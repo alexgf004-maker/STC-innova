@@ -31,6 +31,7 @@
  * Si es false, a los técnicos de esa área no se les pide nada: sin bloqueo ni
  * aviso. Si no está, la revisión está activa.
  */
+import { ponerCuadro } from './tablero.js';
 import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
 import { claveDia, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, COL_REVISIONES, faltanFirmas } from './mantenimiento_comun.js';
@@ -367,8 +368,10 @@ export function pantallaPendiente(container, session, onListo) {
  */
 export async function avisoInicio(container, session) {
   const area = areaConRevision(session);
-  if (!area || !container.isConnected) return;
-  if (!(await revisionActiva(area)) || !container.isConnected) return;   // desactivada: nada en el Inicio
+  const cuadro = container.querySelector('#tb-veh');   // Inicio "Tablero" (js/tablero.js)
+  if (!area) { cuadro?.remove(); return; }
+  if (!container.isConnected) return;
+  if (!(await revisionActiva(area)) || !container.isConnected) { cuadro?.remove(); return; }   // desactivada: nada en el Inicio
   const moto = AREAS_REVISION[area]?.tipo === 'moto';
   const vista = container.querySelector('.ds-view') || container;
   let off = null, r;
@@ -381,6 +384,15 @@ export async function avisoInicio(container, session) {
     candadosMenu(AREAS_REVISION[area]?.tabs || [], est !== 'lista');
     const el = document.createElement('div');
     const que = moto ? 'Checklist de la moto' : 'Revisión del vehículo';
+    if (cuadro) {
+      const f = r?.revisadaEn?.toDate ? r.revisadaEn.toDate() : null, otros = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
+      const abrir = () => (est === 'sin' ? abrirRevisionPareja(session, nueva => { r = nueva; pintar(); }) : verHoy(session, r, nueva => { r = nueva; pintar(); }));
+      ponerCuadro(cuadro, { ico: moto ? 'moto' : 'camion', tono: est === 'lista' ? 'o' : 'w', clic: abrir,
+        titulo: est === 'lista' ? (moto ? 'Moto lista' : 'Vehículo listo') : moto ? 'Moto' : 'Vehículo',
+        texto: est === 'lista' ? `Revisad${moto ? 'a' : 'o'}${f ? ` ${f.getHours() % 12 || 12}:${String(f.getMinutes()).padStart(2, '0')}` : ' hoy'}${r.vehiculo ? ` · ${r.vehiculo}` : ''}`
+          : est === 'sin' ? 'Falta la revisión de hoy' : est === 'firmar' ? 'Falta tu firma' : `Falta la firma de ${nombres(otros)}` });
+      if (est === 'lista') return;
+    }
     const slotTl = vista.querySelector('#md-tl-rv');
     if (slotTl) slotTl.innerHTML = '';
     if (est === 'lista' && slotTl) {
@@ -404,7 +416,7 @@ export async function avisoInicio(container, session) {
           <div style="font-size:12px;color:var(--text-3)">${esc(r.revisadoPorNombre || '')}${r.vehiculo ? ` · ${esc(r.vehiculo)}` : ''}. Toca para ver el formato.</div></div>
         <span class="estado-badge ok">Ver</span>`;
       el.onclick = () => verHoy(session, r, nueva => { r = nueva; pintar(); });
-    } else if (vista.querySelector('.md-hero')) {
+    } else if (vista.querySelector('.md-hero, .tb-meta')) {
       // Rediseño "Primero lo primero": la revisión arriba, en grande; la meta atenuada debajo
       const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
       const consulta = esConsultaTransformadores(session);
@@ -421,7 +433,7 @@ export async function avisoInicio(container, session) {
       tarjeta.querySelector('#rv-primero-btn').onclick = () => est === 'sin'
         ? abrirRevisionPareja(session, nueva => { r = nueva; pintar(); })
         : verHoy(session, r, nueva => { r = nueva; pintar(); });
-      const hero = vista.querySelector('.md-hero');
+      const hero = vista.querySelector('.md-hero, .tb-meta');
       hero.parentNode.insertBefore(tarjeta, hero);
       vista.classList.add('rv-pend');
       return;
@@ -449,6 +461,6 @@ export async function avisoInicio(container, session) {
       r = s.exists ? { id: s.id, ...s.data() } : null;
       if (estadoDe(r, session) === 'lista') hechas_.add(claveHoy(session));
       pintar();
-    }, err => console.warn('[revisión vehículo] aviso:', err.message));
+    }, err => { console.warn('[revisión vehículo] aviso:', err.message); if (r === undefined) cuadro?.remove(); });
   } catch {}
 }

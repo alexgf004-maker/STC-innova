@@ -67,3 +67,27 @@ export function textoFecha(clave) {
   const f = clave instanceof Date ? clave : aFecha(clave);
   return f ? f.toLocaleDateString('es-SV', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 }
+
+/** Cambios: entrada del calendario que bloquea hoy esta orden, con { fecha, mru } (o null). */
+export function lecturaQueBloquea(orden, calendario) {
+  if (!orden.unidadLectura || !calendario.length) return null;
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  for (const cal of calendario) {
+    if (!orden.unidadLectura.startsWith(cal.mru)) continue;
+    let fecha;
+    if (cal.fechaLectura?.toDate) {
+      fecha = cal.fechaLectura.toDate();
+    } else if (typeof cal.fechaLectura === 'string') {
+      const [y,m,d] = cal.fechaLectura.split('-').map(Number);
+      fecha = new Date(y, m-1, d);
+    } else {
+      fecha = new Date(cal.fechaLectura);
+    }
+    fecha.setHours(0,0,0,0);
+    if (Math.abs((fecha - hoy) / (1000*60*60*24)) <= 2) {
+      const clave = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+      return { fecha: clave, mru: cal.mru };
+    }
+  }
+  return null;
+}

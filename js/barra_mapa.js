@@ -54,6 +54,10 @@ const enTexto = m => (m == null ? '' : m < 995 ? `${Math.max(10, Math.round(m / 
 const esPC = () => window.innerWidth >= 820;
 const TOPE_TARJETAS = 30, TOPE_LISTA = 25;
 
+let pedido_ = 0;
+/** Abrir el mapa ya en las tarjetas de urgentes (lo usa el Inicio del técnico). */
+export function pedirUrgentes() { pedido_ = Date.now(); }
+
 export function crearBarra(wrapper, o) {
   const sel = {};          // grupo -> Set de claves elegidas
   let hoja = null;         // 'buscar' | 'filtrar' | null
@@ -330,6 +334,10 @@ export function crearBarra(wrapper, o) {
 
   /** Llamarla cuando cambian los datos (no en cada zoom). */
   function refrescar() {
+    if (pedido_ && !urg && listaUrg().length) {   // desde el cuadro "Urgentes" del Inicio (con un respiro para el GPS)
+      const vale = Date.now() - pedido_ < 20000; pedido_ = 0;
+      if (vale) setTimeout(() => { if (raiz.isConnected && !urg) entrarUrgentes(); }, 900);
+    }
     if (urg) {
       const vivos = new Map(listaUrg().map(u => [u.id, u]));
       const antes = urg.lista.length;

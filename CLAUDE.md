@@ -110,7 +110,7 @@ css/styles.css       TODO el CSS de la app, incluido el sistema de diseño (ver 
 js/
   app.js, auth.js, router.js, ui.js (toast), firebase.js (db), stats.js, sw.js
   views/
-    home.js                dashboards (técnico / admin / asistente / Reclamos)
+    home.js                dashboards (técnico / admin / asistente / Reclamos); el del técnico se dibuja con js/tablero.js
     cambios.js + mapa.js           área Cambios (identificador: WO)
                                    Importador (mapearOrdenesExcel): export DELSUR, formato simple, SAP IW72 y
                                    TELEGESTIONADOS (Hoja1: Contrato, Orden, ..., COORDENADA = enlace de Google Maps
@@ -182,7 +182,7 @@ js/
     mantenimiento_jornada.js  hoja de la jornada ("Resumen al final de la jornada" de papel): subestación,
                            encargado, llegada/salida, actividades, observaciones, fotos y firma en pantalla de
                            cada integrante; se guarda sola; "Cerrar jornada" la deja en solo lectura
-    mantenimiento_oficina.js  oficina: jornadas por mes/subestación, detalle, ZIP de fotos, Excel, reabrir y
+    mantenimiento_oficina.js  oficina: Trabajos (línea de tiempo), jornadas por mes/subestación, detalle, ZIP de fotos, Excel, reabrir y
                            Ajustes (subestaciones con encargado, personal, actividades)
     mantenimiento_revision.js  revisión de vehículo antes de salir (hoja "Check list Cuadrilla"): equipo N°, puntos
                            Sí/No, comentarios, herramientas con cantidad y Sí/No. Una por vehículo al día
@@ -625,6 +625,19 @@ cm (Cambios) `#2dd4bf→#1a9e94→#0f5f5a`, cr (Caracterización)
 Logo con degradado azul-cian (`#3b82f6→#22d3ee`) con sombra, botón de
 ingresar sólido con el mismo degradado (antes era outline vacío — se
 cambió a sólido para que se sintiera más "premium"/invitante).
+
+### Inicio del técnico ("Tablero")
+- `js/tablero.js`, igual para Cambios, Caracterización, Factibilidades, AMI, Reclamos y Consulta: meta con arco, mapa pequeño (solo se mira; "Seguir ruta" abre el mapa), cuadros de 2 en 2 y barras de la semana. Mantenimiento conserva su inicio con las jornadas.
+- El mapa pequeño usa la ubicación solo si el permiso ya estaba dado: el Inicio nunca lo pide.
+- Cuadros que llenan otros módulos: `#tb-veh` (revisión, `js/revision_vehiculo.js`) y `#tb-mat` (despachos, `home.js`). El de urgentes llama a `pedirUrgentes()` de `js/barra_mapa.js` y abre el mapa con las tarjetas.
+- Sin la revisión del día, `.rv-pend` atenúa meta y mapa.
+
+### Mantenimiento en la oficina ("Línea de tiempo")
+- Pestaña Trabajos: 14 días en teléfono, 21 en PC; una fila por subestación. Punteado = en curso sin jornadas nuevas; a los 3 días (`DIAS_SIN_JORNADA`) sale el aviso para marcarlo terminado. "Por atender" = terminados sin formato.
+- Jornadas, Vehículos y Ajustes usan las mismas tarjetas (`.tb-c`, `.mo-`). Oficina siempre en azul: el naranja del área es del técnico.
+
+### Prioridad de Factibilidades ("Tabla")
+- Técnico por Vencidas / Hoy / Mañana, más oscuro donde hay más. Tocar un número abre esa lista; "Reasignar" (solo PC) la abre con la selección encendida. No volver a poner los cuatro números sueltos arriba: repetían la tabla.
 
 ### Ventana de la orden en los mapas ("Placa del medidor")
 - Contenido: `js/ficha_mapa.js` (cabeza, placa, lugar, lista, accesos). Cambios, Caracterización (instalaciones y retiros, técnico y oficina) y Factibilidades usan las mismas piezas; en Factibilidades la placa es el plazo. No volver a las cajitas iguales: lo que se compara en campo es el número del medidor, por eso va grande y arriba.

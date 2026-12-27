@@ -8,6 +8,7 @@
  *   admin/asistente → todas las parejas, asignación por zona
  */
 
+import { lecturaQueBloquea } from '../lectura.js';
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
 import { crearBarra, senalar } from '../barra_mapa.js';
@@ -46,30 +47,7 @@ const ESTADO_COLORS = {
 let map_ = null;
 let calendario_ = []; // lecturas cargadas desde Firestore
 
-// Entrada del calendario de lecturas que bloquea hoy esta orden (o null):
-// { fecha: 'AAAA-MM-DD', mru }. Se bloquea ±2 días alrededor de la lectura.
-function lecturaQueBloquea_(orden) {
-  if (!orden.unidadLectura || !calendario_.length) return null;
-  const hoy = new Date(); hoy.setHours(0,0,0,0);
-  for (const cal of calendario_) {
-    if (!orden.unidadLectura.startsWith(cal.mru)) continue;
-    let fecha;
-    if (cal.fechaLectura?.toDate) {
-      fecha = cal.fechaLectura.toDate();
-    } else if (typeof cal.fechaLectura === 'string') {
-      const [y,m,d] = cal.fechaLectura.split('-').map(Number);
-      fecha = new Date(y, m-1, d);
-    } else {
-      fecha = new Date(cal.fechaLectura);
-    }
-    fecha.setHours(0,0,0,0);
-    if (Math.abs((fecha - hoy) / (1000*60*60*24)) <= 2) {
-      const clave = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
-      return { fecha: clave, mru: cal.mru };
-    }
-  }
-  return null;
-}
+const lecturaQueBloquea_ = orden => lecturaQueBloquea(orden, calendario_);
 const isBlocked_ = orden => !!lecturaQueBloquea_(orden);
 let markers_ = [];
 let markersContiguos_ = [];   // marcadores temporales de contiguos

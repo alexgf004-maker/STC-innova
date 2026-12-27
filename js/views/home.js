@@ -8,8 +8,10 @@ import { db } from '../firebase.js';
 import { leer, actual, tecnicosActivos } from '../vivo.js';
 import { leerStats, recalcularStats } from '../stats.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
+import { lecturaQueBloquea } from '../lectura.js';
 import { META_CARACT, instalacionLograda, metas, cargarMetas } from '../metas.js';
 import { DESTINO_CONSULTA } from '../transformadores.js';
+import { crearTablero, cerrarTablero, ponerCuadro } from '../tablero.js';
 import { areaVisible } from '../areas_ocultas.js';
 import { hechoHoy } from '../hecho_hoy.js';
 
@@ -29,8 +31,8 @@ export async function init(container, session) {
       import('../revision_vehiculo.js').then(m => m.avisoInicio(container, session)).catch(() => {});
     }
     else {
-      renderHomeTecnico(container, session, area, destino);
-      if (area !== 'Reclamos') cargarDatosTecnico(session, area, destino);
+      if (area === 'Reclamos') renderHomeReclamos(container, session);
+      else cargarDatosTecnico(session, area, destino, crearTablero(container, { mapa: true, uno: true, semana: true }));
       // Revisión de vehículo pendiente (Cambios, Caracterización, Reclamos): aviso arriba del Inicio
       // (avisoInicio no hace nada en las áreas sin revisión)
       import('../revision_vehiculo.js').then(m => m.avisoInicio(container, session)).catch(() => {});
@@ -49,7 +51,7 @@ export async function init(container, session) {
 }
 
 // ── Despachos pendientes de aceptación (técnico) ──
-let __pendientesTec = [];
+let __pendientesTec = [], __pendListo = false;
 let __containerTec = null;
 let __unsubPendientes = null;   // cierra el listener al salir del home
 
@@ -57,6 +59,7 @@ let __unsubPendientes = null;   // cierra el listener al salir del home
 // Así, cuando la asistente envía el despacho, la tarjeta aparece sola
 // en el teléfono del técnico sin que él recargue nada.
 function cargarDespachosPendientesTecnico(session) {
+  __pendListo = false;
   // Cerrar un listener anterior si lo hubiera (evita duplicados y lecturas de más)
   if (__unsubPendientes) { try { __unsubPendientes(); } catch {} __unsubPendientes = null; }
 
@@ -66,6 +69,7 @@ function cargarDespachosPendientesTecnico(session) {
       .onSnapshot(
         (snap) => {
           const antes = __pendientesTec.length;
+          __pendListo = true;
           __pendientesTec = snap.docs.map(d=>({id:d.id,...d.data()}))
             .sort((a,b)=>(b.fecha?.seconds||0)-(a.fecha?.seconds||0));
 
@@ -74,11 +78,13 @@ function cargarDespachosPendientesTecnico(session) {
             try { navigator.vibrate?.(200); } catch {}
           }
 
+          if (pintarCuadroMaterial()) return;
           if (__pendientesTec.length) intentarPintarPendientes(0);
           else document.getElementById('despachos-pend-tec')?.remove();
         },
         (err) => {
           console.warn('[home] Listener de despachos pendientes falló:', err);
+          __containerTec?.querySelector('#tb-mat')?.remove();
         }
       );
   } catch(e) {
@@ -86,8 +92,20 @@ function cargarDespachosPendientesTecnico(session) {
   }
 }
 
+// Cuadro "Despachos por aceptar" del Inicio Tablero (js/tablero.js)
+function pintarCuadroMaterial() {
+  const el = __containerTec?.querySelector('#tb-mat');
+  if (!el) return false;
+  const n = __pendientesTec.length, conBodega = !!document.querySelector('.nav-item[data-tab="bodega"]');
+  ponerCuadro(el, { ico: 'caja', tono: n ? 'w' : 'a', n, texto: n === 1 ? 'Despacho por aceptar' : 'Despachos por aceptar',
+    clic: n ? () => import('../aviso_material.js').then(m => m.abrirMaterialPendiente())
+      : conBodega ? () => window.__router.navigateTo('bodega') : null });
+  return true;
+}
+
 // El router llama a esto al salir de la vista
 export function cleanup() {
+  cerrarTablero();
   if (__unsubPendientes) { try { __unsubPendientes(); } catch {} __unsubPendientes = null; }
   if (__cleanupFb) { try { __cleanupFb(); } catch {} __cleanupFb = null; }
 }
@@ -100,6 +118,7 @@ async function abrirHomeFactibilidades(container, session) {
     const m = await import('./factibilidades.js');
     if (__containerTec !== container || !container.isConnected) return;
     __cleanupFb = m.initHomeTecnico(container, session) || null;
+    if (__pendListo) pintarCuadroMaterial();   // los despachos pudieron llegar antes que este módulo
     // Checklist de la moto pendiente: aviso arriba del Inicio
     import('../revision_vehiculo.js').then(rv => rv.avisoInicio(container, session)).catch(() => {});
   } catch (err) {
@@ -409,7 +428,7 @@ export async function rechazarDespachoPendiente(id, pDado){
 }
 
 // ── Carga de datos técnico ────────────────────────
-async function cargarDatosTecnico(session, area, destino) {
+async function cargarDatosTecnico(session, area, destino, tb) {
   try {
     // Compañeros — deben ser de la MISMA área y la MISMA pareja,
     // si no, se mezclan las "Pareja 2" de áreas distintas.
@@ -445,114 +464,15 @@ async function cargarDatosTecnico(session, area, destino) {
       } catch(e) { retiros = []; }
     }
 
-    let total, aprobadas, pendientes, pct;
-    if (area === 'Caracterizacion') {
-      // Instalaciones hechas: 'por_confirmar' (marcada en campo) o 'confirmada' (ya aprobada)
-      const instHechas = ordenes.filter(o => o.estado === 'por_confirmar' || o.estado === 'confirmada').length;
-      const instPend   = ordenes.filter(o => o.estado !== 'por_confirmar' && o.estado !== 'confirmada' && o.estado !== 'no_hecha').length;
-      const retHechos  = retiros.filter(r => r.estado === 'retirado' || r.estado === 'no_retirado').length;
-      const retPend    = retiros.filter(r => r.estado !== 'retirado' && r.estado !== 'no_retirado').length;
-      total      = ordenes.length + retiros.length;
-      aprobadas  = instHechas + retHechos;
-      pendientes = instPend + retPend;
-      pct        = total ? Math.round((aprobadas / total) * 100) : 0;
-    } else if (area === 'AMI') {
-      total      = ordenes.length;
-      aprobadas  = ordenes.filter(o => o.estadoCampo === 'aprobada' || o.estadoCampo === 'hecha').length;
-      pendientes = ordenes.filter(o => !o.estadoCampo).length;
-      pct        = total ? Math.round((aprobadas / total) * 100) : 0;
-    } else {
-      total      = ordenes.length;
-      aprobadas  = ordenes.filter(o => o.estadoCampo === 'aprobada').length;
-      pendientes = ordenes.filter(o => !o.estadoCampo).length;
-      pct        = total ? Math.round((aprobadas / total) * 100) : 0;
-    }
-
-    // ── Meta del día ──────────────────────────────────
-    // Cambios y Caracterización: js/metas.js (las cambia la oficina en Productividad) · AMI: ami_config
-    try {
-      await cargarMetas();
-      const claveHoy = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
-      const esDeHoy = (ts) => { const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null); if (!d) return false; return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` === claveHoy; };
-      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-
-      if (area === 'Caracterizacion') {
-        // Dos metas separadas, las mismas de la pantalla de Caracterización
-        // (js/metas.js). Instalación = lograda en algún punto: las órdenes
-        // cerradas solo con visitas no cuentan (antes sí, y el Inicio mostraba
-        // más instalaciones y otra meta que Caracterización).
-        const META_INST = META_CARACT.instalaciones, META_RET = META_CARACT.retiros;
-        const instHoy = ordenes.filter(o => instalacionLograda(o) && esDeHoy(o.fechaHecha)).length;
-        const retHoy = retiros.filter(r => (r.estado === 'retirado' || r.estado === 'no_retirado') && esDeHoy(r.fechaHecho)).length;
-        const pctInst = Math.min(100, Math.round((instHoy / META_INST) * 100));
-        const pctRet  = Math.min(100, Math.round((retHoy / META_RET) * 100));
-        // Reemplazar SOLO la parte de meta (no la identidad ni cuadrilla)
-        const metaInner = document.getElementById('meta-inner');
-        if (metaInner) {
-          const anillo = (n, m, pc, t) => `<div class="md-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="md-trk" cx="50" cy="50" r="42" pathLength="100"/><circle class="md-prg" cx="50" cy="50" r="42" pathLength="100" style="--p:${pc}"/></svg><b>${n}<small>/${m}</small></b><span>${t}</span></div>`;
-          const faltan = [META_INST - instHoy > 0 ? `${META_INST - instHoy} instalaciones` : '', META_RET - retHoy > 0 ? `${META_RET - retHoy} retiros` : ''].filter(Boolean);
-          metaInner.innerHTML = `<div class="md-rings">${anillo(instHoy, META_INST, pctInst, 'Instalaciones')}${anillo(retHoy, META_RET, pctRet, 'Retiros')}</div>
-            <div class="md-sub">${faltan.length ? `Faltan ${faltan.join(' y ')}` : 'Meta alcanzada'}</div>`;
-        }
-      } else {
-        let meta = 0, hechasHoy = 0;
-        if (area === 'CAMBIOS') {
-          meta = metas().cambios;
-          hechasHoy = ordenes.filter(o => (o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada') && esDeHoy(o.fechaHecha)).length;
-        } else if (area === 'AMI') {
-          try {
-            const cfg = await db.collection('ami_config').doc('metas').get();
-            const metas = cfg.exists ? (cfg.data().parejas || {}) : {};
-            meta = Number(metas[destino] || 0);
-          } catch(e) { meta = 0; }
-          hechasHoy = ordenes.filter(o => (o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada') && esDeHoy(o.fechaHecha)).length;
-        }
-        if (meta > 0) {
-          const pctMeta = Math.min(100, Math.round((hechasHoy / meta) * 100));
-          const mf = document.getElementById('meta-frac');
-          if (mf) mf.innerHTML = `${hechasHoy}<small> / ${meta}</small>`;
-          setTxt('meta-sub', hechasHoy >= meta ? 'Meta alcanzada' : `Faltan ${meta - hechasHoy} para la meta`);
-          const mbar = document.getElementById('meta-bar');
-          if (mbar) mbar.style.width = pctMeta + '%';
-          document.getElementById('md-gauge')?.style.setProperty('--p', pctMeta);
-          setTxt('meta-sub', hechasHoy >= meta ? 'Meta alcanzada' : `Vas al ${pctMeta}% · faltan ${meta - hechasHoy} para la meta`);
-        } else {
-          setTxt('meta-frac', `${hechasHoy}`);
-          setTxt('meta-sub', 'Sin meta configurada · hechas hoy');
-          const mbar = document.getElementById('meta-bar');
-          if (mbar) mbar.style.width = '0%';
-        }
-      }
-    } catch(e) { /* si algo falla, la tarjeta muestra los valores por defecto */ }
-
-    // Actualizar chips
-    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setVal('stat-pendientes', pendientes);
-    setVal('stat-hechas',     aprobadas);
-    setVal('stat-total',      total);
-
-    // Actualizar barra de progreso total y el número grande de avance
-    const bar = document.getElementById('prog-total-bar');
-    const pctEl = document.getElementById('prog-total-pct');       // número grande arriba
-    const subEl = document.getElementById('prog-total-sub');
-    const barPct = document.getElementById('prog-total-bar-pct');  // % junto a la barra
-    if (bar)   bar.style.width   = pct + '%';
-    if (pctEl) pctEl.innerHTML   = `${aprobadas}<small> / ${total} órdenes</small>`;
-    if (subEl) subEl.textContent = `${pct}% completado · ${pendientes} pendientes`;
-    if (barPct) barPct.textContent = pct + '%';
-
-    // Actualizar compañeros
-    const compRow = document.getElementById('companeros-row');
-    if (compRow) {
-      compRow.textContent = companeros.length
-        ? `con ${companeros.join(', ')}`
-        : 'Sin compañero asignado hoy';
-      const ini = document.getElementById('md-chip-ini');
-      if (ini) { ini.textContent = companeros.length ? inicialesHome(companeros[0]) : ''; ini.hidden = !companeros.length; }
-    }
-    pintarLineaDelDia(area, ordenes, retiros, pendientes);
+    try { await cargarMetas(); } catch {}
+    let metaAmi = 0;
+    if (area === 'AMI') { try { metaAmi = Number(((await db.collection('ami_config').doc('metas').get()).data()?.parejas || {})[destino] || 0); } catch {} }
+    let calendario = [];   // las bloqueadas por lectura no cuentan como "la más cerca"
+    if (area === 'CAMBIOS') { try { calendario = await leer('cambios_calendario', () => db.collection('cambios_calendario')); } catch {} }
+    pintarTablero(tb, { area, ordenes, retiros, companeros, metaAmi, calendario });
   } catch(err) {
     console.warn('[home] Error cargando datos técnico:', err);
+    if (tb.vivo()) document.querySelector('.tb-meta .tb-s').textContent = 'No se pudo cargar. Revisa la señal.';
   }
 }
 
@@ -641,46 +561,27 @@ function renderIndicadorCorte(sinActualizar) {
 
 // ── Home Técnico ──────────────────────────────────
 function renderHomeReclamos(container, session) {
-  // Mi día (rediseño) para Reclamos: no hay meta; lo de hoy por hora y lo del mes
-  const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">${d}</svg>`;
-  container.innerHTML = `
-    <div class="ds-view anim-up">
-      <div id="home-despachos-slot"></div>
-      <div class="md-hero">
-        <div class="md-lbl">Hoy · Reclamos SIGET</div>
-        <div class="md-num md-num-solo"><span id="rch-n">—</span><small id="rch-txt"> registradas hoy</small></div>
-        <div class="md-sub" id="rch-sub">Cargando…</div>
-      </div>
-      <div class="md-sec">Tu día</div>
-      <div class="md-tl-caja ds-card"><div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div><div class="md-tl" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div></div>
-    </div>`;
+  // Tablero de Reclamos: no hay meta ni órdenes asignadas; lo de hoy, registrar y el mes
+  const tb = crearTablero(container, { etiqueta: 'Hoy · Reclamos SIGET', uno: true, semana: true,
+    medio: `<div class="tb-c tb-hacer"><b class="tb-t">Registrar una orden</b><span class="tb-s">WO, NC y concepto: se guarda en segundos</span>
+      <button type="button" class="tb-ir">Registrar</button></div>`,
+    pie: '<div id="tb-hoy"></div>' });
+  container.querySelector('.tb-hacer .tb-ir').onclick = () => window.__router.navigateTo('reclamos');
   // Misma lectura (y caché) que la pantalla de Reclamos
   leer('reclamos_siget', () => db.collection('reclamos_siget')).then(regs => {
-    const n = document.getElementById('rch-n'), tl = document.getElementById('md-tl');
-    if (!n || !tl) return;
-    const f = r => { const d = r.fecha?.toDate ? r.fecha.toDate() : new Date(r.fecha); return isNaN(d) ? null : d; };
+    if (!tb.vivo()) return;
     const ahora = new Date(), hoy = ahora.toDateString();
-    const mios = [...regs].filter(r => r.tecnicoUid === session.uid);
-    const deHoy = mios.filter(r => f(r)?.toDateString() === hoy).sort((a, b) => f(a) - f(b));
-    const mes = mios.filter(r => { const d = f(r); return d && d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear(); }).length;
-    n.textContent = deHoy.length;
-    document.getElementById('rch-txt').textContent = deHoy.length === 1 ? ' registrada hoy' : ' registradas hoy';
-    document.getElementById('rch-sub').textContent = `${mes} este mes · Sin meta diaria en Reclamos SIGET`;
-    const hm = horaCorta;
-    const chk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="20 6 9 17 4 12"/></svg>';
-    tl.innerHTML = deHoy.slice(-6).map((r, k, arr) => `<div class="md-tl-it">
-        <div class="md-tl-h">${hm(f(r))}</div>
-        <div class="md-tl-eje"><span class="md-tl-ic ok">${chk}</span><i></i></div>
-        <div class="md-tl-tx"><b>WO ${escapeHtml(r.wo || '—')}</b><span>${escapeHtml(r.concept || r.cliente || '')}</span></div>
-      </div>`).join('') + `<div class="md-tl-it">
-        <div class="md-tl-h">Ahora</div>
-        <div class="md-tl-eje"><span class="md-tl-ic ne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span></div>
-        <div class="md-tl-tx"><b>${deHoy.length ? 'La siguiente orden' : 'Tu primera orden del día'}</b><span>WO, NC y concepto: se guarda en segundos</span>
-          <button class="md-seguir" style="margin-top:12px" onclick="window.__router.navigateTo('reclamos')">Registrar una orden</button></div>
-      </div>`;
+    const mios = regs.filter(r => r.tecnicoUid === session.uid).map(r => ({ r, d: aDia(r.fecha) })).filter(x => x.d).sort((a, b) => b.d - a.d);
+    const deHoy = mios.filter(x => x.d.toDateString() === hoy);
+    const mes = mios.filter(x => x.d.getMonth() === ahora.getMonth() && x.d.getFullYear() === ahora.getFullYear()).length;
+    tb.meta({ partes: [{ n: deHoy.length }], titulo: deHoy.length === 1 ? 'Registrada hoy' : 'Registradas hoy', lineas: ['Sin meta diaria'] });
+    tb.uno({ ico: 'mes', tono: 'a', n: mes, texto: 'Este mes', clic: () => window.__router.navigateTo('reclamos') });
+    tb.semana(mios.map(x => x.d));
+    container.querySelector('#tb-hoy').innerHTML = deHoy.length ? `<div class="tb-tit">Lo de hoy</div><div class="tb-c">${deHoy.slice(0, 5).map(({ r, d }) => `<div class="tb-fila">
+      <span class="tb-h">${horaCorta(d)}</span><div><b class="tb-t">WO ${escapeHtml(r.wo || '—')}</b><span class="tb-s">${escapeHtml(r.concept || r.cliente || '')}</span></div></div>`).join('')}</div>` : '';
   }).catch(() => {
-    const tl = document.getElementById('md-tl');
-    if (tl) tl.innerHTML = '<div class="md-tl-vacio">No se pudo cargar. Revisa la señal.</div>';
+    const el = container.querySelector('.tb-meta .tb-s');
+    if (el) el.textContent = 'No se pudo cargar. Revisa la señal.';
   });
 }
 
@@ -693,129 +594,53 @@ function iniciales(nombre) {
 // Hora como en el diseño Mi día: "6:50", sin a. m. / p. m.
 function horaCorta(d) { return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; }
 
-function inicialesHome(nombre) {
-  return String(nombre || '').trim().split(/\s+/).slice(0, 2).map(p => (p.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').toUpperCase();
-}
-
 // Caracterización, solo consulta de transformadores: sin órdenes, meta ni pareja
-function renderHomeConsulta(container, session) {
-  // Mi día (rediseño): aquí no hay meta ni pareja; lo principal es buscar
-  container.innerHTML = `
-    <div class="ds-view anim-up">
-      <div id="home-despachos-slot"></div>
-      <div class="md-hero">
-        <div class="md-lbl">Hoy · Consulta de transformadores</div>
-        <div class="md-sub" style="font-size:14px;line-height:1.5;margin:10px 0 0">Busca un transformador por su código (CT o DS) o mira los más cercanos. La flecha de Guíame te lleva hasta él.</div>
-      </div>
-      <div class="md-sec">Tu día</div>
-      <div class="md-tl-caja ds-card">
-        <div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div>
-        <div class="md-tl">
-          <div class="md-tl-it">
-            <div class="md-tl-h">Ahora</div>
-            <div class="md-tl-eje"><span class="md-tl-ic ne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span></div>
-            <div class="md-tl-tx"><b>Radar y Guíame</b><span>Los transformadores cercanos y la flecha hasta él</span>
-              <button class="md-seguir" id="home-ir-consulta" style="margin-top:12px">Buscar transformador</button></div>
-          </div>
-        </div>
-      </div>
-    </div>`;
+function renderHomeConsulta(container) {
+  crearTablero(container, { medio: `<div class="tb-c tb-hacer"><b class="tb-t">Radar y Guíame</b><span class="tb-s">Los transformadores cercanos y la flecha hasta él</span>
+    <button type="button" class="tb-ir" id="home-ir-consulta">Buscar transformador</button></div>` });
+  container.querySelector('.tb-meta').innerHTML = `<div class="tb-lbl">Consulta de transformadores</div>
+    <div class="tb-s">Busca un transformador por su código (CT o DS) o mira los más cercanos.</div>`;
   container.querySelector('#home-ir-consulta').onclick = () => window.__router.navigateTo('caracterizacion');
 }
 
-// "Tu día" del inicio del técnico (rediseño Mi día): lo hecho hoy por hora y
-// lo que falta, con un botón para seguir la ruta en el mapa.
-function pintarLineaDelDia(area, ordenes, retiros, pendientes) {
-  const tl = document.getElementById('md-tl');
-  if (!tl) return;
-  const fecha = ts => { const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null); return d && !isNaN(d) ? d : null; };
-  const hoy = new Date().toDateString();
-  const horas = [];
+const aDia = ts => { const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null); return d && !isNaN(d) ? d : null; };
+
+// Llena el Inicio "Tablero" (js/tablero.js) de Cambios, Caracterización y AMI
+function pintarTablero(tb, { area, ordenes, retiros, companeros, metaAmi, calendario }) {
+  if (!tb.vivo()) return;
+  const ir = t => () => window.__router.navigateTo(t);
+  const con = companeros.length ? `Con ${companeros.join(', ')}` : 'Sin compañero asignado hoy';
+  const hoy = new Date().toDateString(), deHoy = l => l.filter(d => d.toDateString() === hoy).length;
+  const faltan = (n, uno, varios) => (n > 0 ? `${n} ${n === 1 ? uno : varios}` : '');
+
   if (area === 'Caracterizacion') {
-    ordenes.forEach(o => { const d = fecha(o.fechaHecha); if (d && d.toDateString() === hoy && instalacionLograda(o)) horas.push(d); });
-    retiros.forEach(r => { const d = fecha(r.fechaHecho); if (d && d.toDateString() === hoy && (r.estado === 'retirado' || r.estado === 'no_retirado')) horas.push(d); });
-  } else {
-    ordenes.forEach(o => { const d = fecha(o.fechaHecha); if (d && d.toDateString() === hoy && (o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada')) horas.push(d); });
+    // Instalación = lograda en algún punto (las cerradas solo con visitas no cuentan)
+    const inst = ordenes.filter(instalacionLograda).map(o => aDia(o.fechaHecha)).filter(Boolean);
+    const ret = retiros.filter(r => r.estado === 'retirado' || r.estado === 'no_retirado').map(r => aDia(r.fechaHecho)).filter(Boolean);
+    const nI = deHoy(inst), nR = deHoy(ret);
+    const f = [faltan(META_CARACT.instalaciones - nI, 'instalación', 'instalaciones'), faltan(META_CARACT.retiros - nR, 'retiro', 'retiros')].filter(Boolean);
+    tb.meta({ partes: [{ n: nI, meta: META_CARACT.instalaciones, nombre: 'Instalaciones' }, { n: nR, meta: META_CARACT.retiros, nombre: 'Retiros' }],
+      titulo: f.length ? `Te faltan ${f.join(' y ')}` : 'Meta alcanzada', lineas: [con] });
+    const pendI = ordenes.filter(o => !['por_confirmar', 'confirmada', 'no_hecha'].includes(o.estado));
+    const pendR = retiros.filter(r => r.estado !== 'retirado' && r.estado !== 'no_retirado');
+    tb.ruta({ total: pendI.length + pendR.length, uno: 'pendiente', varios: 'pendientes', ir: ir('caracterizacion_mapa'),
+      puntos: [...pendI.map(o => { const p = o[o._nivelVisible] || o.titular || {}; return { lat: p.lat, lng: p.lng }; }), ...pendR.map(r => ({ lat: r.lat, lng: r.lng, color: '#f59e0b' }))] });
+    tb.uno({ ico: 'retiro', tono: pendR.length ? 'w' : 'o', n: pendR.length, texto: pendR.length === 1 ? 'Retiro por hacer' : 'Retiros por hacer', clic: ir('caracterizacion_mapa') });
+    tb.semana([...inst, ...ret]);
+    return;
   }
-  horas.sort((a, b) => a - b);
-  const hm = horaCorta;
-  const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">${d}</svg>`;
-  const IC = { check: '<polyline points="20 6 9 17 4 12"/>', lista: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>', mapa: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>' };
-  const rutaMapa = area === 'Caracterizacion' ? 'caracterizacion_mapa' : area === 'AMI' ? 'ami_mapa' : 'mapa';
-  // Barras por hora, de 7 a. m. a 4 p. m.
-  let barras = '';
-  if (horas.length) {
-    const cuenta = Array.from({ length: 10 }, (_, i) => horas.filter(d => d.getHours() === 7 + i).length);
-    const max = Math.max(1, ...cuenta), ahora = new Date().getHours();
-    barras = `<div class="md-barras">${cuenta.map((n, i) => `<i class="${7 + i === ahora ? 'on' : n ? 'hay' : ''}" style="height:${n ? Math.round(n / max * 80) + 20 : 8}%"></i>`).join('')}</div>
-      <div class="md-barras-h">${cuenta.map((_, i) => `<span>${((7 + i - 1) % 12) + 1}</span>`).join('')}</div>`;
+  const hechas = ordenes.filter(o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada').map(o => aDia(o.fechaHecha)).filter(Boolean);
+  const pend = ordenes.filter(o => !o.estadoCampo), n = deHoy(hechas), meta = area === 'CAMBIOS' ? metas().cambios : metaAmi;
+  tb.meta({ partes: [{ n, meta }], titulo: !meta ? 'Hechas hoy' : n >= meta ? 'Meta alcanzada' : `Te falta${meta - n === 1 ? '' : 'n'} ${meta - n}`, lineas: [con] });
+  const mapa = area === 'AMI' ? 'ami_mapa' : 'mapa';
+  tb.ruta({ total: pend.length, uno: 'pendiente', varios: 'pendientes', ir: ir(mapa), puntos: pend.map(o => ({ lat: o.latitud, lng: o.longitud, urge: !!o.urgente, fuera: !!lecturaQueBloquea(o, calendario) })) });
+  if (area === 'AMI') tb.uno({ ico: 'check', tono: 'o', n: hechas.length, texto: 'Realizadas en total', clic: ir('ami') });
+  else {
+    const u = pend.filter(o => o.urgente).length;
+    tb.uno({ ico: u ? 'alerta' : 'check', tono: u ? 'x' : 'o', n: u, texto: u === 1 ? 'Urgente por hacer' : 'Urgentes por hacer',
+      clic: u ? () => import('../barra_mapa.js').then(m => { m.pedirUrgentes(); window.__router.navigateTo('mapa'); }) : ir('cambios') });
   }
-  const items = [];
-  if (horas.length) {
-    const min = Math.max(0, Math.round((Date.now() - horas[horas.length - 1]) / 60000));
-    const hace = min < 1 ? 'hace un momento' : min < 60 ? `hace ${min} min` : `a las ${hm(horas[horas.length - 1])}`;
-    const que = area === 'Caracterizacion' ? (horas.length === 1 ? 'hecha' : 'hechas') : (horas.length === 1 ? 'orden hecha' : 'órdenes hechas');
-    items.push({ h: hm(horas[0]), c: 'ac', i: IC.lista, t: `${horas.length} ${que}`, s: `La última ${hace}`, x: barras });
-  }
-  items.push({ h: 'Ahora', c: 'ne', i: IC.mapa, t: pendientes ? `${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'}` : 'Sin pendientes',
-    s: horas.length ? (pendientes ? 'Sigue con tu ruta' : 'Terminaste lo asignado') : 'Todavía no hay órdenes hechas hoy',
-    x: pendientes ? `<button class="md-seguir" onclick="window.__router.navigateTo('${rutaMapa}')">Seguir con la ruta</button>` : '' });
-  tl.innerHTML = items.map((it, k) => `<div class="md-tl-it">
-      <div class="md-tl-h">${it.h}</div>
-      <div class="md-tl-eje"><span class="md-tl-ic ${it.c}">${ico(it.i)}</span>${k < items.length - 1 ? '<i></i>' : ''}</div>
-      <div class="md-tl-tx"><b>${it.t}</b><span>${it.s}</span>${it.x || ''}</div>
-    </div>`).join('');
-}
-
-function renderHomeTecnico(container, session, area, destino) {
-  // Reclamos SIGET: home simple (solo registro, sin panel de órdenes/pareja)
-  if (area === 'Reclamos') {
-    return renderHomeReclamos(container, session);
-  }
-
-  const isCambios   = area === 'CAMBIOS';
-  const isCaract    = area === 'Caracterizacion';
-  const isAMI       = area === 'AMI';
-  const color       = isCambios ? 'cm' : isCaract ? 'cr' : isAMI ? 'am' : 'otc';
-  // Rutas de las vistas según el área (para los accesos rápidos)
-  const rutaOrdenes = isCaract ? 'caracterizacion' : isAMI ? 'ami' : 'cambios';
-  const rutaMapa    = isCaract ? 'caracterizacion_mapa' : isAMI ? 'ami_mapa' : 'mapa';
-  const accentGlass = isCambios ? 'rgba(45,212,191,.15)' : isCaract ? 'rgba(239,68,68,.15)' : isAMI ? 'rgba(139,92,246,.15)' : 'rgba(96,165,250,.15)';
-
-
-  container.innerHTML = `
-    <style>
-      /* Solo lo dinámico por área que no puede ser clase fija */
-      .dtec-camp-${color}{color:var(--tema-acento)}
-      .dtec-crew-${color} .companero-chip.self{background:${accentGlass};color:var(--tema-acento);font-weight:600}
-      .dtec-act-ic-${color}{color:var(--tema-acento)}
-    </style>
-
-    <div class="ds-view anim-up">
-      <div id="home-despachos-slot"></div>
-
-      <!-- Mi día (rediseño): medidor de la meta de hoy + compañero -->
-      <div class="md-hero" id="meta-card">
-        <div class="md-lbl">Meta de hoy · ${escapeHtml(area === 'CAMBIOS' ? 'Cambios' : area === 'Caracterizacion' ? 'Caracterización' : area)}</div>
-        <div id="meta-inner">
-          <div class="md-gauge">
-            <svg viewBox="0 0 200 112" aria-hidden="true"><path class="md-trk" d="M16 102 A84 84 0 0 1 184 102" pathLength="100"/><path class="md-prg" id="md-gauge" d="M16 102 A84 84 0 0 1 184 102" pathLength="100" style="--p:0"/></svg>
-            <div class="md-num" id="meta-frac">—</div>
-          </div>
-          <div class="md-sub" id="meta-sub">Cargando…</div>
-          <i id="meta-bar" hidden></i>
-        </div>
-        <div class="md-chip" id="md-chip"><i id="md-chip-ini"></i><span id="companeros-row">Cargando…</span></div>
-      </div>
-
-      <div class="md-sec">Tu día</div>
-      <div class="md-tl-caja ds-card"><div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div><div class="md-tl" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div></div>
-
-      <!-- Datos que la carga sigue llenando; en el diseño Mi día no se muestran -->
-      <div hidden><i id="prog-total-pct"></i><i id="prog-total-bar-pct"></i><i id="prog-total-bar"></i><i id="prog-total-sub"></i><i id="stat-pendientes"></i><i id="stat-hechas"></i><i id="stat-total"></i></div>
-
-    </div>
-  `;
+  tb.semana(hechas);
 }
 
 // ── Inicio de oficina (admin / asistente) ─────────

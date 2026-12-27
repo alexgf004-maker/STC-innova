@@ -13,6 +13,7 @@
  *   tecnico           -> sus órdenes abiertas y su historial de cerradas
  */
 
+import { crearTablero, lunes } from '../tablero.js';
 import { db } from '../firebase.js';
 import { tecnicosActivos } from '../vivo.js';
 import { suscribirAbiertas, suscribirConfig, suscribirCerradas, guardarConfig, META_DEFECTO, AREA, COL_ORDENES, aplicarModoAtrasadas, textoModoAtrasadas, RADIO_CERCANAS_DEFECTO } from '../factibilidades_comun.js';
@@ -290,16 +291,24 @@ function renderPanel(cont) {
     if (!m.has(k)) m.set(k, { uid: k, nombre: o.asignadoNombre || 'Sin asignar', n: 0 });
     m.get(k).n++;
   });
-  const prioridad = ['hoy', 'manana', 'vencida'].filter(k => nv[k]).map(k => `
-    <div class="cm-fila" style="flex-wrap:wrap;row-gap:8px;cursor:default">
-      <div style="flex:1;min-width:0;cursor:pointer" data-ir="${k}">
-        <div class="cm-fila-t"><span class="cm-pill ${VENCE[k].pill}" style="margin-right:6px">${nv[k]}</span>${tituloVence(k, nv[k] === 1)}</div>
-        <div class="cm-fila-s">${VENCE[k].sub}</div>
-      </div>
-      <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px">
-        ${[...porTec[k].values()].sort((a, b) => b.n - a.n).map(t => `<button class="filter-chip" data-ir="${k}" data-tecir="${esc(t.uid || 'sin')}" style="margin:0">${esc(t.nombre)} · ${t.n}</button>`).join('')}
-      </div>
-    </div>`).join('');
+  // Tabla técnico x plazo: cada número abre esa lista ya filtrada
+  const COLS = ['vencida', 'hoy', 'manana'], quienes = new Map();
+  COLS.forEach(k => porTec[k].forEach((t, uid) => { const f = quienes.get(uid) || { uid, nombre: t.nombre, n: {} }; f.n[k] = t.n; quienes.set(uid, f); }));
+  const filasP = [...quienes.values()].sort((a, b) => COLS.reduce((r, k) => r || (b.n[k] || 0) - (a.n[k] || 0), 0));
+  const tope = Math.max(1, ...filasP.flatMap(f => COLS.map(k => f.n[k] || 0)));
+  const manana = cuandoProximoHabil(cfg_.festivosSet).replace(/^el /, '');
+  const cab = { vencida: 'Vencidas', hoy: 'Hoy', manana: manana[0].toUpperCase() + manana.slice(1) };
+  const celda = (f, k) => { const n = f.n[k] || 0; return n
+    ? `<button class="pr-c" style="--c:${VENCE[k].color};--f:${Math.round(14 + n / tope * 40)}%" data-ir="${k}" data-tecir="${esc(f.uid || 'sin')}" aria-label="${esc(f.nombre)}: ${n} ${esc(tituloVence(k, n === 1).toLowerCase())}">${n}</button>`
+    : '<span class="pr-c cero">0</span>'; };
+  const prioridad = !filasP.length ? '' : `
+    <div class="tb-tit">Prioridad<span>Toca un número para ver la lista</span></div>
+    <div class="tb-c pr-tabla">
+      <span></span>${COLS.map(k => `<span class="pr-h">${cab[k]}</span>`).join('')}<span class="pr-pc"></span>
+      <b class="tb-t">Todas</b>${COLS.map(k => nv[k] ? `<button class="pr-tot" data-ir="${k}">${nv[k]}</button>` : '<span class="pr-tot">0</span>').join('')}<span class="pr-pc"></span>
+      ${filasP.map(f => `<div class="pr-q"><b class="tb-t">${esc(f.nombre)}</b><span class="tb-s">${COLS.reduce((a, k) => a + (f.n[k] || 0), 0)} por atender</span></div>${COLS.map(k => celda(f, k)).join('')}
+        <button class="pr-pc pr-re" data-repartir="${esc(f.uid || 'sin')}">${f.uid ? 'Reasignar' : 'Asignar'}</button>`).join('')}
+    </div>`;
   const proximos = cfg_.festivos.filter(f => f >= claveDia(new Date()));
   const meta = cfg_.meta;
   const filas = resumenTecnicos();
@@ -308,13 +317,13 @@ function renderPanel(cont) {
   const prom = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1) : '—';
 
   cont.innerHTML = `
-    <!-- Panel C (rediseño): 4 números + una tarjeta por técnico -->
-    <div class="pa-kpis">
-      <div class="pa-kpi"><small>Cerradas hoy</small><b>${hoyTotal}${filas.length ? `<span> / ${filas.length * meta}</span>` : ''}</b><div class="pa-kpi-bar"><i style="width:${filas.length ? Math.min(100, Math.round(hoyTotal / (filas.length * meta) * 100)) : 0}%"></i></div></div>
-      ${['hoy', 'manana', 'vencida'].map(k => `
-        <div class="pa-kpi ${nv[k] && k === 'vencida' ? 'warn' : ''}" data-ir="${k}"><small>${tituloVence(k)}</small><b>${nv[k]}</b><span class="pa-kpi-s">${k === 'vencida' ? `de ${ordenes_.length} pendientes` : VENCE[k].sub}</span></div>`).join('')}
+    <!-- Lo cerrado hoy y la tabla de prioridad (los números de vencimiento van solo ahí) -->
+    <div class="tb-c pr-hoy">
+      <div><div class="tb-lbl">Cerradas hoy</div><b class="tb-n">${hoyTotal}${filas.length ? `<small> / ${filas.length * meta}</small>` : ''}</b></div>
+      <div><div class="tb-barra"><i style="width:${filas.length ? Math.min(100, Math.round(hoyTotal / (filas.length * meta) * 100)) : 0}%"></i></div>
+        <div class="tb-s">${ordenes_.length} pendiente${ordenes_.length !== 1 ? 's' : ''} en total</div></div>
     </div>
-    ${prioridad ? `<div class="ds-sec" style="margin-top:0">Prioridad</div><div class="cm-lista" style="margin-bottom:22px">${prioridad}</div>` : ''}
+    ${prioridad}
 
     ${ordenes_.length ? `
     <div class="cm-lista" style="margin-bottom:22px">
@@ -384,6 +393,8 @@ function renderPanel(cont) {
     if (el.dataset.ir === 'sin') irALista('todas', 'sin');
     else irALista(el.dataset.ir, el.dataset.tecir || 'todos');
   });
+  // Reasignar: su lista con la selección ya abierta
+  cont.querySelectorAll('[data-repartir]').forEach(el => el.onclick = () => { modoSel_ = true; selec_.clear(); irALista('todas', el.dataset.repartir); });
   cont.querySelectorAll('[data-tec-ver]').forEach(el => el.onclick = () => irALista('todas', el.dataset.tecVer));
   // Tocar "2 vencen hoy" de un técnico abre su lista ya filtrada
   cont.querySelectorAll('.fb-sem').forEach(el => el.onclick = e => { e.stopPropagation(); irALista(el.dataset.color, el.dataset.tec); });
@@ -969,106 +980,45 @@ function avisoModo(foco = foco_) {
 }
 
 // ── Inicio del técnico (lo abre home.js) ──────────
-// Meta del día (cerradas hoy contra la meta) y, destacadas, las rojas y
-// amarillas: es lo que debe atacar primero. Devuelve la limpieza.
+// Tablero (js/tablero.js): meta del día, mapa con las abiertas y lo que vence.
+// Devuelve la limpieza.
 export function initHomeTecnico(container, session) {
-  let abiertas = null, cerradasHoy = null, cfg = { festivos: [], festivosSet: new Set(), meta: META_DEFECTO };
-
-  container.innerHTML = `
-    <div class="ds-view anim-up">
-      <div id="home-despachos-slot"></div>
-      <!-- Mi día (rediseño): medidor de la meta de hoy -->
-      <div class="md-hero">
-        <div class="md-lbl">Meta de hoy · Factibilidades</div>
-        <div class="md-gauge">
-          <svg viewBox="0 0 200 112" aria-hidden="true"><path class="md-trk" d="M16 102 A84 84 0 0 1 184 102" pathLength="100"/><path class="md-prg" id="fbh-gauge" d="M16 102 A84 84 0 0 1 184 102" pathLength="100" style="--p:0"/></svg>
-          <div class="md-num" id="fbh-frac">—</div>
-        </div>
-        <div class="md-sub" id="fbh-sub">Cargando…</div>
-      </div>
-
-      <!-- Diseño Mi día: sin cuadros de vencimiento (lo urgente sale en el aviso de prioridad) -->
-      <div class="pa-kpis igual" style="display:none">
-        ${['hoy', 'manana', 'vencida'].map(k => `<div class="pa-kpi" data-ir="${k}"><small id="fbh-v-${k}-t">${tituloVence(k, false, new Set())}</small><b id="fbh-v-${k}">—</b></div>`).join('')}
-      </div>
-      <div id="fbh-prioridad"></div>
-      <div style="font-size:12px;color:var(--text-3);margin:0 4px 6px" id="fbh-aviso"></div>
-
-      <div class="md-sec">Tu día</div>
-      <div class="md-tl-caja ds-card"><div id="md-tl-pre"><div id="md-tl-rv"></div><div id="md-tl-mat"></div></div><div class="md-tl" id="fbh-hoy"><div class="md-tl-vacio">Cargando…</div></div></div>
-    </div>`;
-
-  container.querySelectorAll('[data-ir]').forEach(el => el.onclick = () => {
-    filtroPedido_ = el.dataset.ir;
-    window.__router.navigateTo('factibilidades');
-  });
-
+  let abiertas = null, semana = null, cfg = { festivos: [], festivosSet: new Set(), meta: META_DEFECTO }, firma = '';
+  const tb = crearTablero(container, { mapa: true, uno: true, semana: true });
+  const ir = t => () => window.__router.navigateTo(t);
   const pintar = () => {
-    if (!container.isConnected) return;
-    const meta = cfg.meta;
-    const q = id => container.querySelector(id);
-    if (cerradasHoy) {
-      const n = cerradasHoy.length;
-      const pc = Math.min(100, Math.round(n / meta * 100));
-      q('#fbh-frac').innerHTML = `${n}<small> / ${meta}</small>`;
-      q('#fbh-gauge').style.setProperty('--p', pc);
-      q('#fbh-sub').textContent = n >= meta ? 'Meta alcanzada' : `Vas al ${pc}% · faltan ${meta - n} para la meta`;
-      // "Tu día" (rediseño Mi día): lo cerrado hoy, por hora, y lo que falta
-      const res = { factible: ['ok', 'Factible'], no_factible: ['crit', 'No factible'] };
-      const hc = d => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
-      const chk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="20 6 9 17 4 12"/></svg>';
-      const orden = cerradasHoy.slice().sort((a, b) => (aFecha(a.fechaHecha) || 0) - (aFecha(b.fechaHecha) || 0)).slice(-6);
-      const items = orden.map(o => {
-        const r = res[o.resultado] || ['muted', o.resultado || 'Cerrada'];
-        const d = aFecha(o.fechaHecha);
-        return { h: d ? hc(d) : '', c: o.resultado === 'no_factible' ? 'ne' : 'ok', i: chk,
-          t: `Orden ${esc(o.numeroOrden || '—')} <span class="cm-pill ${r[0]}" style="vertical-align:2px;margin-left:4px">${r[1]}</span>`, s: esc(o.direccion || '') };
-      });
-      const abiertasN = abiertas ? abiertas.length : null;
-      items.push({ h: 'Ahora', c: 'ne', i: svg(ICO.mapa, 15),
-        t: abiertasN == null ? 'Cargando…' : abiertasN ? `${abiertasN} ${abiertasN === 1 ? 'abierta' : 'abiertas'}` : 'Sin órdenes abiertas',
-        s: n ? (abiertasN ? 'Sigue con tu ruta' : 'Terminaste lo asignado') : 'Todavía no cierras órdenes hoy',
-        x: abiertasN ? '<button class="md-seguir" id="fbh-mapa">Seguir con la ruta</button>' : '' });
-      q('#fbh-hoy').innerHTML = items.map((it, k) => `<div class="md-tl-it">
-          <div class="md-tl-h">${it.h}</div>
-          <div class="md-tl-eje"><span class="md-tl-ic ${it.c}">${it.i}</span>${k < items.length - 1 ? '<i></i>' : ''}</div>
-          <div class="md-tl-tx"><b>${it.t}</b><span>${it.s}</span>${it.x || ''}</div>
-        </div>`).join('');
-      const bm = q('#fbh-mapa');
-      if (bm) bm.onclick = () => window.__router.navigateTo('factibilidades_mapa');
+    if (!tb.vivo()) return;
+    if (semana) {
+      const n = semana.filter(o => esHoy(o.fechaHecha)).length, falta = cfg.meta - n;
+      tb.meta({ partes: [{ n, meta: cfg.meta }], titulo: falta <= 0 ? 'Meta alcanzada' : `Te falta${falta === 1 ? '' : 'n'} ${falta}`, lineas: ['Factibilidades'] });
+      tb.semana(semana.map(o => aFecha(o.fechaHecha)).filter(Boolean));
     }
     if (abiertas) {
       // Con modo atrasadas solo cuenta lo que tiene a la vista
       const { lista, foco } = aplicarModoAtrasadas(abiertas, cfg, session.uid);
       const c = { hoy: 0, manana: 0, vencida: 0 };
       lista.forEach(o => { const k = vencimiento(o, cfg.festivosSet).estado; if (k) c[k]++; });
-      q('#fbh-v-manana-t').textContent = tituloVence('manana', false, cfg.festivosSet);
-      ['hoy', 'manana', 'vencida'].forEach(k => {
-        const el = q('#fbh-v-' + k);
-        el.textContent = c[k];
-        el.closest('.pa-kpi')?.classList.toggle('warn', !!c[k] && k !== 'manana');
-      });
-      // Aviso de prioridad: lo que vence hoy primero
-      const partes = [
-        c.hoy && `<span class="cm-pill ${VENCE.hoy.pill}">${c.hoy} ${c.hoy === 1 ? 'vence' : 'vencen'} hoy</span>`,
-        c.manana && `<span class="cm-pill ${VENCE.manana.pill}">${c.manana} ${tituloVence('manana', c.manana === 1, cfg.festivosSet).toLowerCase()}</span>`,
-        c.vencida && `<span class="cm-pill ${VENCE.vencida.pill}">${c.vencida} ${c.vencida === 1 ? 'ya está vencida' : 'ya están vencidas'}</span>`,
-      ].filter(Boolean);
-      q('#fbh-prioridad').innerHTML = partes.length ? `
-        <div class="ds-card" data-ir="${c.hoy ? 'hoy' : c.vencida ? 'vencida' : 'manana'}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;margin-bottom:10px">
-          <div style="color:var(--tema-acento);flex-shrink:0;margin-top:1px">${svg(ICO.alerta, 18)}</div>
-          <div style="font-size:13px;line-height:1.5;color:var(--text-2)"><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${partes.join('')}</div><span style="color:var(--text-3)">${c.hoy ? 'Atiende primero las que vencen hoy.' : c.vencida ? 'Atiende las vencidas cuanto antes.' : `Planifícalas para ${cuandoProximoHabil(cfg.festivosSet)}.`} Toca para verlas.</span></div>
-        </div>` : '';
-      q('#fbh-prioridad').querySelectorAll('[data-ir]').forEach(el => el.onclick = () => { filtroPedido_ = el.dataset.ir; window.__router.navigateTo('factibilidades'); });
-      if (foco) q('#fbh-aviso').innerHTML = avisoModo(foco);
-      else q('#fbh-aviso').textContent = '';
+      const k = ['hoy', 'vencida', 'manana'].find(x => c[x]);
+      tb.uno(!k ? { ico: 'check', tono: 'o', n: 0, texto: 'Por vencer', clic: ir('factibilidades') }
+        : { ico: 'alerta', tono: k === 'manana' ? 'w' : 'x', n: c[k],
+          texto: [tituloVence(k, c[k] === 1, cfg.festivosSet), k === 'hoy' && c.vencida ? `${c.vencida} vencida${c.vencida === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
+          clic: () => { filtroPedido_ = k; ir('factibilidades')(); } });
+      container.querySelector('#tb-avisos').innerHTML = foco ? avisoModo(foco) : '';
+      // El mapa se rehace solo si cambió algo de lo que muestra
+      const nueva = lista.map(o => o.id + o.latitud + o.longitud).join() + cfg.festivos.length;
+      if (nueva !== firma) {
+        firma = nueva;
+        tb.ruta({ total: lista.length, uno: 'abierta', varios: 'abiertas', ir: ir('factibilidades_mapa'), puntos: lista.map(o => {
+          const col = semaforoOrden(o, cfg.festivosSet).color;
+          return { lat: o.latitud, lng: o.longitud, color: SEMAFORO[col]?.color, urge: col === 'rojo' };
+        }) });
+      }
     }
   };
-
   const offs = [
     suscribirConfig(x => { cfg = x; pintar(); }),
     suscribirAbiertas(session, lista => { if (lista) { abiertas = lista; pintar(); } }),
-    suscribirCerradas(session, new Date(), lista => { if (lista) { cerradasHoy = lista.filter(o => esHoy(o.fechaHecha)); pintar(); } }),
+    suscribirCerradas(session, lunes(), lista => { if (lista) { semana = lista; pintar(); } }),
   ];
   return () => offs.forEach(off => { try { off(); } catch {} });
 }
