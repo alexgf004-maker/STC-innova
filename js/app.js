@@ -78,12 +78,12 @@ function abrirCambioPin(obligatorio, motivo) {
   const [tituloM, textoM] = MOTIVO_PIN[motivo] || [];
   return new Promise((resolve) => {
     const ov = document.createElement('div');
-    ov.style.cssText = 'position:fixed;inset:0;z-index:900;background:#0a1628;overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:24px';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:900;background:var(--tema-base,#060912);overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:24px';
     ov.innerHTML = `
       <div style="width:100%;max-width:400px">
         <div style="text-align:center;margin-bottom:24px">
-          <div style="width:52px;height:52px;margin:0 auto 12px;border-radius:15px;background:linear-gradient(140deg,#2dd4bf,#0d9488);display:flex;align-items:center;justify-content:center">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
+          <div style="width:52px;height:52px;margin:0 auto 12px;border-radius:15px;background:var(--tema-acento);color:var(--marca-tx,#fff);display:flex;align-items:center;justify-content:center">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
               <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
             </svg>
           </div>
@@ -95,7 +95,7 @@ function abrirCambioPin(obligatorio, motivo) {
           </div>
         </div>
 
-        <div style="background:var(--bg-card,#161f2e);border:1px solid var(--border);border-radius:16px;padding:20px">
+        <div style="background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px">
           <div class="form-field">
             <div class="form-label">PIN actual</div>
             <input class="form-input" id="pin-actual" type="password" inputmode="numeric" maxlength="8" placeholder="El que usas ahora" autocomplete="off"/>
@@ -166,7 +166,7 @@ function abrirCambioPin(obligatorio, motivo) {
 // viven en Firestore (ver padrones.js). Aquí el admin los sube o actualiza.
 function abrirPadrones() {
   const ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;inset:0;z-index:900;background:var(--tema-base,#060c18);overflow-y:auto;padding:24px 16px';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:900;background:var(--tema-base,#060912);overflow-y:auto;padding:24px 16px';
   ov.innerHTML = `
     <div style="max-width:460px;margin:0 auto">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">

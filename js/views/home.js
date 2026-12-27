@@ -998,10 +998,10 @@ window.__abrirDevolucion = async function(){
   const session = JSON.parse(localStorage.getItem('innova_session') || '{}');
 
   const ov = document.createElement('div');
-  ov.style.cssText='position:fixed;inset:0;z-index:800;background:#0d1117;overflow-y:auto;-webkit-overflow-scrolling:touch;';
+  ov.style.cssText='position:fixed;inset:0;z-index:800;background:var(--tema-base);overflow-y:auto;-webkit-overflow-scrolling:touch;';
   ov.innerHTML = `
     <div style="max-width:520px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column">
-      <div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#0d1117;z-index:10">
+      <div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;position:sticky;top:0;background:var(--tema-base);z-index:10">
         <button class="icon-btn" id="dev-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="15 18 9 12 15 6"/></svg></button>
         <div style="flex:1">
           <div class="section-title">Devolver material</div>
@@ -1013,7 +1013,7 @@ window.__abrirDevolucion = async function(){
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="dev-camp"></div>
         <div id="dev-lista" style="margin-top:16px"></div>
       </div>
-      <div style="padding:14px 20px;border-top:1px solid var(--border);background:#0d1117;position:sticky;bottom:0" id="dev-footer" style="display:none">
+      <div style="padding:14px 20px;border-top:1px solid var(--border);background:var(--tema-base);position:sticky;bottom:0" id="dev-footer" style="display:none">
         <div id="dev-err" class="form-error" style="margin-bottom:8px"></div>
         <button class="btn-primary full" id="dev-enviar" style="display:none"><span id="dev-enviar-lbl">Enviar devolución</span></button>
       </div>
@@ -1027,13 +1027,12 @@ window.__abrirDevolucion = async function(){
   // Pintar chips de campaña
   const campWrap=ov.querySelector('#dev-camp');
   campWrap.innerHTML=Object.entries(CAMP_DEVOL).map(([k,v])=>`
-    <div class="dev-camp-chip" data-camp="${k}" style="cursor:pointer;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--glass);text-align:center;font-size:13px;font-weight:700;color:${v.color}">${v.label}</div>
+    <div class="dev-camp-chip" data-camp="${k}" style="cursor:pointer;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--glass);text-align:center;font-size:13.5px;font-weight:700;color:var(--text)">${v.label}</div>
   `).join('');
   campWrap.querySelectorAll('.dev-camp-chip').forEach(chip=>{
     chip.onclick=()=>{
       campWrap.querySelectorAll('.dev-camp-chip').forEach(c=>{c.style.borderColor='var(--border)';c.style.background='var(--glass)';});
-      const col=CAMP_DEVOL[chip.dataset.camp].color;
-      chip.style.borderColor=col; chip.style.background=col+'22';
+      chip.style.borderColor='var(--tema-acento)'; chip.style.background='color-mix(in srgb, var(--tema-acento) 14%, transparent)';
       campana=chip.dataset.camp; seleccion={};
       cargarMateriales();
     };
@@ -1065,13 +1064,13 @@ window.__abrirDevolucion = async function(){
         ${items.map(m=>{
           const sel=seleccion[m.id];
           const on=!!sel;
-          return `<div style="background:var(--bg-card);border:1px solid ${on?'rgba(45,212,191,.4)':'var(--border)'};border-radius:12px;padding:12px">
+          return `<div style="background:var(--glass);border:1px solid ${on?'var(--tema-acento)':'var(--border)'};border-radius:12px;padding:12px">
             <div style="display:flex;align-items:center;gap:10px">
               <div style="flex:1">
                 <div style="font-size:13px;font-weight:600">${escapeHtml(m.name||'—')}</div>
                 <div style="font-size:10px;color:var(--text-4)">${m.requiereSerial?'Con serie':m.unit||'unidades'}</div>
               </div>
-              <button class="dev-toggle" data-id="${m.id}" style="cursor:pointer;padding:7px 14px;border-radius:20px;border:1px solid ${on?'rgba(45,212,191,.5)':'var(--border)'};background:${on?'rgba(45,212,191,.15)':'var(--glass)'};color:${on?'#2dd4bf':'var(--text-3)'};font-size:11px;font-weight:700">${on?'Quitar':'Devolver'}</button>
+              <button class="dev-toggle" data-id="${m.id}" style="cursor:pointer;padding:7px 14px;border-radius:20px;border:1px solid ${on?'var(--tema-acento)':'var(--border)'};background:${on?'color-mix(in srgb, var(--tema-acento) 15%, transparent)':'var(--glass)'};color:${on?'var(--tema-acento)':'var(--text-3)'};font-size:11px;font-weight:700">${on?'Quitar':'Devolver'}</button>
             </div>
             <div class="dev-detalle" data-id="${m.id}" style="display:${on?'block':'none'};margin-top:10px"></div>
           </div>`;
@@ -1110,7 +1109,7 @@ window.__abrirDevolucion = async function(){
       cont.innerHTML=`
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
           <div class="form-label" style="margin:0">Seriales que devuelves</div>
-          <div style="font-size:11px;font-weight:700;color:${sel.seriales.length?'#22c55e':'var(--text-4)'}" class="dev-est" data-id="${id}">${sel.seriales.length} seriales</div>
+          <div style="font-size:11px;font-weight:700;color:${sel.seriales.length?'var(--ok)':'var(--text-4)'}" class="dev-est" data-id="${id}">${sel.seriales.length} seriales</div>
         </div>
         <div style="display:flex;gap:6px;margin-bottom:8px" class="dev-modo" data-id="${id}">
           <div class="select-chip active" data-modo="caja" style="font-size:10px;cursor:pointer">Caja</div>
@@ -1133,7 +1132,7 @@ window.__abrirDevolucion = async function(){
         <div class="dev-modo-individual" data-id="${id}" style="display:none">
           <textarea class="form-input dev-ind" data-id="${id}" rows="4" placeholder="Un serial por línea" style="font-family:monospace;font-size:11px;resize:none"></textarea>
         </div>
-        <button class="dev-aplicar" data-id="${id}" style="width:100%;margin-top:8px;padding:9px;border-radius:10px;border:1px solid rgba(45,212,191,.4);background:rgba(45,212,191,.12);color:#2dd4bf;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Agregar seriales</button>
+        <button class="dev-aplicar" data-id="${id}" style="width:100%;margin-top:8px;padding:9px;border-radius:10px;border:1px solid var(--tema-acento);background:color-mix(in srgb, var(--tema-acento) 12%, transparent);color:var(--tema-acento);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Agregar seriales</button>
         <div class="dev-msg" data-id="${id}" style="font-size:11px;font-weight:600;margin-top:8px;display:none"></div>
         <div class="dev-chips" data-id="${id}" style="margin-top:8px"></div>`;
 
@@ -1166,7 +1165,7 @@ window.__abrirDevolucion = async function(){
         }
         // Fusionar sin duplicar
         const set=new Set(sel.seriales); nuevas.forEach(s=>set.add(s)); sel.seriales=[...set];
-        msg.textContent=`Se agregaron. Total: ${sel.seriales.length}.`; msg.style.color='#22c55e'; msg.style.display='block';
+        msg.textContent=`Se agregaron. Total: ${sel.seriales.length}.`; msg.style.color='var(--ok)'; msg.style.display='block';
         pintarChips(id); actualizarEst(id); actualizarFooter();
       };
       pintarChips(id);
@@ -1179,7 +1178,7 @@ window.__abrirDevolucion = async function(){
     const sel=seleccion[id];
     cont.innerHTML=sel.seriales.length?`
       <div style="display:flex;flex-wrap:wrap;gap:5px">
-        ${sel.seriales.map(s=>`<div class="dev-chip-del" data-id="${id}" data-ser="${s}" style="cursor:pointer;display:flex;align-items:center;gap:5px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.4);border-radius:7px;padding:5px 8px;font-family:monospace;font-size:11px;font-weight:700;color:#22c55e">${s}<span style="color:#ef4444;font-size:12px">&#10007;</span></div>`).join('')}
+        ${sel.seriales.map(s=>`<div class="dev-chip-del" data-id="${id}" data-ser="${s}" style="cursor:pointer;display:flex;align-items:center;gap:5px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.4);border-radius:7px;padding:5px 8px;font-family:monospace;font-size:11px;font-weight:700;color:var(--ok)">${s}<span style="color:#ef4444;font-size:12px">&#10007;</span></div>`).join('')}
       </div>`:'';
     cont.querySelectorAll('.dev-chip-del').forEach(chip=>{
       chip.onclick=()=>{ sel.seriales=sel.seriales.filter(x=>x!==chip.dataset.ser); pintarChips(id); actualizarEst(id); actualizarFooter(); };
@@ -1187,7 +1186,7 @@ window.__abrirDevolucion = async function(){
   }
   function actualizarEst(id){
     const est=ov.querySelector(`.dev-est[data-id="${id}"]`);
-    if(est){ const n=seleccion[id].seriales.length; est.textContent=`${n} seriales`; est.style.color=n?'#22c55e':'var(--text-4)'; }
+    if(est){ const n=seleccion[id].seriales.length; est.textContent=`${n} seriales`; est.style.color=n?'var(--ok)':'var(--text-4)'; }
   }
 
   function actualizarFooter(){

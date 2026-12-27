@@ -295,7 +295,7 @@ function abrirNueva(pre = {}) {
       </label>
       <div id="rc-censo-wrap" style="display:none;margin-top:10px">
         <div style="font-size:12px;font-weight:600;color:var(--text-3);margin-bottom:6px">WO del censo</div>
-        <input id="rc-censo-wo" type="text" placeholder="Número de orden del censo" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-2);font-size:14px;font-family:inherit;outline:none"/>
+        <input id="rc-censo-wo" type="text" placeholder="Número de orden del censo" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-2);font-size:14px;font-family:inherit;outline:none"/>
       </div>
     </div>
     <div id="rc-err" style="display:none;color:#f87171;font-size:12px;margin-bottom:10px"></div>
@@ -585,7 +585,7 @@ function previsualizarHistorico(nuevos, info) {
   const conCenso = nuevos.filter(n => n.censoCarga).length;
 
   est.innerHTML = `
-    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px">
+    <div style="background:var(--glass);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px">
       <div style="font-size:15px;font-weight:800;margin-bottom:10px">${totalAcciones} órdenes en el archivo</div>
       <div class="flex-col gap-4" style="font-size:12px">
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Nuevas a crear</span><span style="font-weight:700;color:#22c55e">${nuevos.length}</span></div>

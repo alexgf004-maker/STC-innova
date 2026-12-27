@@ -235,7 +235,7 @@ function verDetalle(t) {
   res.innerHTML = `
     <button class="tr-volver" id="tr-volver">${svg(ICO.volver, 15)} Volver a la lista</button>
     <div class="ds-card" style="padding:0;overflow:hidden;margin-top:8px">
-      <div id="tr-mapa" style="height:260px;background:#0b1220"></div>
+      <div id="tr-mapa" style="height:260px;background:var(--glass)"></div>
       <div style="padding:14px 15px">
         <div style="display:flex;align-items:center;gap:8px">
           <div class="tr-cod" style="font-size:20px;flex:1">${esc(t.codigo)}</div>

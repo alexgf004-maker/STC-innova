@@ -333,7 +333,7 @@ function buildNavbar(session) {
          onclick="window.__router.navigateTo('${item.id}')">
       <div class="nav-ico">
         ${getNavIcon(item.icon)}
-        <span class="nav-badge" data-badge-for="${item.id}" style="display:none;position:absolute;top:-4px;right:6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;box-shadow:0 0 0 2px #0d1626"></span>
+        <span class="nav-badge" data-badge-for="${item.id}" style="display:none;position:absolute;top:-4px;right:6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;box-shadow:0 0 0 2px var(--nav-bg)"></span>
       </div>
       <span class="nav-lbl">${item.pcLabel ? `<span class="solo-cel">${item.label}</span><span class="solo-pc">${item.pcLabel}</span>` : item.label}</span>
     </div>

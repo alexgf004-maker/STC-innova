@@ -165,7 +165,7 @@ function pintar() {
       <div class="ds-card">
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
           <div style="display:flex;align-items:baseline;gap:6px">
-            <span class="ds-num-md" style="color:var(--text-1)">${hechas}</span>
+            <span class="ds-num-md" style="color:var(--text)">${hechas}</span>
             <span style="font-size:13px;color:var(--text-4)">de ${total} medidores</span>
           </div>
           <span style="font-size:15px;font-weight:600;color:var(--am-light)">${pct}%</span>

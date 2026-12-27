@@ -3408,7 +3408,7 @@ function mostrarModalCantidad(item, onAdd) {
   const m=document.createElement('div');
   m.style.cssText='position:fixed;inset:0;background:rgba(3,7,18,.75);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;z-index:600;';
   m.className='bod-scope';
-  m.innerHTML=`<div style="background:#0d1f35;width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:8px 22px max(34px,22px);border-top:1px solid rgba(255,255,255,.08);box-shadow:0 -8px 40px rgba(0,0,0,.5)">
+  m.innerHTML=`<div style="background:var(--sheet-bg);width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:8px 22px max(34px,22px);border-top:1px solid rgba(255,255,255,.08);box-shadow:0 -8px 40px rgba(0,0,0,.5)">
     <div style="width:40px;height:4px;background:rgba(255,255,255,.18);border-radius:2px;margin:0 auto 20px"></div>
     <div style="font-size:18px;font-weight:700;margin-bottom:4px">${tcH(item.name)}</div>
     <div style="font-size:12px;color:var(--text-4);margin-bottom:24px">${disp} ${escapeHtml(item.unit)} disponibles en bodega${reservado?` (${reservado} reservados en despachos pendientes)`:''}</div>

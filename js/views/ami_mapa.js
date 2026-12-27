@@ -192,7 +192,7 @@ function renderShell(container) {
       </div>
 
       <!-- Buscador por NC o número de medidor (oculto hasta tocar la lupa) -->
-      <div id="buscar-medidor-box" style="display:none;position:absolute;top:64px;left:12px;right:12px;z-index:1000;background:rgba(13,17,23,.96);border:1px solid rgba(139,92,246,.4);border-radius:12px;padding:10px">
+      <div id="buscar-medidor-box" style="display:none;position:absolute;top:64px;left:12px;right:12px;z-index:1000;background:var(--sheet-bg);border:1px solid rgba(139,92,246,.4);border-radius:12px;padding:10px">
         <div style="display:flex;gap:8px;align-items:center">
           <input id="input-buscar-medidor" type="text" inputmode="numeric" placeholder="NC o número de medidor"
             style="flex:1;padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:var(--glass);color:#f1f5f9;font-size:13px;font-family:inherit;outline:none"/>
@@ -212,7 +212,7 @@ function renderShell(container) {
           height:44px;padding:0 20px;
           border-radius:22px;
           border:1px solid rgba(139,92,246,.4);
-          background:rgba(13,31,53,.92);
+          background:var(--sheet-bg);
           color:#a78bfa;
           font-size:13px;font-weight:600;
           font-family:'Outfit',sans-serif;
@@ -681,7 +681,7 @@ function plotCondominios() {
             <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="19" height="19"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></svg>
           </div>
           <div style="margin-top:3px;white-space:nowrap;font-size:10px;font-weight:700;font-family:'Outfit',sans-serif;color:#fff;
-            background:rgba(10,22,40,.85);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:1px 6px">${escapeHtml(edif)} · ${hechas}/${arr.length}</div>
+            background:rgba(9,12,18,.85);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:1px 6px">${escapeHtml(edif)} · ${hechas}/${arr.length}</div>
         </div>`,
       iconSize: [38, 56],
       iconAnchor: [19, 19],
@@ -1520,7 +1520,7 @@ function mostrarContiguos(contiguos) {
       className: '',
       html: '<div style="position:relative;display:flex;flex-direction:column;align-items:center">'
         + '<div style="width:' + (esCentro ? 24 : 20) + 'px;height:' + (esCentro ? 24 : 20) + 'px;background:' + color + ';border:2px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#0a1628">' + (esCentro ? '●' : (c.offset < 0 ? '↑' : '↓')) + '</div>'
-        + '<div style="margin-top:2px;background:rgba(10,22,40,.85);padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;color:white;white-space:nowrap">NC ' + c.nc + '</div>'
+        + '<div style="margin-top:2px;background:rgba(9,12,18,.85);padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;color:white;white-space:nowrap">NC ' + c.nc + '</div>'
         + '</div>',
       iconSize: [60, 44],
       iconAnchor: [30, 22],
@@ -1593,7 +1593,7 @@ function mostrarBotonLimpiarContiguos() {
   if (document.getElementById('btn-limpiar-contiguos')) return;
   const btn = document.createElement('button');
   btn.id = 'btn-limpiar-contiguos';
-  btn.style.cssText = 'position:absolute;top:74px;right:12px;z-index:850;width:40px;height:40px;border-radius:50%;border:1px solid rgba(239,68,68,.4);background:rgba(13,31,53,.92);color:#f87171;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.4);backdrop-filter:blur(8px)';
+  btn.style.cssText = 'position:absolute;top:74px;right:12px;z-index:850;width:40px;height:40px;border-radius:50%;border:1px solid rgba(239,68,68,.4);background:var(--sheet-bg);color:#f87171;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.4);backdrop-filter:blur(8px)';
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
   btn.onclick = limpiarContiguos;
   const wrapper = document.getElementById('mapa-wrapper');

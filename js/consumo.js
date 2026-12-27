@@ -28,7 +28,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
 
   // Mostrar loading mientras carga datos
   const ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;inset:0;z-index:600;background:#0d1117;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center;';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:600;background:var(--tema-base);overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center;';
   ov.innerHTML = `<div class="spinner" style="width:32px;height:32px;border-width:3px"></div>`;
   document.body.appendChild(ov);
 
@@ -108,7 +108,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
       <div style="max-width:480px;margin:0 auto;padding:0 0 24px">
 
         <!-- Header -->
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#0d1117;z-index:10">
+        <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;position:sticky;top:0;background:var(--tema-base);z-index:10">
           <button class="icon-btn" id="btn-cerrar-consumo">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
@@ -179,13 +179,13 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
                 const cant = cantidades[e.item.id] || 0;
                 const usado = cant > 0;
                 return `
-                <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:${usado?'rgba(139,92,246,.06)':'var(--glass)'};border:1px solid ${usado?'rgba(139,92,246,.25)':'var(--border)'};border-radius:12px">
+                <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:${usado?'color-mix(in srgb, var(--tema-acento) 6%, transparent)':'var(--glass)'};border:1px solid ${usado?'color-mix(in srgb, var(--tema-acento) 25%, transparent)':'var(--border)'};border-radius:12px">
                   <div style="flex:1;min-width:0">
                     <div style="font-size:13px;font-weight:600">${escapeHtml(tc(e.item.name))}</div>
                     <div style="font-size:10px;color:var(--text-4)">Disponible: ${e.cant} ${escapeHtml(safeStr(e.item.unit,''))}</div>
                   </div>
                   <button class="btn-cant-mat" data-id="${e.item.id}" data-max="${e.cant}" data-unit="${escapeHtml(safeStr(e.item.unit,''))}"
-                    style="min-width:56px;height:44px;border-radius:10px;border:2px solid ${usado?'rgba(139,92,246,.4)':'var(--border)'};background:${usado?'rgba(139,92,246,.1)':'var(--glass)'};color:${usado?'var(--bod-light)':'var(--text-3)'};font-size:${cant>=100?'14px':'18px'};font-weight:800;font-family:'Outfit',sans-serif;cursor:pointer;padding:0 10px">
+                    style="min-width:56px;height:44px;border-radius:10px;border:2px solid ${usado?'color-mix(in srgb, var(--tema-acento) 40%, transparent)':'var(--border)'};background:${usado?'color-mix(in srgb, var(--tema-acento) 10%, transparent)':'var(--glass)'};color:${usado?'var(--tema-acento)':'var(--text-3)'};font-size:${cant>=100?'14px':'18px'};font-weight:800;font-family:'Outfit',sans-serif;cursor:pointer;padding:0 10px">
                     ${cant > 0 ? cant : '—'}
                   </button>
                 </div>`;
@@ -196,9 +196,9 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
         </div>
 
         <!-- Footer -->
-        <div style="position:sticky;bottom:0;padding:12px 20px;background:#0d1117;border-top:1px solid var(--border)">
+        <div style="position:sticky;bottom:0;padding:12px 20px;background:var(--tema-base);border-top:1px solid var(--border)">
           <div id="consumo-error" class="form-error" style="margin-bottom:8px"></div>
-          <button id="btn-confirmar-consumo" style="width:100%;height:52px;border-radius:14px;border:none;background:${listo?'linear-gradient(135deg,rgba(139,92,246,.8),rgba(99,58,200,.8))':'rgba(255,255,255,.06)'};color:${listo?'white':'var(--text-4)'};font-size:15px;font-weight:800;font-family:'Outfit',sans-serif;cursor:${listo?'pointer':'default'};transition:all .2s">
+          <button id="btn-confirmar-consumo" style="width:100%;height:52px;border-radius:14px;border:none;background:${listo?'var(--tema-acento)':'rgba(var(--w),.06)'};color:${listo?'var(--marca-tx,#fff)':'var(--text-4)'};font-size:15px;font-weight:800;font-family:'Outfit',sans-serif;cursor:${listo?'pointer':'default'};transition:all .2s">
             <span id="btn-confirmar-lbl">Confirmar orden realizada &#10003;</span>
           </button>
         </div>
@@ -254,7 +254,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
       : seriales;
     if (!filtrados.length) return `<div style="padding:14px;text-align:center;font-size:12px;color:var(--text-4)">Sin seriales disponibles</div>`;
     return filtrados.map(s => `
-      <div class="serial-item" data-id="${s.id}" style="padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:#0d1117">
+      <div class="serial-item" data-id="${s.id}" style="padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--tema-base)">
         <div>
           <div style="font-size:13px;font-weight:700;font-family:monospace">${escapeHtml(s.serial)}</div>
           <div style="font-size:10px;color:var(--text-4)">${escapeHtml(safeStr(s.itemNombre))}</div>
@@ -360,8 +360,8 @@ function abrirModalCantidad({ nombre, max, unit, valorActual, onConfirm }) {
   const m = document.createElement('div');
   m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;z-index:700;';
   m.innerHTML = `
-    <div style="background:#1a1f2e;width:100%;border-radius:20px 20px 0 0;padding:20px 20px max(32px,20px)">
-      <div style="width:36px;height:4px;background:rgba(255,255,255,.15);border-radius:2px;margin:0 auto 16px"></div>
+    <div style="background:var(--sheet-bg);width:100%;border-radius:20px 20px 0 0;padding:20px 20px max(32px,20px)">
+      <div style="width:36px;height:4px;background:rgba(var(--w),.15);border-radius:2px;margin:0 auto 16px"></div>
       <div style="font-size:15px;font-weight:700;margin-bottom:4px">${nombre}</div>
       <div style="font-size:11px;color:var(--text-4);margin-bottom:20px">Máximo disponible: ${max} ${unit}</div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px">
@@ -371,14 +371,14 @@ function abrirModalCantidad({ nombre, max, unit, valorActual, onConfirm }) {
             style="width:100%;text-align:center;font-size:44px;font-weight:900;color:var(--text);background:transparent;border:none;outline:none;font-family:'Outfit',sans-serif;"/>
           <div style="font-size:12px;color:var(--text-4)">${unit}</div>
         </div>
-        <button id="mc-inc" class="icon-btn" style="width:56px;height:56px;font-size:28px;font-weight:300;color:var(--bod-light);border-color:var(--bod-border);background:var(--bod-glass)">+</button>
+        <button id="mc-inc" class="icon-btn" style="width:56px;height:56px;font-size:28px;font-weight:300;color:var(--tema-acento);border-color:var(--bod-border);background:var(--bod-glass)">+</button>
       </div>
       <div id="mc-err" class="form-error" style="margin-bottom:8px"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <button id="mc-quitar" style="height:48px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-3);font-size:13px;font-weight:600;font-family:'Outfit',sans-serif;cursor:pointer">
           Quitar
         </button>
-        <button id="mc-ok" style="height:48px;border-radius:12px;border:none;background:linear-gradient(135deg,rgba(139,92,246,.8),rgba(99,58,200,.8));color:white;font-size:14px;font-weight:700;font-family:'Outfit',sans-serif;cursor:pointer">
+        <button id="mc-ok" style="height:48px;border-radius:12px;border:none;background:var(--tema-acento);color:var(--marca-tx,#fff);font-size:14px;font-weight:700;font-family:'Outfit',sans-serif;cursor:pointer">
           Confirmar
         </button>
       </div>

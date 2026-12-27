@@ -1330,12 +1330,12 @@ function abrirDescargaExcel() {
   modal.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px';
 
   if (!dias.length) {
-    modal.innerHTML = `<div style="background:#0d1117;border:1px solid var(--border);border-radius:16px;padding:24px;max-width:360px;width:100%;text-align:center">
+    modal.innerHTML = `<div style="background:var(--sheet-bg);border:1px solid var(--border);border-radius:16px;padding:24px;max-width:360px;width:100%;text-align:center">
       <div style="font-size:14px;color:var(--text-3);margin-bottom:16px">No hay órdenes con fecha de carga para exportar.</div>
       <button id="crc-excel-cerrar" style="padding:10px 20px;border-radius:10px;border:1px solid var(--border);background:var(--glass);color:var(--text-2);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Cerrar</button>
     </div>`;
   } else {
-    modal.innerHTML = `<div style="background:#0d1117;border:1px solid var(--border);border-radius:16px;padding:20px;max-width:380px;width:100%;max-height:80vh;overflow-y:auto">
+    modal.innerHTML = `<div style="background:var(--sheet-bg);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:380px;width:100%;max-height:80vh;overflow-y:auto">
       <div style="font-size:16px;font-weight:800;margin-bottom:4px">Descargar trazabilidad</div>
       <div style="font-size:12px;color:var(--text-4);margin-bottom:16px">Elige el día a exportar</div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">

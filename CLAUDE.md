@@ -653,6 +653,9 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 - Movimiento: `js/hoja_mapa.js`. Se abre corta y sigue al dedo; se vuelve al mapa con la X, deslizando abajo o tocando el mapa. Solo se mueve con `transform`: animar la altura se trababa en teléfonos.
 - En PC (820 px o más) sale a la derecha.
 
+### Fondos: nunca un color fijo
+- Ventanas y paneles usan `var(--sheet-bg)`, pantallas completas `var(--tema-base)`, tarjetas `var(--glass)`. Un hex oscuro escrito en el JS se ve azul en modo oscuro y deja el texto ilegible en modo claro (pasó con Cambiar PIN y Devolver material).
+
 ### Ventanas de Factibilidades (`js/hoja.js`)
 - `abrirHoja(id, { etiqueta, titulo, sub, cuerpo, pie, alCerrar })`: encabezado con X, cuerpo que se desplaza y botón principal fijo abajo (`.hj-*`). Escapa etiqueta/título/sub; cuerpo y pie llegan ya escapados. `hojaHtml` para las que van dentro de la vista y `cabezaHoja` para las de importar. Una ventana nueva se hace con esto, no copiando `.sheet-title`.
 - **Resultado** ("Tres botones"): el texto del botón dice lo que va a pasar ("Cerrar como factible", "Guardar visita"). La observación solo es obligatoria en Sin acceso.

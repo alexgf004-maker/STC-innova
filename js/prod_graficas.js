@@ -11,7 +11,7 @@
  */
 import { esc } from './prod_datos.js';
 
-const SUPERFICIE = '#0f1a2c';
+const SUPERFICIE = 'var(--glass)';
 const GRIS = 'rgba(255,255,255,.62)';
 const REJILLA = 'rgba(255,255,255,.07)';
 const META_COLOR = 'rgba(255,255,255,.55)';

@@ -5,14 +5,11 @@
 
 /* ── TOKENS ──────────────────────────────────── */
 :root {
-  --bg-deep:    #070c12;
-  --bg-base:    #060c18;
-  --bg-mid:     #0d2137;
-  /* Superficies azul marino sólidas, como la tarjeta del login (antes
-     eran un blanco translúcido que sobre el fondo se veía gris). */
-  --glass:      #0f1a2c;
-  --glass-in:   #16243b;   /* lo que va dentro de una tarjeta */
-  --glass-hov:  #14223a;
+  --bg-base:    #060912;
+  /* Superficies neutras (rediseño Aura sobrio): nada de azul marino */
+  --glass:      #12151d;
+  --glass-in:   #1a1d26;   /* lo que va dentro de una tarjeta */
+  --glass-hov:  #1d212b;
   --border:     rgba(130,165,225,.11);
   --border-md:  rgba(130,165,225,.16);
   /* Degradado de la marca (botón Ingresar del login) */
@@ -20,12 +17,12 @@
   --marca-b:    #22d3ee;
   --marca:      linear-gradient(135deg, var(--marca-a), var(--marca-b));
   /* Tema por área (lo cambia body[data-area], ver el final del archivo) */
-  --tema-base:  #060c18;
+  --tema-base:  #060912;
   --tema-glow:  rgba(59,130,246,.22);
   --tema-glow2: rgba(34,211,238,.05);
   --tema-glow3: rgba(37,99,235,.12);
-  --nav-bg:     #08101f;
-  --sheet-bg:   #0d1728;
+  --nav-bg:     #0c0f17;
+  --sheet-bg:   #11141c;
   --tema-acento: #38bdf8;
   --marca-sombra: rgba(59,130,246,.75);
   --marca-glow: rgba(59,130,246,.6);
@@ -216,7 +213,7 @@ body {
 
 .login-card {
   width: 100%; max-width: 380px;
-  background: rgba(16,27,45,.72);
+  background: rgba(17,20,28,.72);
   backdrop-filter: blur(24px) saturate(140%);
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   border: 1px solid rgba(var(--w),.09);
@@ -433,12 +430,13 @@ body {
 .topbar-avatar.alerta::after {
   content: ''; position: absolute; top: -1px; right: -1px;
   width: 10px; height: 10px; border-radius: 50%;
-  background: #fbbf24; box-shadow: 0 0 0 2px #0a1220;
+  background: #fbbf24; box-shadow: 0 0 0 2px var(--tema-base);
 }
 .topbar-menu {
   position: absolute; top: calc(100% + 6px); right: 12px; z-index: 60;
   width: 285px; max-width: calc(100vw - 24px);
-  background: #101b2d; border: 1px solid rgba(var(--w),.1); border-radius: 16px;
+  background: radial-gradient(130% 260px at 0% 0%, color-mix(in srgb, var(--tema-acento) 15%, transparent), transparent 75%), var(--sheet-bg);
+  border: 1px solid rgba(var(--w),.1); border-radius: 16px;
   box-shadow: 0 18px 40px -12px rgba(0,0,0,.75);
   padding: 6px;
   opacity: 0; transform: translateY(-6px) scale(.98); pointer-events: none;
@@ -498,7 +496,7 @@ body {
 .tr-pin::before { content: ''; position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%;
   background: #ef4444; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(239,68,68,.3); }
 .tr-pin span { position: absolute; left: 14px; top: -11px; white-space: nowrap; font: 700 12px monospace; color: #fff;
-  background: rgba(10,16,30,.85); padding: 3px 7px; border-radius: 7px; }
+  background: rgba(9,12,18,.85); padding: 3px 7px; border-radius: 7px; }
 
 /* Aviso de sin internet (js/conexion.js): franja bajo el topbar */
 .aviso-conexion {
@@ -550,7 +548,7 @@ body {
   pointer-events: auto;
   display: flex; gap: 2px; padding: 6px;
   border-radius: 26px;
-  background: rgba(15,26,44,.92);
+  background: rgba(17,20,28,.92);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid rgba(130,165,225,.12);
@@ -748,7 +746,7 @@ body {
 }
 .sheet-backdrop.open { display: flex; animation: fadeIn .2s ease; }
 .sheet {
-  width: 100%; background: #0d1f35;
+  width: 100%; background: var(--sheet-bg);
   border-radius: 24px 24px 0 0;
   border: 1px solid var(--border); border-bottom: none;
   animation: slideUp .3s cubic-bezier(.16,1,.3,1) both;
@@ -776,7 +774,7 @@ body {
   pointer-events: none;
 }
 .toast {
-  background: rgba(15,30,50,.95);
+  background: rgba(17,20,28,.95);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-md);
   border-radius: 12px; padding: 12px 16px;
@@ -1394,7 +1392,7 @@ textarea.form-input {
 /* Panel inferior de detalle */
 .mapa-panel {
   position: absolute; bottom: 0; left: 0; right: 0;
-  background: rgba(10,22,40,.96);
+  background: var(--sheet-bg);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border-md);
@@ -1826,7 +1824,7 @@ textarea.form-input {
 .bod-btn-main:disabled { opacity: .45; cursor: default; filter: none; }
 .bod-ac-lista {
   display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin-top: 4px;
-  background: #13233a; border: 1px solid var(--border-md); border-radius: 12px;
+  background: var(--glass-in); border: 1px solid var(--border-md); border-radius: 12px;
   max-height: 220px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0,0,0,.45);
 }
 .bod-ac-lista .ac-opt { padding: 12px 14px; font-size: 14px; cursor: pointer; border-bottom: 1px solid var(--border); }
@@ -2471,7 +2469,7 @@ textarea.form-input {
 
 /* ── Mapas: controles en azul marino; lo de abajo sube sobre el menú ── */
 .mapa-stat-chip, .mapa-btn-icon, .mapa-leyenda, .leaflet-control-zoom a {
-  background: rgba(13,22,38,.92) !important; border-color: rgba(130,165,225,.18) !important;
+  background: rgba(17,20,28,.92) !important; border-color: rgba(130,165,225,.18) !important;
   box-shadow: 0 10px 24px -12px rgba(0,0,0,.8);
 }
 .mapa-btn { background: var(--marca); border: none; color: #fff; box-shadow: var(--marca-sh); }
@@ -2488,7 +2486,7 @@ textarea.form-input {
       con el degradado de la marca. En PC queda el menú lateral. ── */
 @media (max-width: 767px) {
   .nav-pill {
-    background: rgba(13,22,38,.95);
+    background: rgba(17,20,28,.95);
     border: 1px solid rgba(130,165,225,.16);
     border-radius: 24px; padding: 7px; gap: 4px;
     box-shadow: 0 22px 46px -16px rgba(0,0,0,.95), 0 0 0 1px rgba(0,0,0,.25);
@@ -2499,7 +2497,7 @@ textarea.form-input {
   .nav-item.active .nav-ico { background: var(--marca); box-shadow: 0 8px 18px -6px rgba(34,211,238,.6); }
   .nav-item.active .nav-ico svg { stroke: #fff; }
   .nav-item.active .nav-lbl { font-weight: 600; }
-  .nav-item .nav-badge { box-shadow: 0 0 0 2px #0d1626; }
+  .nav-item .nav-badge { box-shadow: 0 0 0 2px var(--nav-bg); }
 }
 /* Que los botones de arriba del mapa no se salgan de la pantalla */
 .mapa-controls-top { right: 12px; flex-wrap: wrap; }
@@ -2519,7 +2517,7 @@ textarea.form-input {
   .nav-pill {
     background:
       radial-gradient(75% 130% at 50% -25%, rgba(59,130,246,.30), rgba(34,211,238,.07) 55%, transparent 80%),
-      linear-gradient(180deg, #0b1528, #070d1a);
+      linear-gradient(180deg, #11141c, #0a0d14);
     border-color: rgba(96,165,250,.20);
   }
 }
@@ -2540,7 +2538,7 @@ textarea.form-input {
     padding: 6px 8px max(8px, env(safe-area-inset-bottom));
     background:
       radial-gradient(70% 120% at 50% -30%, rgba(59,130,246,.26), rgba(34,211,238,.06) 55%, transparent 80%),
-      linear-gradient(180deg, #0b1528, #070d1a);
+      linear-gradient(180deg, #11141c, #0a0d14);
     box-shadow: 0 -10px 30px -12px rgba(0,0,0,.8);
   }
   .content-area { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
@@ -2569,11 +2567,11 @@ textarea.form-input {
     var(--tema-base);
 }
 .bod-flow-head {
-  background: linear-gradient(180deg, #0b1528, #08101f);
+  background: linear-gradient(180deg, #11141c, #0c0f17);
   border-bottom-color: rgba(96,165,250,.14);
 }
 .bod-flow-foot {
-  background: linear-gradient(180deg, #0b1528, #070d1a);
+  background: linear-gradient(180deg, #11141c, #0a0d14);
   border-top-color: rgba(96,165,250,.16);
 }
 .bod-btn-ico { box-shadow: var(--sh-card); }
@@ -2622,17 +2620,17 @@ textarea.form-input {
    están registrados con @property para que el navegador los pueda
    interpolar; --marca y --marca-sh se recalculan en body con los valores
    que van cambiando. Sin soporte de @property el cambio es inmediato. */
-@property --tema-base   { syntax: '<color>'; inherits: true; initial-value: #060c18; }
+@property --tema-base   { syntax: '<color>'; inherits: true; initial-value: #060912; }
 @property --tema-glow   { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --tema-glow2  { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --tema-glow3  { syntax: '<color>'; inherits: true; initial-value: transparent; }
-@property --glass       { syntax: '<color>'; inherits: true; initial-value: #0f1a2c; }
-@property --glass-in    { syntax: '<color>'; inherits: true; initial-value: #16243b; }
-@property --glass-hov   { syntax: '<color>'; inherits: true; initial-value: #14223a; }
+@property --glass       { syntax: '<color>'; inherits: true; initial-value: #12151d; }
+@property --glass-in    { syntax: '<color>'; inherits: true; initial-value: #1a1d26; }
+@property --glass-hov   { syntax: '<color>'; inherits: true; initial-value: #1d212b; }
 @property --border      { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --border-md   { syntax: '<color>'; inherits: true; initial-value: transparent; }
-@property --nav-bg      { syntax: '<color>'; inherits: true; initial-value: #08101f; }
-@property --sheet-bg    { syntax: '<color>'; inherits: true; initial-value: #0d1728; }
+@property --nav-bg      { syntax: '<color>'; inherits: true; initial-value: #0c0f17; }
+@property --sheet-bg    { syntax: '<color>'; inherits: true; initial-value: #11141c; }
 @property --marca-a     { syntax: '<color>'; inherits: true; initial-value: #3b82f6; }
 @property --marca-b     { syntax: '<color>'; inherits: true; initial-value: #22d3ee; }
 @property --marca-sombra { syntax: '<color>'; inherits: true; initial-value: transparent; }
@@ -2806,7 +2804,7 @@ body[data-area="fb"] {           /* Factibilidades: rosa */
 }
 .am-caja {
   width: 100%; max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto;
-  background: var(--tema-base, #0b1220); border: 1px solid rgba(251,191,36,.45); border-radius: 22px;
+  background: var(--sheet-bg); border: 1px solid rgba(251,191,36,.45); border-radius: 22px;
   padding: 20px 18px 16px; box-shadow: 0 24px 60px rgba(0,0,0,.6);
 }
 .am-cab { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
@@ -2884,7 +2882,7 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: terracota */
 .mn-persona.on .mn-check { background: var(--mn-light); border-color: var(--mn-light); }
 .mn-firma-mini { height: 38px; max-width: 120px; flex-shrink: 0; background: #fff; border-radius: 6px; padding: 2px; cursor: pointer; }
 .mn-firma-fondo { position: fixed; inset: 0; z-index: 85; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 14px; }
-.mn-firma-caja { width: 100%; max-width: 520px; background: var(--sheet-bg, #0d1f35); border: 1px solid var(--border); border-radius: 20px; padding: 16px; }
+.mn-firma-caja { width: 100%; max-width: 520px; background: var(--sheet-bg); border: 1px solid var(--border); border-radius: 20px; padding: 16px; }
 .mn-firma-lienzo { width: 100%; height: 190px; background: #fff; border-radius: 12px; touch-action: none; display: block; }
 .mn-aviso-cola { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; color: #fde68a; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.3); border-radius: 14px; padding: 10px 12px; margin-bottom: 16px; }
 .mn-aviso-cola svg { flex-shrink: 0; margin-top: 1px; }
@@ -2955,7 +2953,7 @@ body[data-area="mn"] {           /* Mantenimiento no eléctrico: terracota */
 .sel-txt.vacio { color: var(--text-4); }
 .sel-chev { display: flex; color: var(--text-3); flex-shrink: 0; }
 .sel-fondo { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.6); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; animation: fadeIn .18s ease; }
-.sel-caja { width: 100%; max-width: 560px; max-height: 78vh; display: flex; flex-direction: column; background: var(--sheet-bg, #0d1f35); border: 1px solid var(--border); border-bottom: none; border-radius: 24px 24px 0 0; padding: 0 14px max(16px, env(safe-area-inset-bottom)); animation: slideUp .28s cubic-bezier(.16,1,.3,1) both; box-shadow: 0 -18px 40px -16px rgba(0,0,0,.7); }
+.sel-caja { width: 100%; max-width: 560px; max-height: 78vh; display: flex; flex-direction: column; background: var(--sheet-bg); border: 1px solid var(--border); border-bottom: none; border-radius: 24px 24px 0 0; padding: 0 14px max(16px, env(safe-area-inset-bottom)); animation: slideUp .28s cubic-bezier(.16,1,.3,1) both; box-shadow: 0 -18px 40px -16px rgba(0,0,0,.7); }
 .sel-tit { font-size: 16px; font-weight: 700; color: #fff; padding: 6px 6px 12px; }
 .sel-buscar { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; padding: 0 12px; height: 42px; border-radius: 12px; background: var(--glass-in, rgba(var(--w),.05)); border: 1px solid var(--border); color: var(--text-3); }
 .sel-buscar input { flex: 1; min-width: 0; border: none; background: transparent; color: #fff; font-family: inherit; font-size: 14px; outline: none; }
@@ -3070,7 +3068,7 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .pd-col { transition: opacity .15s; }
 .pd-graf:has(.pd-col.on) .pd-col:not(.on) { opacity: .45; }
 .pd-hit { cursor: pointer; outline: none; }
-.pd-tip { position: absolute; z-index: 2; pointer-events: none; min-width: 130px; padding: 8px 10px; border-radius: 10px; background: #0a1628; border: 1px solid rgba(130,165,225,.25); box-shadow: 0 10px 24px -8px rgba(0,0,0,.9); }
+.pd-tip { position: absolute; z-index: 2; pointer-events: none; min-width: 130px; padding: 8px 10px; border-radius: 10px; background: var(--sheet-bg); border: 1px solid rgba(130,165,225,.25); box-shadow: 0 10px 24px -8px rgba(0,0,0,.9); }
 .pd-tip-v { font-size: 13.5px; font-weight: 700; color: #fff; }
 .pd-tip-l { font-size: 11.5px; color: var(--text-3); margin-top: 2px; white-space: nowrap; }
 .pd-tabla-dia { margin-top: 10px; }
@@ -3098,7 +3096,7 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .pd-mini b { color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pd-nota { font-size: 11.5px; color: var(--text-4); line-height: 1.5; margin-top: 12px; }
 .pd-tocable { cursor: pointer; transition: border-color .15s, background .15s; -webkit-tap-highlight-color: transparent; }
-.pd-tocable:hover, .pd-tocable:focus-visible { border-color: rgba(130,165,225,.28); background: var(--glass-hov, #142238); outline: none; }
+.pd-tocable:hover, .pd-tocable:focus-visible { border-color: rgba(130,165,225,.28); background: var(--glass-hov); outline: none; }
 .pd-tocable:active { transform: scale(.99); }
 .pd-chev { color: var(--text-4); align-self: center; margin-left: -2px; }
 .pd-toca { font-size: 11.5px; color: var(--text-3); text-align: center; margin-top: 10px; }
@@ -3495,7 +3493,7 @@ html[data-modo="claro"] .bl-dia.hoy { box-shadow: 0 0 0 2px var(--text) inset; }
 .cuenta-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: transform .2s; }
 .cuenta-switch-fila[aria-checked="true"] .cuenta-switch { background: var(--marca); }
 .cuenta-switch-fila[aria-checked="true"] .cuenta-switch i { transform: translateX(20px); }
-html[data-modo="claro"] .topbar-menu { background: #ffffff; box-shadow: 0 20px 50px -16px rgba(15,23,42,.35); }
+html[data-modo="claro"] .topbar-menu { box-shadow: 0 20px 50px -16px rgba(15,23,42,.35); }
 @media (max-width: 767px) {
   .topbar-menu { position: fixed; top: 0; bottom: 0; right: 0; width: 84vw; max-width: 340px; border-radius: 0; padding: max(18px, env(safe-area-inset-top)) 10px 18px;
     display: flex; flex-direction: column; overflow-y: auto; transform: translateX(24px); box-shadow: -20px 0 50px rgba(0,0,0,.45); z-index: 900; border-width: 0 0 0 1px; }
@@ -4269,7 +4267,7 @@ body.es-tec .topbar-campana { display: flex; position: relative; width: 40px; he
 html:not([data-modo="claro"]) .capa-calle .capa-base {
   filter: invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.45);
 }
-html:not([data-modo="claro"]) .capa-calle { background: #0c1220; }
+html:not([data-modo="claro"]) .capa-calle { background: #0b0d12; }
 html[data-modo="claro"] .capa-calle { background: #e9edf2; }
 /* Botones del mapa: vidrio neutro, sin el color de cada área */
 .mapa-btn-icon {

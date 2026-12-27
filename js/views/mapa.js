@@ -1084,7 +1084,7 @@ function mostrarContiguos(contiguos) {
       className: '',
       html: '<div style="position:relative;display:flex;flex-direction:column;align-items:center">'
         + '<div style="width:' + (esCentro ? 24 : 20) + 'px;height:' + (esCentro ? 24 : 20) + 'px;background:' + color + ';border:2px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#0a1628">' + (esCentro ? '●' : (c.offset < 0 ? '↑' : '↓')) + '</div>'
-        + '<div style="margin-top:2px;background:rgba(10,22,40,.85);padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;color:white;white-space:nowrap">NC ' + c.nc + '</div>'
+        + '<div style="margin-top:2px;background:rgba(9,12,18,.85);padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;color:white;white-space:nowrap">NC ' + c.nc + '</div>'
         + '</div>',
       iconSize: [60, 44],
       iconAnchor: [30, 22],
@@ -1142,7 +1142,7 @@ function mostrarBotonLimpiarContiguos() {
   if (document.getElementById('btn-limpiar-contiguos')) return;
   const btn = document.createElement('button');
   btn.id = 'btn-limpiar-contiguos';
-  btn.style.cssText = 'position:absolute;top:74px;right:12px;z-index:850;width:40px;height:40px;border-radius:50%;border:1px solid rgba(239,68,68,.4);background:rgba(13,31,53,.92);color:#f87171;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.4);backdrop-filter:blur(8px)';
+  btn.style.cssText = 'position:absolute;top:74px;right:12px;z-index:850;width:40px;height:40px;border-radius:50%;border:1px solid rgba(239,68,68,.4);background:var(--sheet-bg);color:#f87171;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.4);backdrop-filter:blur(8px)';
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
   btn.onclick = limpiarContiguos;
   const wrapper = document.getElementById('mapa-wrapper');
@@ -1707,7 +1707,7 @@ function abrirMenuMarcarAzul(fileInput) {
   modal.id = 'marcar-azul-modal';
   modal.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px';
   modal.innerHTML = `
-    <div style="background:#0d1117;border:1px solid var(--border);border-radius:16px;padding:20px;max-width:360px;width:100%">
+    <div style="background:var(--sheet-bg);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:360px;width:100%">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
         <div style="width:12px;height:12px;border-radius:50%;background:#3b82f6"></div>
         <div style="font-size:16px;font-weight:800">Marcar puntos en azul</div>
