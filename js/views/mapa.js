@@ -10,6 +10,7 @@
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
+import { crearBarra, senalar } from '../barra_mapa.js';
 import { cabeza, placa, lugar, lista, accesos, aviso, estado, telefono, metros, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
@@ -79,7 +80,7 @@ let drawnItems_ = null;
 let drawControl_ = null;
 let session_, role_, pareja_;
 let ordenes_ = [];
-let urgentesVistas_ = new Set();
+let barra_ = null;             // Buscar | Filtrar | Urgentes (js/barra_mapa.js)
 let selectedOrden_ = null;
 
 // ── Entry point ───────────────────────────────────
@@ -92,6 +93,7 @@ export async function init(container, session) {
   if (unsubscribe_) { unsubscribe_(); unsubscribe_ = null; }
   if (map_) { map_.remove(); map_ = null; markers_ = []; markersContiguos_ = []; }
   lienzo_ = null;   // el lienzo de canvas pertenece al mapa anterior
+  barra_ = null;
 
   renderShell(container);
 
@@ -133,113 +135,18 @@ function renderShell(container) {
 
       <!-- Controles superiores -->
       <div class="mapa-controls-top">
-        <div class="mapa-stat-chip" id="mapa-stat">
-          <div class="mapa-stat-dot"></div>
-          <span id="mapa-stat-txt">Cargando…</span>
-        </div>
+        <div class="bm-res" id="mapa-stat"><b>Cargando…</b></div>
         ${!isTecnico ? `
-        <button class="mapa-btn" id="btn-asignar-zona" title="Asignar zona a pareja">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>
-          </svg>
-          Asignar zona
+        <button class="bm-acc" id="btn-asignar-zona" title="Asignar zona a pareja" aria-label="Asignar zona">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polygon points="12 2 22 9 18 21 6 21 2 9 12 2"/></svg><span>Asignar zona</span>
         </button>
-        <button class="mapa-btn" id="btn-marcar-azul" title="Marcar puntos con Excel" style="background:rgba(13,22,38,.92);border:1px solid rgba(130,165,225,.2);color:#60a5fa;box-shadow:0 10px 24px -12px rgba(0,0,0,.8)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-          </svg>
-          Marcar
+        <button class="bm-acc" id="btn-marcar-azul" title="Marcar puntos con Excel" aria-label="Marcar con Excel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Marcar</span>
         </button>
         <input type="file" id="file-marcar-azul" accept=".xlsx,.xls" style="display:none"/>` : ''}
-        <button class="mapa-btn-icon" id="btn-mi-ubicacion" title="Mi ubicación">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
-          </svg>
-        </button>
-        <button class="mapa-btn-icon" id="btn-buscar-orden" title="Buscar orden o medidor" style="border-color:rgba(45,212,191,.4);color:var(--cm-light)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-        </button>
-        ${role_ === 'tecnico' ? `
-        <button class="mapa-btn-icon" id="btn-reset-norte" title="Volver al norte" style="display:none">
-          <svg id="brujula-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-          </svg>
+        ${isTecnico ? `<button class="mapa-btn-icon" id="btn-reset-norte" title="Volver al norte" aria-label="Volver al norte" style="display:none">
+          <svg id="brujula-svg" viewBox="0 0 24 24" width="20" height="20"><polygon points="12 2.5 16 12 8 12" fill="#ef4444"/><polygon points="12 21.5 16 12 8 12" fill="currentColor" opacity=".55"/></svg>
         </button>` : ''}
-      </div>
-
-      <!-- Buscador por WO, NC o serie de medidor (oculto hasta tocar la lupa) -->
-      <div id="buscar-orden-box" style="display:none;position:absolute;top:64px;left:12px;right:12px;z-index:1000;background:rgba(13,22,38,.97);border:1px solid rgba(130,165,225,.2);border-radius:12px;padding:10px">
-        <div style="display:flex;gap:8px;align-items:center">
-          <input id="input-buscar-orden" type="text" inputmode="numeric" placeholder="WO, NC o serie de medidor"
-            style="flex:1;padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:var(--glass);color:#f1f5f9;font-size:13px;font-family:inherit;outline:none"/>
-          <button id="btn-cerrar-buscar-orden" style="padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:var(--glass);color:#94a3b8;font-size:12px;cursor:pointer;font-family:inherit">Cerrar</button>
-        </div>
-        <div id="resultado-buscar-orden" style="margin-top:8px"></div>
-      </div>
-
-      ${isTecnico ? `
-      <!-- Botón flotante generar orden -->
-      <button id="btn-generar-orden-mapa" onclick="window.__mapa.abrirGenerarOrden()"
-        style="
-          position:absolute;
-          bottom:calc(var(--nav-espacio, 0px) + 16px);left:50%;transform:translateX(-50%);
-          z-index:800;
-          display:flex;align-items:center;gap:8px;
-          height:44px;padding:0 20px;
-          border-radius:22px;
-          border:none;
-          background:var(--marca);
-          color:#fff;
-          font-size:13px;font-weight:600;
-          font-family:'Outfit',sans-serif;
-          cursor:pointer;
-          box-shadow:0 4px 16px rgba(0,0,0,.4);
-          backdrop-filter:blur(8px);
-        ">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
-          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
-        Generar orden
-      </button>` : ''}
-
-      <!-- Leyenda -->
-      <div class="mapa-leyenda plegada" id="mapa-leyenda" onclick="this.classList.toggle('plegada')">
-        <div class="leyenda-tit"><span>Leyenda</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><polyline points="18 15 12 9 6 15"/></svg></div>
-        ${isTecnico ? '' : Object.entries(PAREJA_COLORS)
-          .filter(([k]) => k !== 'null')
-          .map(([p, c]) => `
-            <div class="leyenda-item">
-              <div class="leyenda-dot" style="background:${c}"></div>
-              <span>${p}</span>
-            </div>
-          `).join('')}
-        <div class="leyenda-item">
-          <div class="leyenda-dot" style="background:#22c55e"></div>
-          <span>Realizada</span>
-        </div>
-        <div class="leyenda-item">
-          <div class="leyenda-dot" style="background:#111827;border:1.5px solid #4b5563"></div>
-          <span>Visita</span>
-        </div>
-        <div class="leyenda-item">
-          <div class="leyenda-dot" style="background:#f97316;border-radius:4px"></div>
-          <span>Ya cambiado</span>
-        </div>
-        <div class="leyenda-item">
-          <div class="leyenda-dot" style="background:#ef4444"></div>
-          <span>Urgente</span>
-        </div>
-        <div class="leyenda-item">
-          <div class="leyenda-dot" style="background:#8b5cf6;border-radius:4px"></div>
-          <span>Mal ubicado</span>
-        </div>
-        <div class="leyenda-item">
-          <div class="mk-lock leyenda-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div>
-          <span>Bloqueada por lectura</span>
-        </div>
-        <div id="leyenda-esp"></div>
       </div>
 
       <!-- Panel inferior (detalle orden) -->
@@ -284,38 +191,11 @@ function renderShell(container) {
   }
 
 
-  // Buscador por WO, NC o serie de medidor (técnico y admin)
-  document.getElementById('btn-buscar-orden')?.addEventListener('click', () => {
-    const box = document.getElementById('buscar-orden-box');
-    if (!box) return;
-    const visible = box.style.display !== 'none';
-    box.style.display = visible ? 'none' : 'block';
-    if (!visible) document.getElementById('input-buscar-orden')?.focus();
-  });
-  document.getElementById('btn-cerrar-buscar-orden')?.addEventListener('click', () => {
-    const box = document.getElementById('buscar-orden-box');
-    if (box) box.style.display = 'none';
-  });
-  {
-    const inpOrd = document.getElementById('input-buscar-orden');
-    if (inpOrd) {
-      let tm = null;
-      inpOrd.oninput = () => { clearTimeout(tm); const v = inpOrd.value; tm = setTimeout(() => buscarOrden(v), 350); };
-    }
-  }
-
   // Eventos del mapa-wrapper
   document.getElementById('btn-asignar-zona')?.addEventListener('click', activarModoZona);
   const fileAzul = document.getElementById('file-marcar-azul');
   document.getElementById('btn-marcar-azul')?.addEventListener('click', () => abrirMenuMarcarAzul(fileAzul));
   if (fileAzul) fileAzul.onchange = (e) => procesarMarcarAzul(e.target.files[0]);
-  document.getElementById('btn-mi-ubicacion')?.addEventListener('click', () => {
-    if (geoMarker_) {
-      map_.setView(geoMarker_.getLatLng(), 17);
-    } else {
-      toast('Obteniendo ubicación…', 'ok');
-    }
-  });
   // Cerrar panel al tocar fuera
   document.getElementById('mapa-panel')?.addEventListener('click', e => {
     if (e.target === document.getElementById('mapa-panel')) closePanel();
@@ -430,8 +310,9 @@ function initMap() {
   });
 
   // Zoom control en posición correcta
-  L.control.zoom({ position: 'bottomright' }).addTo(map_);
-  selectorCapa(map_, tileLayer_);
+  const zoomCtl = L.control.zoom({ position: 'bottomright' }).addTo(map_);
+  const capaCtl = selectorCapa(map_, tileLayer_);
+  armarBarra(zoomCtl.getContainer(), capaCtl.getContainer());
 
   // Cerrar panel al tocar el mapa
   map_.on('click', closePanel);
@@ -479,16 +360,6 @@ function initMap() {
 
   // Dibujar marcadores
   plotMarkers();
-
-  // Notificar urgentes nuevas al técnico (solo una vez por sesión por orden)
-  if (role_ === 'tecnico') {
-    const urgentes = ordenes_.filter(o => o.urgente && !o.estadoCampo && o.pareja === pareja_);
-    const nuevas   = urgentes.filter(o => !urgentesVistas_.has(o.id));
-    if (nuevas.length) {
-      nuevas.forEach(o => urgentesVistas_.add(o.id));
-      setTimeout(() => mostrarAlertaUrgente(nuevas), 800);
-    }
-  }
 
   // Ajustar bounds si hay órdenes con coordenadas válidas
   if (markers_.length > 0) {
@@ -608,8 +479,9 @@ function plotMarkers() {
   const mostrarLabels = z >= 16;
   const vista = mostrarLabels ? map_.getBounds().pad(0.2) : null;
   const etiquetas = [], puntos = [];
-  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada' && pasaFiltroEsp(o));
-  pintarFiltroEsp();
+  // Viendo las urgentes: esas a la vista (aunque el filtro las esconda) y lo demás tenue
+  const enUrg = !!barra_?.enUrgentes(), foco = barra_?.urgente();
+  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada' && (pasaFiltro(o) || (enUrg && barra_.esUrgenteVista(o.id))));
 
   visibles.forEach(orden => {
     if (!orden.latitud || !orden.longitud) return;
@@ -647,7 +519,7 @@ function plotMarkers() {
       const ic = iconoTelegestionado({ color, cerca, tenue: hecha, oscuro: visita || marcadoAzul || !orden.pareja });
       marker = L.marker(latlng, { icon: L.divIcon({ className: '', html: ic.html, iconSize: [ic.t, ic.t], iconAnchor: [ic.t / 2, ic.t / 2] }), zIndexOffset: hecha ? 100 : 400 });
     } else if (esUrgente || yaCambiado || esMalUbicado) {
-      const t = cerca ? 20 : 14;
+      const t = enUrg && foco === orden.id ? 32 : cerca ? 20 : 14;
       const html = esUrgente ? `
         <div style="position:relative;width:${t}px;height:${t}px">
           <div style="position:absolute;inset:0;background:rgba(239,68,68,.35);border-radius:50%;animation:pulso-urgente 1.5s ease-out infinite"></div>
@@ -656,7 +528,7 @@ function plotMarkers() {
         <div style="width:${t}px;height:${t}px;border-radius:${cerca ? 6 : 4}px;display:flex;align-items:center;justify-content:center;
           background:${yaCambiado ? '#f97316' : '#8b5cf6'};border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45);
           font-size:${cerca ? 12 : 9}px;font-weight:800;color:#fff;line-height:1;font-family:'Outfit',sans-serif">${yaCambiado ? '!' : '?'}</div>`;
-      marker = L.marker(latlng, { icon: L.divIcon({ className: '', html, iconSize: [t, t], iconAnchor: [t / 2, t / 2] }), zIndexOffset: 500 });
+      marker = L.marker(latlng, { icon: L.divIcon({ className: '', html, iconSize: [t, t], iconAnchor: [t / 2, t / 2] }), zIndexOffset: enUrg && foco === orden.id ? 900 : 500 });
     } else {
       const hecha  = orden.estadoCampo === 'hecha';
       const visita = orden.estadoCampo === 'visita';
@@ -681,10 +553,14 @@ function plotMarkers() {
         dashArray:   !bloqueada && orden.ubicacionAprox && cerca ? '3 3' : null,
       });
     }
+    const tenue = enUrg && !barra_.esUrgenteVista(orden.id);
+    if (tenue && marker.setStyle) marker.setStyle({ opacity: .2, fillOpacity: .22 });
     marker._ordenId = orden.id;
     marker.on('click', e => verOrden(ordenMasCercana(e, orden.id)));
     marker.addTo(map_);
+    if (tenue && marker.setOpacity) marker.setOpacity(.25);
     markers_.push(marker);
+    if (tenue) return;
 
     // Etiqueta con el WO de cerca (solo lo que está en pantalla); se ponen
     // después, sin encimarse (ver etiquetas_mapa.js).
@@ -702,62 +578,108 @@ function plotMarkers() {
   });
 }
 
-// Filtro de la ruta especial y los telegestionados, en la leyenda: todas /
-// solo especiales / 240 / 120 / telegestionados / solo normales. Solo salen
-// los botones de lo que hay en el mapa.
-let filtroEsp_ = 'todas';
-const FILTROS_ESP = [['todas', 'Todas'], ['esp', 'Solo especiales'], ['240', '240V'], ['120', '120V'], ['tele', 'Telegestionados'], ['normales', 'Solo normales']];
-function pasaFiltroEsp(o) {
-  if (filtroEsp_ === 'todas') return true;
-  if (filtroEsp_ === 'normales') return !o.especial && !esTelegestionado(o);
-  if (filtroEsp_ === 'esp') return !!o.especial;
-  if (filtroEsp_ === 'tele') return esTelegestionado(o);
-  return !!o.especial && String(o.voltaje) === filtroEsp_;
+// ── Barra: buscar, filtrar (que también es la leyenda) y urgentes ──
+const pasaFiltro = o => !barra_ || barra_.pasa(o);
+const puntoDe = o => { const p = [parseFloat(o.latitud), parseFloat(o.longitud)]; return isFinite(p[0]) && isFinite(p[1]) ? p : null; };
+const numSerie = o => String(o.serieActual || o.serie || '').split('-')[0].trim();
+const ESTADO_TXT = { aprobada: 'Aprobada', hecha: 'Realizada', visita: 'Visita', mal_ubicado: 'Mal ubicada', ya_cambiado: 'Ya cambiado' };
+
+function tipoDe(o) {
+  if (o.estadoCampo) return o.estadoCampo === 'aprobada' ? 'hecha' : o.estadoCampo;
+  const b = isBlocked_(o);
+  if (o.urgente) return b ? ['urgente', 'bloqueada'] : 'urgente';
+  return b ? 'bloqueada' : o.marcadoAzul ? 'azul' : 'pendiente';
 }
-function pintarFiltroEsp() {
-  const el = document.getElementById('leyenda-esp');
-  if (!el) return;
-  const activas = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
-  const hayEsp = activas.some(o => o.especial), hayTele = activas.some(esTelegestionado);
-  const disponibles = FILTROS_ESP.filter(([k]) => k === 'todas' || k === 'normales' || (k === 'tele' ? hayTele : hayEsp));
-  if (!disponibles.some(([k]) => k === filtroEsp_)) filtroEsp_ = 'todas';
-  if (!hayEsp && !hayTele) { el.innerHTML = ''; return; }
-  const clave = `${filtroEsp_}|${hayEsp}|${hayTele}`;
-  if (el.dataset.f === clave && el.innerHTML) return;
-  el.dataset.f = clave;
-  const txtNormales = hayEsp && hayTele ? 'Solo normales' : hayEsp ? 'Sin especiales' : 'Sin telegestionados';
-  el.innerHTML = `
-    ${hayEsp ? '<div class="leyenda-item"><div class="leyenda-rombo"></div><span>Ruta especial (240 / 120)</span></div>' : ''}
-    ${hayTele ? '<div class="leyenda-item"><div class="leyenda-hex"></div><span>Telegestionados</span></div>' : ''}
-    <div class="leyenda-esp-f">${disponibles.map(([k, t]) => `<button type="button" data-fesp="${k}" class="${k === filtroEsp_ ? 'on' : ''}">${k === 'normales' ? txtNormales : t}</button>`).join('')}</div>`;
-  el.querySelectorAll('[data-fesp]').forEach(b => b.onclick = e => {
-    e.stopPropagation();
-    filtroEsp_ = b.dataset.fesp;
-    plotMarkers();
+function claseDe(o) {
+  const c = o.especial ? [o.voltaje ? 'v' + o.voltaje : 'esp'] : [];
+  if (esTelegestionado(o)) c.push('tele');
+  return c.length ? c : 'normal';
+}
+function simboloDe(o) {
+  const t = [].concat(tipoDe(o))[0];
+  return { c: { urgente: '#ef4444', bloqueada: '#334155', azul: '#3b82f6', visita: '#0f172a', hecha: '#22c55e', ya_cambiado: '#f97316', mal_ubicado: '#8b5cf6' }[t] || PAREJA_COLORS[o.pareja] || PAREJA_COLORS[null],
+    t: t === 'bloqueada' ? 'candado' : t === 'ya_cambiado' || t === 'mal_ubicado' ? 'signo' : '', s: t === 'ya_cambiado' ? '!' : '?' };
+}
+function gruposFiltro() {
+  const tec = role_ === 'tecnico';
+  const volt = [...new Set(ordenes_.filter(o => o.especial && o.voltaje).map(o => String(o.voltaje)))].sort();
+  const parejas = [...new Set([...Object.keys(PAREJA_COLORS).filter(p => p !== 'null'), ...ordenes_.map(o => o.pareja).filter(Boolean)])];
+  return [
+    { clave: 'tipo', titulo: 'Órdenes', items: [
+      { k: 'pendiente', texto: 'Pendientes', simbolo: tec ? { c: PAREJA_COLORS[pareja_] || PAREJA_COLORS[null] } : { c: 'conic-gradient(#2dd4bf 0 25%,#f472b6 0 50%,#a78bfa 0 75%,#fbbf24 0)' } },
+      { k: 'urgente', texto: 'Urgentes', simbolo: { c: '#ef4444' } },
+      { k: 'azul', texto: 'Marcadas', simbolo: { c: '#3b82f6' } },
+      { k: 'visita', texto: 'Visita', simbolo: { c: '#0f172a' } },
+      { k: 'hecha', texto: 'Realizadas', simbolo: { c: '#22c55e' } },
+      { k: 'ya_cambiado', texto: 'Ya cambiado', simbolo: { c: '#f97316', t: 'signo', s: '!' } },
+      { k: 'mal_ubicado', texto: 'Mal ubicado', simbolo: { c: '#8b5cf6', t: 'signo', s: '?' } },
+      { k: 'bloqueada', texto: 'Bloqueadas', simbolo: { c: '#334155', t: 'candado' } },
+    ] },
+    ...(tec ? [] : [{ clave: 'pareja', titulo: 'Parejas', items: [
+      ...parejas.map(p => ({ k: p, texto: p, simbolo: { c: PAREJA_COLORS[p] || PAREJA_COLORS[null] } })),
+      { k: 'sin', texto: 'Sin asignar', simbolo: { c: PAREJA_COLORS[null] } },
+    ] }]),
+    { clave: 'clase', titulo: 'Medidor', items: [
+      { k: 'normal', texto: 'Normales', simbolo: { c: '#64748b' } },
+      ...volt.map(v => ({ k: 'v' + v, texto: v + ' V', simbolo: { c: '#475569', t: 'rombo' } })),
+      { k: 'esp', texto: 'Especiales', simbolo: { c: '#475569', t: 'rombo' } },
+      { k: 'tele', texto: 'Telegestión', simbolo: { t: 'hex' } },
+    ] },
+  ];
+}
+
+// Por WO, NC o serie de medidor: primero la que coincide completa, luego la que empieza igual
+function hallarOrden(q) {
+  const sal = [];
+  ordenes_.forEach(o => {
+    const wo = String(o.wo ?? '').trim(), nc = String(o.nc ?? '').trim(), serie = numSerie(o);
+    const v = [wo, nc, serie].find(x => x.includes(q));
+    if (v === undefined) return;
+    sal.push({
+      id: o.id, simbolo: simboloDe(o), punto: puntoDe(o),
+      titulo: v === wo ? `WO ${wo}` : v === nc ? `NC ${nc}` : `Medidor ${serie}`,
+      sub: [o.cliente, role_ === 'tecnico' ? '' : o.pareja || 'Sin asignar', ESTADO_TXT[o.estadoCampo] || (isBlocked_(o) ? 'Bloqueada por lectura' : o.urgente ? 'Urgente' : 'Pendiente')].filter(Boolean).join(' · '),
+      hecha: ['aprobada', 'hecha', 'ya_cambiado'].includes(o.estadoCampo),
+      peso: v === q ? 0 : v.startsWith(q) ? 1 : 2,
+    });
+  });
+  return sal;
+}
+
+function armarBarra(zoom, capas) {
+  barra_ = crearBarra(document.getElementById('mapa-wrapper'), {
+    map: () => map_, zoom, controles: [capas], chip: document.getElementById('mapa-stat'),
+    pos: () => { const p = geoMarker_?.getLatLng(); return p ? [p.lat, p.lng] : null; },
+    gps: () => { if (geoMarker_) map_.setView(geoMarker_.getLatLng(), 17); else toast('Obteniendo ubicación…', 'ok'); },
+    nueva: role_ === 'tecnico' ? abrirGenerarOrden : null,
+    resumen: () => {
+      const act = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
+      const hechas = act.filter(o => o.estadoCampo === 'hecha').length, sin = role_ === 'tecnico' ? 0 : act.filter(o => !o.pareja).length;
+      const pend = act.length - hechas;
+      return [pend ? `${pend} pendiente${pend !== 1 ? 's' : ''}` : 'Sin pendientes',
+        sin ? `${sin} sin asignar` : hechas ? `${hechas} realizada${hechas !== 1 ? 's' : ''}` : ''];
+    },
+    buscar: { pista: 'WO, NC o medidor', teclado: 'numeric', hallar: hallarOrden, abrir: id => {
+      const o = ordenes_.find(x => x.id === id), p = o && puntoDe(o);
+      if (!p) return;
+      if (!pasaFiltro(o)) { barra_.limpiar(); plotMarkers(); }
+      map_.setView(p, 19);
+      senalar(map_, p);
+      verOrden(id);
+    } },
+    filtro: { que: ['orden', 'órdenes'], datos: () => ordenes_.filter(o => o.estadoCampo !== 'aprobada'), grupos: gruposFiltro, punto: puntoDe,
+      valor: (o, g) => (g === 'tipo' ? tipoDe(o) : g === 'clase' ? claseDe(o) : o.pareja || 'sin') },
+    urgentes: { uno: 'urgente', varios: 'urgentes', titulo: 'Urgentes', ver: verOrden,
+      lista: () => ordenes_.filter(o => o.urgente && !o.estadoCampo).map(o => {
+        const b = isBlocked_(o);
+        return { id: o.id, punto: puntoDe(o), titulo: o.cliente || etiquetaOrden(o), etiqueta: b ? 'Urgente · bloqueada por lectura' : 'Urgente', alFinal: b,
+          lineas: [[etiquetaOrden(o), role_ === 'tecnico' ? '' : o.pareja || 'Sin asignar'].filter(Boolean).join(' · '), o.direccion] };
+      }) },
+    repintar: plotMarkers, cerrarFicha: closePanel,
   });
 }
 
-function updateStatChip() {
-  const activas  = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
-  const total    = activas.length;
-  const hechas   = activas.filter(o => o.estadoCampo === 'hecha').length;
-  const sinAsig  = activas.filter(o => !o.pareja).length;
-  const aprobadas = ordenes_.filter(o => o.estadoCampo === 'aprobada').length;
-
-  const txt = document.getElementById('mapa-stat-txt');
-  if (!txt) return;
-
-  if (sinAsig > 0) {
-    txt.textContent = `${sinAsig} sin asignar · ${hechas}/${total} pendientes`;
-    document.querySelector('.mapa-stat-dot').style.background = '#f59e0b';
-  } else if (total === 0) {
-    txt.textContent = `${aprobadas} órdenes aprobadas`;
-    document.querySelector('.mapa-stat-dot').style.background = '#22c55e';
-  } else {
-    txt.textContent = `${hechas} realizadas · ${total - hechas} pendientes · ${aprobadas} aprobadas`;
-    document.querySelector('.mapa-stat-dot').style.background = '#22c55e';
-  }
-}
+const updateStatChip = () => barra_?.refrescar();
 
 // ── Panel inferior de detalle ─────────────────────
 // Referencia del Excel de clientes nuevos (vecino o transformador cercano).
@@ -856,54 +778,6 @@ function verOrden(id) {
 function closePanel() {
   document.getElementById('mapa-panel')?.classList.remove('open', 'mp-abierta');
   selectedOrden_ = null;
-}
-
-// Buscar por WO, NC o serie de medidor y ubicar la gota en el mapa.
-// Busca sobre ordenes_ (las que están dibujadas, es decir con coordenadas).
-function buscarOrden(texto) {
-  const cont = document.getElementById('resultado-buscar-orden');
-  if (!cont) return;
-  const q = String(texto || '').trim();
-  if (!q) { cont.innerHTML = ''; return; }
-
-  const numDe = (s) => String(s ?? '').split('-')[0].trim();
-  const coincidencias = ordenes_.filter(o => {
-    const wo = String(o.wo ?? '').trim();
-    const nc = String(o.nc ?? '').trim();
-    const serie = numDe(o.serieActual || o.serie);
-    return wo === q || nc === q || serie === q || wo.startsWith(q) || nc.startsWith(q) || serie.startsWith(q);
-  }).slice(0, 25);
-
-  if (!coincidencias.length) {
-    cont.innerHTML = `<div style="padding:12px;background:var(--glass);border-radius:9px;font-size:12px;color:#94a3b8"><b style="color:#f1f5f9">${q}</b> no coincide con ninguna WO, NC ni serie en el mapa.</div>`;
-    return;
-  }
-
-  const estadoTxt = (o) => o.estadoCampo === 'aprobada' ? 'Aprobada'
-    : o.estadoCampo === 'hecha' ? 'Realizada'
-    : o.estadoCampo === 'visita' ? 'Visita'
-    : o.estadoCampo === 'mal_ubicado' ? 'Mal ubicada'
-    : o.estadoCampo === 'ya_cambiado' ? 'Reportada ya cambiada'
-    : o.urgente ? 'Urgente'
-    : 'Pendiente';
-
-  cont.innerHTML = coincidencias.map(o => `
-    <div style="padding:12px;background:var(--glass);border:1px solid var(--border);border-radius:9px;margin-bottom:8px">
-      <div style="font-size:13px;font-weight:800;color:#f1f5f9">${escapeHtml(etiquetaOrden(o))}</div>
-      <div style="font-size:11px;color:#94a3b8;margin:2px 0 6px">${escapeHtml(o.cliente || '—')} · ${escapeHtml(o.pareja || 'Sin asignar')} · ${estadoTxt(o)}</div>
-      <button class="btn-ir-orden" data-id="${o.id}" style="width:100%;padding:8px;border-radius:9px;border:1px solid rgba(45,212,191,.4);background:rgba(45,212,191,.14);color:var(--cm-light);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Ver en el mapa</button>
-    </div>`).join('');
-
-  cont.querySelectorAll('.btn-ir-orden').forEach(b => {
-    b.onclick = () => {
-      const o = ordenes_.find(x => x.id === b.dataset.id);
-      if (o && o.latitud && o.longitud) {
-        document.getElementById('buscar-orden-box').style.display = 'none';
-        map_.setView([parseFloat(o.latitud), parseFloat(o.longitud)], 19);
-        verOrden(o.id);
-      }
-    };
-  });
 }
 
 // Eliminar una orden — solo admin/asistente, con confirmación (evita miss-clicks).
@@ -1069,24 +943,6 @@ async function confirmarVisita() {
 }
 
 // ── Ya estaba cambiado ────────────────────────────
-function mostrarAlertaUrgente(urgentes) {
-  document.getElementById('alerta-urgente')?.remove();
-  const div = document.createElement('div');
-  div.id = 'alerta-urgente';
-  div.style.cssText = 'position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#1f1f2e;border:1px solid rgba(239,68,68,.5);border-radius:16px;padding:14px 18px;z-index:1000;max-width:320px;width:calc(100% - 40px);box-shadow:0 4px 24px rgba(239,68,68,.25);font-family:Outfit,sans-serif;cursor:pointer';
-  div.innerHTML = `
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-      <div style="width:8px;height:8px;background:#ef4444;border-radius:50%;flex-shrink:0"></div>
-      <div style="font-size:13px;font-weight:700;color:#ef4444">${urgentes.length} orden${urgentes.length > 1 ? 'es urgentes' : ' urgente'}</div>
-    </div>
-    ${urgentes.map(o => `<div style="font-size:12px;color:#e2e8f0;margin-bottom:2px">· ${escapeHtml(etiquetaOrden(o))} — ${escapeHtml(o.cliente || '—')}</div>`).join('')}
-    <div style="font-size:11px;color:#64748b;margin-top:8px">Toca para cerrar</div>
-  `;
-  div.addEventListener('click', () => div.remove());
-  document.body.appendChild(div);
-  setTimeout(() => div?.remove(), 8000);
-}
-
 function abrirYaCambiado(id) {
   selectedOrden_ = ordenes_.find(x => x.id === id) || selectedOrden_;
   document.getElementById('ya-cambiado-comentario').value = '';
@@ -1468,16 +1324,17 @@ function activarModoZona() {
   puntos_ = [];
   limpiarPoligono();
   map_.getContainer().style.cursor = 'crosshair';
-  toast('Toca para agregar puntos · Cierra el polígono con el botón o doble toque', 'ok', 5000);
+  barra_?.ocultar(true);   // vuelve en limpiarPoligono()
 
-  let btnCerrar = document.getElementById('btn-cerrar-poligono');
-  if (!btnCerrar) {
-    btnCerrar = document.createElement('button');
-    btnCerrar.id = 'btn-cerrar-poligono';
-    btnCerrar.textContent = 'Cerrar polígono';
-    btnCerrar.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);z-index:500;background:var(--cm-light);color:#0d1117;border:none;border-radius:20px;padding:10px 24px;font-size:13px;font-weight:700;font-family:Outfit,sans-serif;cursor:pointer;display:none;box-shadow:0 4px 20px rgba(0,0,0,.4)';
-    document.body.appendChild(btnCerrar);
-    btnCerrar.addEventListener('click', cerrarPoligono);
+  let ctrl = document.getElementById('mapa-zona-ctrl');
+  if (!ctrl) {
+    ctrl = document.createElement('div');
+    ctrl.id = 'mapa-zona-ctrl';
+    ctrl.className = 'bm-zona';
+    ctrl.innerHTML = '<p>Toca el mapa para marcar las esquinas de la zona.</p><button type="button" class="bm-b">Cancelar</button><button type="button" class="bm-b p" id="btn-cerrar-poligono" disabled>Cerrar zona</button>';
+    ctrl.querySelector('.bm-b').addEventListener('click', cancelarZona);
+    ctrl.lastChild.addEventListener('click', cerrarPoligono);
+    document.getElementById('mapa-wrapper').appendChild(ctrl);
   }
 
   map_.on('click', onMapClick_);
@@ -1504,7 +1361,7 @@ function onMapClick_(e) {
   }
 
   const btnCerrar = document.getElementById('btn-cerrar-poligono');
-  if (btnCerrar) btnCerrar.style.display = puntos_.length >= 3 ? '' : 'none';
+  if (btnCerrar) btnCerrar.disabled = puntos_.length < 3;
 }
 
 function onMapDblClick_(e) {
@@ -1519,8 +1376,7 @@ function cerrarPoligono() {
   map_.off('dblclick', onMapDblClick_);
   map_.getContainer().style.cursor = '';
 
-  const btnCerrar = document.getElementById('btn-cerrar-poligono');
-  if (btnCerrar) btnCerrar.style.display = 'none';
+  document.getElementById('mapa-zona-ctrl')?.remove();
 
   if (poliPreview_) { map_.removeLayer(poliPreview_); poliPreview_ = null; }
 
@@ -1530,7 +1386,7 @@ function cerrarPoligono() {
   zonaActual_ = zonaPoligono_;
 
   const dentro = ordenes_.filter(o =>
-    esAsignableZona(o) &&
+    esAsignableZona(o) && pasaFiltro(o) &&
     o.latitud && o.longitud &&
     pointInPolygon(L.latLng(parseFloat(o.latitud), parseFloat(o.longitud)), puntos_)
   );
@@ -1545,8 +1401,8 @@ function cerrarPoligono() {
 function limpiarPoligono() {
   if (zonaPoligono_) { map_.removeLayer(zonaPoligono_); zonaPoligono_ = null; }
   if (poliPreview_)  { map_.removeLayer(poliPreview_);  poliPreview_  = null; }
-  const btn = document.getElementById('btn-cerrar-poligono');
-  if (btn) btn.style.display = 'none';
+  document.getElementById('mapa-zona-ctrl')?.remove();
+  barra_?.ocultar(false);
 }
 
 function cancelarZona() {
@@ -1576,7 +1432,7 @@ async function confirmarZona() {
 
   const pareja = parejaVal === 'null' ? null : parejaVal;
   const dentro = ordenes_.filter(o =>
-    esAsignableZona(o) &&
+    esAsignableZona(o) && pasaFiltro(o) &&
     o.latitud && o.longitud &&
     pointInPolygon(L.latLng(parseFloat(o.latitud), parseFloat(o.longitud)), puntos_)
   );
@@ -1635,11 +1491,10 @@ export function cleanup() {
   ['sheet-visita','sheet-realizada','sheet-zona','sheet-ya-cambiado','sheet-pedir-ayuda','sheet-asignar-individual','sheet-campo-mapa','sheet-contiguos'].forEach(id => {
     document.getElementById(id)?.remove();
   });
-  document.getElementById('alerta-urgente')?.remove();
+  barra_ = null;
   document.getElementById('btn-limpiar-contiguos')?.remove();
   markersContiguos_ = [];
-  const btn = document.getElementById('btn-cerrar-poligono');
-  if (btn) btn.remove();
+  document.getElementById('mapa-zona-ctrl')?.remove();
 }
 
 function setupSelectChips(rowId) {

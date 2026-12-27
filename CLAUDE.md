@@ -120,13 +120,13 @@ js/
                                    telegestionado:true (y las que ya estaban se marcan, en los dos modos).
                                    esTelegestionado (especiales.js) también reconoce por el concepto las subidas
                                    antes de la marca. En el mapa: HEXÁGONO con "T" (iconoTelegestionado), en la
-                                   leyenda junto a la ruta especial con su filtro, chip en el panel y etiqueta en la
+                                   hoja Filtrar junto a la ruta especial, chip en el panel y etiqueta en la
                                    lista. "Subir mapa nuevo" NO las quita. Mismo flujo y cuentan para la meta.
     cambios_especial.js            Cambios: subir la RUTA ESPECIAL (Excel FORMATO_1, hojas 240V/120V, sin WO ni
                                    coordenadas). Órdenes en cambios_ordenes con especial:true, voltaje, wo:'' (se
                                    identifican por NC: etiquetaOrden en js/especiales.js). Se ubican por padrón
-                                   (NC/medidor) y si no por dirección. En el mapa: ROMBO con el voltaje + filtro en la
-                                   leyenda. "Subir mapa nuevo" NO las quita. Mismo flujo y cuentan para la meta.
+                                   (NC/medidor) y si no por dirección. En el mapa: ROMBO con el voltaje, y en la
+                                   hoja Filtrar. "Subir mapa nuevo" NO las quita. Mismo flujo y cuentan para la meta.
                                    Acciones → "Ruta especial" descarga su mismo Excel (hojas 240V/120V, en el orden
                                    del archivo por filaEspecial) con MED INSTALADO / LECTURA RETITO / COMENTARIO vacías
                                    para la oficina y, a la derecha, el estado de la app (libroEspecial en especiales.js).
@@ -594,11 +594,15 @@ CSS `:has()` para separar un `.panel-scroll-info` (scrollea) de
 `.panel-actions-fixed` (pegado abajo). Es CSS moderno; si algún teléfono
 muy viejo no lo soporta, degrada con gracia a scroll normal (no rompe).
 
-**Barra/leyenda de los mapas**: se evaluó rediseñarlas a fondo y se
-concluyó que YA estaban bien (blur, buen contraste) — solo se les dio un
-pulido de coherencia menor (efecto de escala al tocar, igual que la
-navbar; redondeado de esquinas unificado). No vale la pena over-engineer
-algo que ya funciona bien.
+**Barra de los mapas** (`js/barra_mapa.js`, Cambios, Caracterización y
+Factibilidades; AMI sigue con lo de antes): abajo, Buscar | Filtrar | Urgentes.
+La leyenda ES el filtro (símbolo como en el mapa + cantidad; dentro de un grupo
+se suman, entre grupos se cruzan). Urgentes = tarjetas que se pasan de lado y el
+mapa va a cada una (en Factibilidades, las vencidas; en Caracterización el tercer
+botón muestra u oculta los retiros). La búsqueda pone lo pendiente primero y lo
+hecho aparte. La vista solo entrega datos crudos; el escape lo hace el módulo.
+Asignar por zona respeta el filtro: solo cuenta y asigna lo que se está viendo.
+Símbolo o estado nuevo en un mapa: agregarlo también en `gruposFiltro()`.
 
 **Agrupamiento de pines en el mapa (spiderfy/cluster) — PROBADO Y
 REVERTIDO**: se implementó con `Leaflet.markercluster` para resolver pines

@@ -13,6 +13,7 @@
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
+import { crearBarra, senalar } from '../barra_mapa.js';
 import { cabeza, placa, lugar, lista, accesos, aviso, estado, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { suscribir as suscribirVivo, tecnicosActivos } from '../vivo.js';
@@ -20,6 +21,7 @@ import { esConsultaTransformadores, DESTINO_CONSULTA } from '../transformadores.
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 
 let map_ = null;
+let barra_ = null;          // Buscar | Filtrar | Retiros (js/barra_mapa.js)
 let session_ = null;
 let container_ = null;
 let role_ = null;
@@ -64,11 +66,6 @@ export async function init(container, session) {
       .crc-hoja.abierta{transform:translateY(var(--baja,0px))}
       #crc-leaflet .leaflet-top.leaflet-left{display:none}
       #crc-leaflet .leaflet-control-attribution{display:none}
-      .crc-ley{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--text-3);line-height:1.2}
-      .crc-ley i{width:11px;height:11px;border-radius:50%;border:1.5px solid rgba(255,255,255,.8);flex-shrink:0}
-      .crc-res{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:var(--glass);border:1px solid var(--border);cursor:pointer;margin-top:6px}
-      .crc-res:active{background:var(--glass-hov)}
-      @media (max-width:520px){ .crc-lbl{display:none} }
       @media (min-width:820px){
         .crc-hoja{left:auto;right:16px;bottom:auto;top:80px;width:340px;max-height:calc(100vh - 160px);border:1px solid var(--border);border-radius:16px;transform:translateX(calc(100% + 40px));box-shadow:0 8px 40px rgba(0,0,0,.5)}
         .crc-hoja.abierta{transform:translateX(0)}
@@ -77,48 +74,26 @@ export async function init(container, session) {
     document.head.appendChild(st);
   }
   container.scrollTop = 0;
-  const lupa = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
   container.innerHTML = `
     <div id="crc-wrapper" style="position:fixed;top:calc(var(--topbar-h,62px) + var(--avisos-h,0px));left:0;right:0;bottom:var(--navbar-h,72px);z-index:1">
       <div id="crc-leaflet" style="width:100%;height:100%"></div>
 
-      <div class="mapa-controls-top" style="right:12px;flex-wrap:wrap">
-        <div class="mapa-stat-chip" style="border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12)">
-          <div class="mapa-stat-dot" style="background:#ef4444"></div>
-          <span class="crc-lbl" style="font-weight:800;color:#f87171;letter-spacing:.02em;margin-right:2px">Caracterización</span>
-          <span id="crc-map-stat">Cargando…</span>
-        </div>
+      <div class="mapa-controls-top">
+        <div class="bm-res" id="crc-map-stat"><b>Cargando…</b></div>
         ${esAdmin_ ? `
-        <button class="mapa-btn-icon" id="crc-zona" title="Asignar zona a pareja" style="border-color:rgba(239,68,68,.45);color:#f87171">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/></svg>
+        <button class="bm-acc" id="crc-zona" title="Asignar zona a pareja" aria-label="Asignar zona">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polygon points="12 2 22 9 18 21 6 21 2 9 12 2"/></svg><span>Asignar zona</span>
         </button>
-        <button class="mapa-btn-icon" id="crc-reset-asig" title="Quitar todas las asignaciones">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.7 3"/><path d="M3 3v5h5"/></svg>
-        </button>` : `
-        <button class="mapa-btn-icon" id="crc-gps" title="Mi ubicación" style="color:#3b82f6">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-        </button>`}
-        <button class="mapa-btn-icon" id="crc-buscar-btn" title="Buscar NC, medidor o nombre" style="border-color:rgba(239,68,68,.45);color:#f87171">${lupa}</button>
-        <button class="mapa-btn-icon" id="crc-ver-ret" title="Mostrar u ocultar retiros" style="width:auto;padding:0 11px;gap:6px;font-size:11.5px;font-weight:700;font-family:inherit;color:${RETIRO_COLOR}">
-          <span style="width:10px;height:10px;border-radius:2px;background:${RETIRO_COLOR}"></span><span id="crc-ver-ret-lbl">Retiros</span>
-        </button>
+        <button class="bm-acc" id="crc-reset-asig" title="Quitar todas las asignaciones" aria-label="Quitar todas las asignaciones">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.7 3"/><path d="M3 3v5h5"/></svg><span>Quitar asignaciones</span>
+        </button>` : ''}
       </div>
-
-      <!-- Buscador (oculto hasta tocar la lupa) -->
-      <div id="crc-buscar-box" style="display:none;position:absolute;top:60px;left:12px;right:12px;z-index:1000;background:rgba(13,22,38,.97);border:1px solid rgba(239,68,68,.4);border-radius:12px;padding:10px;max-height:60%;overflow-y:auto">
-        <div style="display:flex;gap:8px">
-          <input id="crc-buscar-input" class="form-input" style="height:40px;font-size:14px" placeholder="NC, medidor o nombre" autocomplete="off"/>
-          <button id="crc-buscar-cerrar" class="btn-action outline" style="width:auto;height:40px;padding:0 12px;font-size:12px">Cerrar</button>
-        </div>
-        <div id="crc-buscar-res"></div>
-      </div>
-
-      <div id="crc-leyenda" class="mapa-leyenda plegada" style="display:flex;flex-direction:column;gap:5px" onclick="this.classList.toggle('plegada')"></div>
 
       <!-- Controles al dibujar una zona (admin) -->
-      <div id="crc-zona-ctrl" style="position:absolute;bottom:calc(var(--nav-espacio, 0px) + 16px);left:50%;transform:translateX(-50%);z-index:900;display:none;gap:8px">
-        <button id="crc-zona-cancelar" style="background:rgba(13,22,38,.94);color:var(--text-2);border:1px solid var(--border);border-radius:20px;padding:10px 18px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;box-shadow:0 4px 20px rgba(0,0,0,.4)">Cancelar</button>
-        <button id="crc-cerrar-poli" style="display:none;background:#f87171;color:#0d1117;border:none;border-radius:20px;padding:10px 22px;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 4px 20px rgba(0,0,0,.4)">Cerrar zona</button>
+      <div id="crc-zona-ctrl" class="bm-zona" style="display:none">
+        <p>Toca el mapa para marcar las esquinas de la zona.</p>
+        <button type="button" id="crc-zona-cancelar" class="bm-b">Cancelar</button>
+        <button type="button" id="crc-cerrar-poli" class="bm-b p" disabled>Cerrar zona</button>
       </div>
 
       <!-- Hoja de detalle del punto (técnico) -->
@@ -130,27 +105,13 @@ export async function init(container, session) {
 
   ajustarTamano();
   initMap();
-  ['#crc-sheet', '#crc-sheet-zona'].forEach(s => engancharHoja(container.querySelector(s), { cerrar: cerrarTodasLasHojas }));
-  pintarLeyenda();
+  engancharHoja(container.querySelector('#crc-sheet'), { cerrar: cerrarTodasLasHojas });
+  // Cerrar con la X la hoja de una zona dibujada también la cancela
+  engancharHoja(container.querySelector('#crc-sheet-zona'), { cerrar: () => (zonaPoligono_ ? cancelarZona() : cerrarTodasLasHojas()) });
   if (esAdmin_) await cargarParejasActivas();
   suscribir();
 
-  container.querySelector('#crc-buscar-btn').onclick = () => {
-    const box = container.querySelector('#crc-buscar-box');
-    const ver = box.style.display === 'none';
-    box.style.display = ver ? 'block' : 'none';
-    if (ver) container.querySelector('#crc-buscar-input').focus();
-  };
-  container.querySelector('#crc-buscar-cerrar').onclick = () => { container.querySelector('#crc-buscar-box').style.display = 'none'; };
-  container.querySelector('#crc-buscar-input').oninput = e => buscar(e.target.value);
   container.querySelector('#crc-zona-cancelar').onclick = cancelarZona;
-  container.querySelector('#crc-ver-ret').onclick = () => {
-    verRetiros_ = !verRetiros_;
-    try { localStorage.setItem('crc_ver_retiros', verRetiros_ ? '1' : '0'); } catch {}
-    marcarBotonRetiros();
-    retiros_.forEach(pintarRetiro);
-  };
-  marcarBotonRetiros();
   container.querySelector('#crc-cerrar-poli').onclick = cerrarPoligono;
 
   if (esAdmin_) {
@@ -158,10 +119,6 @@ export async function init(container, session) {
     container.querySelector('#crc-reset-asig').onclick = resetearAsignaciones;
   } else {
     initGPS();
-    container.querySelector('#crc-gps').onclick = () => {
-      if (geoMarker_) map_.setView(geoMarker_.getLatLng(), 17);
-      else toast('Buscando tu ubicación…', 'ok');
-    };
   }
 }
 
@@ -171,6 +128,7 @@ export function cleanup() {
   if (watchId_ != null && navigator.geolocation) navigator.geolocation.clearWatch(watchId_);
   watchId_ = null;
   if (map_) { try { map_.remove(); } catch {} map_ = null; }
+  barra_ = null;
   markers_ = {}; markersRet_ = {}; ordenes_ = []; retiros_ = [];
   if (rafAbanico_) { cancelAnimationFrame(rafAbanico_); rafAbanico_ = 0; }
   lineasAbanico_ = null;
@@ -279,7 +237,6 @@ function avisarSiAbierta(tipo, id, msg) {
 
 function trasCarga() {
   updateStat();
-  pintarLeyenda();
   if (!encuadrado_ && cargado_.o && cargado_.r) { encuadrado_ = true; encuadrar(); abrirFoco(); }
 }
 
@@ -322,10 +279,10 @@ function initMap() {
     center: [13.7942, -88.8965], zoom: 8, zoomControl: false, attributionControl: false,
     rotate: true, touchRotate: true, rotateControl: false,
   });
-  L.control.zoom({ position: 'bottomright' }).addTo(map_);
+  const zoom = L.control.zoom({ position: 'bottomright' }).addTo(map_).getContainer();
 
   // Capa base: calle (sigue el modo, como el diseño) o satélite
-  selectorCapa(map_, crearCapaBase(map_));
+  armarBarra(zoom, selectorCapa(map_, crearCapaBase(map_)).getContainer());
 
   // Al acercar o mover, las gotas encimadas se abren (o se cierran) en abanico
   map_.on('zoomend moveend', programarAbanico);
@@ -338,67 +295,110 @@ function initMap() {
   });
 }
 
-// Leyenda según lo que ve cada rol
-function pintarLeyenda() {
-  const el = container_?.querySelector('#crc-leyenda');
-  if (!el) return;
-  const item = (color, txt, cuadro) => `<div class="crc-ley leyenda-item"><i style="background:${color};${cuadro ? 'border-radius:3px' : ''}"></i>${txt}</div>`;
-  const hayUPR = ordenes_.some(o => o.esUPR);
-  // Plegada como en Cambios: solo "Leyenda" hasta tocarla (el diseño no la deja abierta sobre el mapa)
-  el.innerHTML = `<div class="leyenda-tit"><span>Leyenda</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><polyline points="18 15 12 9 6 15"/></svg></div>` + (esAdmin_
-    ? item('#64748b', 'Sin asignar') +
-      parejasDisponibles().map(p => item(colorPareja(p), escapeHtml(p))).join('') +
-      item('#22c55e', 'Por confirmar') +
-      (retiros_.length ? item('#94a3b8', 'Cuadro = retiro', true) : '')
-    : item(NIVEL_COLOR.titular, 'Titular') +
-      item(NIVEL_COLOR.suplente1, 'Suplente 1') +
-      item(NIVEL_COLOR.suplente2, 'Suplente 2') +
-      (hayUPR ? item(UPR_COLOR, 'UPR') : '') +
-      item('#22c55e', 'Hecha (por confirmar)') +
-      (retiros_.length ? item(RETIRO_COLOR, 'Retiro', true) : ''));
+// ── Barra: buscar, filtrar (que también es la leyenda) y ver u ocultar retiros ──
+const pasaFiltro = d => !barra_ || barra_.pasa(d);
+const esRetiro = d => !d.titular;
+const nivelVisible = o => o._nivelVisible || 'titular';
+function puntoDe(d) {
+  const p = esRetiro(d) ? d : esAdmin_ ? d.titular : d[d.estado === 'por_confirmar' ? d.logranoEn : nivelVisible(d)] || d.titular;
+  return p?.lat != null && p?.lng != null ? [p.lat, p.lng] : null;
+}
+const enElMapa = () => [
+  ...ordenes_.filter(o => o.estado !== 'confirmada' && o.titular),
+  ...(verRetiros_ ? retiros_.filter(r => !r.confirmado) : []),
+].filter(puntoDe);
+
+function claseDe(d) {
+  if (esRetiro(d)) return d.estado === 'retirado' || d.estado === 'no_retirado' ? d.estado : 'retiro';
+  if (d.estado === 'por_confirmar') return 'hecha';
+  if (esAdmin_) return 'instalacion';
+  const n = nivelVisible(d);
+  return d.esUPR && n === 'titular' ? 'upr' : n;
+}
+function gruposFiltro() {
+  const ret = [
+    { k: 'retiro', texto: 'Retiros', simbolo: { c: esAdmin_ ? '#94a3b8' : RETIRO_COLOR, t: 'cuadro' } },
+    { k: 'retirado', texto: 'Retirados', simbolo: { c: '#22c55e', t: 'cuadro' } },
+    { k: 'no_retirado', texto: 'No se pudo', simbolo: { c: '#ef4444', t: 'cuadro' } },
+  ];
+  if (!esAdmin_) return [{ clave: 'clase', titulo: 'Puntos', items: [
+    { k: 'titular', texto: 'Titulares', simbolo: { c: NIVEL_COLOR.titular } },
+    { k: 'suplente1', texto: 'Suplente 1', simbolo: { c: NIVEL_COLOR.suplente1 } },
+    { k: 'suplente2', texto: 'Suplente 2', simbolo: { c: NIVEL_COLOR.suplente2 } },
+    { k: 'upr', texto: 'UPR', simbolo: { c: UPR_COLOR } },
+    { k: 'hecha', texto: 'Por confirmar', simbolo: { c: '#22c55e' } }, ...ret] }];
+  return [
+    { clave: 'clase', titulo: 'Puntos', items: [
+      { k: 'instalacion', texto: 'Pendientes', simbolo: { c: '#94a3b8' } },
+      { k: 'hecha', texto: 'Por confirmar', simbolo: { c: '#22c55e' } }, ...ret] },
+    { clave: 'pareja', titulo: 'Parejas', items: [
+      ...parejasDisponibles().map(p => ({ k: p, texto: p, simbolo: { c: colorPareja(p) } })),
+      { k: 'sin', texto: 'Sin asignar', simbolo: { c: '#64748b' } }] },
+  ];
 }
 
-// Buscador: NC, medidor o nombre en titulares, suplentes visibles y retiros
-function buscar(texto) {
-  const res = container_.querySelector('#crc-buscar-res');
-  const q = String(texto || '').trim().toLowerCase();
-  if (q.length < 2) { res.innerHTML = q ? '<div style="font-size:12px;color:var(--text-4);margin-top:8px">Escribe al menos 2 caracteres</div>' : ''; return; }
-  const coincide = p => p && [p.nc, p.medidor, p.nombre].some(v => String(v ?? '').toLowerCase().includes(q));
-  const encontrados = [];
+// NC, medidor o nombre en titulares, suplentes y retiros
+function hallar(texto) {
+  const q = texto.toLowerCase(), sal = [];
+  const campo = p => p && ['nc', 'medidor', 'nombre'].find(k => String(p[k] ?? '').toLowerCase().includes(q));
+  const agregar = (p, k, x) => sal.push({
+    titulo: k === 'medidor' ? `Medidor ${p.medidor}` : p.nc ? `NC ${p.nc}` : p.nombre || 'Sin número',
+    punto: p.lat != null ? [p.lat, p.lng] : null, peso: (x.despues ? 2 : 0) + (String(p[k]).toLowerCase().startsWith(q) ? 0 : 1), ...x,
+    sub: [p.nombre, ...x.sub].filter(Boolean).join(' · '),
+  });
   ordenes_.forEach(o => {
     if (o.estado === 'confirmada') return;
-    ['titular', 'suplente1', 'suplente2'].forEach(k => {
-      if (!coincide(o[k])) return;
+    NIVELES_CAS.forEach(k => {
+      const c = campo(o[k]);
+      if (!c) return;
       // Al técnico solo se le lleva a puntos ya visibles de la cascada
-      const niveles = ['titular', 'suplente1', 'suplente2'];
-      const visible = esAdmin_ || niveles.indexOf(k) <= niveles.indexOf(o._nivelVisible || 'titular');
-      encontrados.push({ tipo: 'o', o, k, visible });
+      const visible = esAdmin_ || NIVELES_CAS.indexOf(k) <= NIVELES_CAS.indexOf(nivelVisible(o)), hecha = o.estado === 'por_confirmar';
+      agregar(o[k], c, { id: `o|${k}|${o.id}`, hecha, despues: !visible, simbolo: { c: hecha ? '#22c55e' : NIVEL_COLOR[k] },
+        sub: [NIVEL_LABEL[k] + (visible ? '' : ', aún no visible'), hecha ? 'Por confirmar' : '', esAdmin_ ? o.pareja || 'Sin asignar' : ''] });
     });
   });
-  retiros_.forEach(r => { if (coincide(r)) encontrados.push({ tipo: 'r', r }); });
-  if (!encontrados.length) { res.innerHTML = '<div style="font-size:12px;color:var(--text-4);margin-top:8px">Sin coincidencias</div>'; return; }
-  res.innerHTML = encontrados.slice(0, 20).map((x, i) => {
-    const p = x.tipo === 'o' ? x.o[x.k] : x.r;
-    const color = x.tipo === 'r' ? RETIRO_COLOR : NIVEL_COLOR[x.k];
-    const etq = x.tipo === 'r' ? 'Retiro' : NIVEL_LABEL[x.k] + (x.visible ? '' : ' · aún no visible');
-    return `<div class="crc-res" data-i="${i}">
-      <i style="width:10px;height:10px;border-radius:${x.tipo === 'r' ? '2px' : '50%'};background:${color};flex-shrink:0"></i>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(p.nombre || 'NC ' + p.nc)}</div>
-        <div style="font-size:11px;color:var(--text-4)">NC ${escapeHtml(p.nc || '')}${p.medidor ? ' · ' + escapeHtml(p.medidor) : ''} · ${etq}</div>
-      </div>
-    </div>`;
-  }).join('');
-  res.querySelectorAll('.crc-res').forEach(el => el.onclick = () => {
-    const x = encontrados[Number(el.dataset.i)];
-    container_.querySelector('#crc-buscar-box').style.display = 'none';
-    if (x.tipo === 'r') { map_.setView([x.r.lat, x.r.lng], 18); abrirDetalleRetiro(x.r.id); return; }
-    const k = x.visible ? x.k : (x.o._nivelVisible || 'titular');
-    if (!x.visible) toast(`Es ${NIVEL_LABEL[x.k]} de esta orden; aparece si no se logra el punto actual`, 'warn');
-    const p = x.o[k] || x.o.titular;
-    if (p?.lat != null) map_.setView([p.lat, p.lng], 18);
-    if (esAdmin_) { x.o.estado === 'por_confirmar' ? abrirConfirmar(x.o.id) : abrirAsignarIndividual(x.o.id); }
-    else abrirDetalle(x.o.id, k);
+  retiros_.forEach(r => {
+    const c = campo(r);
+    if (!c || r.confirmado) return;
+    const hecha = r.estado === 'retirado' || r.estado === 'no_retirado';
+    agregar(r, c, { id: `r||${r.id}`, hecha, simbolo: { t: 'cuadro', c: r.estado === 'retirado' ? '#22c55e' : r.estado === 'no_retirado' ? '#ef4444' : RETIRO_COLOR },
+      sub: [r.estado === 'retirado' ? 'Retirado' : r.estado === 'no_retirado' ? 'No se pudo retirar' : 'Retiro', esAdmin_ ? r.pareja || 'Sin asignar' : ''] });
+  });
+  return sal;
+}
+function abrirHallado(clave) {
+  const [tipo, nivel, ...resto] = clave.split('|'), id = resto.join('|');
+  const d = (tipo === 'r' ? retiros_ : ordenes_).find(x => x.id === id);
+  if (!d) return;
+  if (tipo === 'r' && !verRetiros_) verOcultarRetiros();
+  if (!pasaFiltro(d)) { barra_.limpiar(); repintar(); }
+  const visible = tipo === 'r' || esAdmin_ || NIVELES_CAS.indexOf(nivel) <= NIVELES_CAS.indexOf(nivelVisible(d));
+  const k = visible ? nivel : nivelVisible(d);
+  if (!visible) toast(`Es ${NIVEL_LABEL[nivel]} de esta orden; aparece si no se logra el punto actual`, 'warn');
+  const p = tipo === 'r' ? d : d[k] || d.titular;
+  if (p?.lat != null) { map_.setView([p.lat, p.lng], 18); senalar(map_, [p.lat, p.lng]); }
+  if (tipo === 'r') abrirDetalleRetiro(id);
+  else if (esAdmin_) { d.estado === 'por_confirmar' ? abrirConfirmar(id) : abrirAsignarIndividual(id); }
+  else abrirDetalle(id, k);
+}
+function repintar() { ordenes_.forEach(pintarOrden); retiros_.forEach(pintarRetiro); }
+
+function armarBarra(zoom, capas) {
+  barra_ = crearBarra(container_.querySelector('#crc-wrapper'), {
+    map: () => map_, zoom, controles: [capas], chip: container_.querySelector('#crc-map-stat'),
+    pos: () => (ultimaPos_ ? [ultimaPos_.lat, ultimaPos_.lng] : null),
+    gps: esAdmin_ ? null : () => { if (geoMarker_) map_.setView(geoMarker_.getLatLng(), 17); else toast('Buscando tu ubicación…', 'ok'); },
+    resumen: () => {
+      const miPareja = session_.asignacionActual?.destino;
+      if (!esAdmin_ && !ordenes_.length && !retiros_.length) return [miPareja ? `Sin órdenes para ${miPareja}` : 'Sin pareja asignada', ''];
+      const pend = ordenes_.filter(o => !o.estado || o.estado === 'pendiente').length;
+      const hechas = ordenes_.filter(o => o.estado === 'por_confirmar').length;
+      return [pend ? `${pend} pendiente${pend !== 1 ? 's' : ''}` : 'Sin pendientes', hechas ? `${hechas} por confirmar` : ''];
+    },
+    buscar: { pista: 'NC, medidor o nombre', hallar, abrir: abrirHallado },
+    filtro: { que: ['punto', 'puntos'], datos: enElMapa, grupos: gruposFiltro, punto: puntoDe, valor: (d, g) => (g === 'clase' ? claseDe(d) : d.pareja || 'sin') },
+    extra: { texto: 'Retiros', simbolo: { c: RETIRO_COLOR, t: 'cuadro' }, hay: () => retiros_.some(r => !r.confirmado), activo: () => verRetiros_, clic: verOcultarRetiros },
+    repintar, cerrarFicha: cerrarTodasLasHojas,
   });
 }
 
@@ -417,6 +417,7 @@ function pintarOrden(o) {
   if (!map_) return;
   quitarMarcadores(o.id);
   markers_[o.id] = {};
+  if (!pasaFiltro(o)) return;
 
   // ADMIN: un solo pin por orden (el titular), coloreado por pareja.
   // El foco es asignar zonas y confirmar las que el técnico marcó.
@@ -501,11 +502,11 @@ function crearMarcador(p, color, texto, activo, destacar, atenuado) {
 // Mostrar u ocultar los retiros en el mapa (se recuerda en este teléfono).
 // Con cientos de puntos, ocultarlos hace el mapa más ligero.
 let verRetiros_ = (() => { try { return localStorage.getItem('crc_ver_retiros') !== '0'; } catch { return true; } })();
-function marcarBotonRetiros() {
-  const b = container_?.querySelector('#crc-ver-ret');
-  if (!b) return;
-  b.style.opacity = verRetiros_ ? '1' : '.55';
-  b.querySelector('#crc-ver-ret-lbl').textContent = verRetiros_ ? 'Retiros' : 'Retiros ocultos';
+function verOcultarRetiros() {
+  verRetiros_ = !verRetiros_;
+  try { localStorage.setItem('crc_ver_retiros', verRetiros_ ? '1' : '0'); } catch {}
+  retiros_.forEach(pintarRetiro);
+  barra_?.refrescar();
 }
 
 function quitarRetiro(id) {
@@ -519,7 +520,7 @@ function pintarRetiro(r) {
   if (r.lat == null || r.lng == null) return;
   // Revisados por admin/asistente: salen del mapa (como las instalaciones listas)
   if (r.confirmado) return;
-  if (!verRetiros_) return;
+  if (!verRetiros_ || !pasaFiltro(r)) return;
 
   // Pendiente: gris si no tiene pareja, color de su pareja si está asignado.
   // Retirado = verde, No se pudo = rojo (el estado manda sobre la asignación).
@@ -980,22 +981,7 @@ async function marcarVisita(ordenId, nivel) {
   }
 }
 
-function updateStat() {
-  const el = container_.querySelector('#crc-map-stat');
-  if (!el) return;
-  if (!esAdmin_ && !ordenes_.length) {
-    const miPareja = session_.asignacionActual?.destino;
-    el.textContent = miPareja ? `Sin órdenes para ${miPareja}` : 'Sin pareja asignada';
-    return;
-  }
-  const total = ordenes_.length;
-  const hechas = ordenes_.filter(o => o.estado === 'por_confirmar' || o.estado === 'confirmada').length;
-  const pend = ordenes_.filter(o => !o.estado || o.estado === 'pendiente').length;
-  const retPend = retiros_.filter(r => !r.estado || r.estado === 'pendiente').length;
-  let txt = `${pend} pendiente${pend !== 1 ? 's' : ''} · ${hechas} hecha${hechas !== 1 ? 's' : ''}`;
-  if (retiros_.length) txt += ` · ${retPend} retiro${retPend !== 1 ? 's' : ''}`;
-  el.textContent = txt;
-}
+const updateStat = () => barra_?.refrescar();
 
 // ══════════════════════════════════════════════════════════════
 //  ASIGNACIÓN POR ZONA (admin/asistente)
@@ -1028,6 +1014,7 @@ function limpiarPoligono() {
   if (zonaPoligono_) { map_.removeLayer(zonaPoligono_); zonaPoligono_ = null; }
   const ctrl = container_.querySelector('#crc-zona-ctrl');
   if (ctrl) ctrl.style.display = 'none';
+  barra_?.ocultar(false);
 }
 
 function activarModoZona() {
@@ -1036,10 +1023,10 @@ function activarModoZona() {
   puntos_ = [];
   limpiarPoligono();
   map_.getContainer().style.cursor = 'crosshair';
-  toast('Toca para marcar la zona · ciérrala con el botón o doble toque', 'ok', 5000);
   const ctrl = container_.querySelector('#crc-zona-ctrl');
   ctrl.style.display = 'flex';
-  container_.querySelector('#crc-cerrar-poli').style.display = 'none';
+  container_.querySelector('#crc-cerrar-poli').disabled = true;
+  barra_?.ocultar(true);   // vuelve en limpiarPoligono()
   map_.on('click', onMapClickZona_);
   map_.on('dblclick', onMapDblZona_);
 }
@@ -1057,7 +1044,7 @@ function onMapClickZona_(e) {
     poliPreview_ = L.polygon(puntos_, { color:'#a78bfa', weight:2, fillOpacity:.1, dashArray:'6,4' }).addTo(map_);
   }
   const btn = container_.querySelector('#crc-cerrar-poli');
-  if (btn) btn.style.display = puntos_.length >= 3 ? '' : 'none';
+  if (btn) btn.disabled = puntos_.length < 3;
 }
 
 function onMapDblZona_(e) {
@@ -1075,9 +1062,9 @@ function cerrarPoligono() {
   if (poliPreview_) { map_.removeLayer(poliPreview_); poliPreview_ = null; }
   zonaPoligono_ = L.polygon(puntos_, { color:'#a78bfa', weight:2, fillOpacity:.12 }).addTo(map_);
 
-  const dentro = ordenes_.filter(o => instAsignableZona(o) && o.titular?.lat != null &&
+  const dentro = ordenes_.filter(o => instAsignableZona(o) && pasaFiltro(o) && o.titular?.lat != null &&
     pointInPolygon(L.latLng(o.titular.lat, o.titular.lng), puntos_));
-  const dentroRet = retiros_.filter(r => retAsignableZona(r) && r.lat != null &&
+  const dentroRet = retiros_.filter(r => retAsignableZona(r) && pasaFiltro(r) && r.lat != null &&
     pointInPolygon(L.latLng(r.lat, r.lng), puntos_));
 
   abrirSheetZona(dentro.length, dentroRet.length);
@@ -1086,7 +1073,7 @@ function cerrarPoligono() {
 function abrirSheetZona(cuantas, cuantosRet) {
   const sheet = container_.querySelector('#crc-sheet-zona');
   const detalle = cuantosRet
-    ? `${cuantas} instalación${cuantas!==1?'es':''} y ${cuantosRet} retiro${cuantosRet!==1?'s':''} en esta zona`
+    ? `${cuantas} ${cuantas !== 1 ? 'instalaciones' : 'instalación'} y ${cuantosRet} retiro${cuantosRet!==1?'s':''} en esta zona`
     : `${cuantas} orden${cuantas!==1?'es':''} en esta zona (por titular)`;
   sheet.innerHTML = `
     <div style="font-size:16px;font-weight:800;margin-bottom:4px">Asignar zona</div>
@@ -1097,16 +1084,16 @@ function abrirSheetZona(cuantas, cuantosRet) {
       <div class="crc-zp" data-val="null" style="cursor:pointer;padding:9px 16px;border-radius:20px;border:1px solid var(--border);background:var(--glass);font-size:13px;font-weight:700;color:var(--text-4)">Sin pareja</div>
     </div>
     <div id="crc-zona-err" class="form-error" style="display:none;margin-bottom:8px"></div>
-    <div style="display:flex;gap:8px;margin-top:8px">
-      <button id="crc-zona-cancel" style="flex:1;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-3);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Cancelar</button>
-      <button id="crc-zona-ok" style="flex:2;padding:12px;border-radius:12px;border:none;background:#a78bfa;color:#0d1117;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit"><span id="crc-zona-ok-lbl">Asignar</span></button>
+    <div class="fm-fila" style="margin-top:12px">
+      <button id="crc-zona-cancel" class="fm-btn">Cancelar</button>
+      <button id="crc-zona-ok" class="fm-btn marca"><span id="crc-zona-ok-lbl">Asignar</span></button>
     </div>`;
   sheet.classList.add('abierta');
 
   let sel = null;
   sheet.querySelectorAll('.crc-zp').forEach(chip => chip.onclick = () => {
     sheet.querySelectorAll('.crc-zp').forEach(c => { c.style.borderColor='var(--border)'; c.style.background='var(--glass)'; });
-    chip.style.borderColor = '#a78bfa'; chip.style.background = 'rgba(167,139,250,.15)';
+    chip.style.borderColor = 'var(--tema-acento)'; chip.style.background = 'color-mix(in srgb, var(--tema-acento) 15%, transparent)';
     sel = chip.dataset.val;
   });
   sheet.querySelector('#crc-zona-cancel').onclick = cancelarZona;
@@ -1124,9 +1111,9 @@ function cancelarZona() {
 async function confirmarZona(pareja) {
   const err = container_.querySelector('#crc-zona-err');
   if (!pareja) { err.textContent = 'Selecciona una pareja o "Sin pareja".'; err.style.display = 'block'; return; }
-  const dentro = ordenes_.filter(o => instAsignableZona(o) && o.titular?.lat != null &&
+  const dentro = ordenes_.filter(o => instAsignableZona(o) && pasaFiltro(o) && o.titular?.lat != null &&
     pointInPolygon(L.latLng(o.titular.lat, o.titular.lng), puntos_));
-  const dentroRet = retiros_.filter(r => retAsignableZona(r) && r.lat != null &&
+  const dentroRet = retiros_.filter(r => retAsignableZona(r) && pasaFiltro(r) && r.lat != null &&
     pointInPolygon(L.latLng(r.lat, r.lng), puntos_));
   if (!dentro.length && !dentroRet.length) { err.textContent = 'No hay puntos en esa zona.'; err.style.display = 'block'; return; }
 
@@ -1155,7 +1142,7 @@ async function confirmarZona(pareja) {
     dentro.forEach(o => { o.pareja = val; pintarOrden(o); });
     dentroRet.forEach(r => { r.pareja = val; pintarRetiro(r); });
     cancelarZona();
-    pintarLeyenda();
+    updateStat();
     const partes = [];
     if (dentro.length) partes.push(`${dentro.length} instalaciones`);
     if (dentroRet.length) partes.push(`${dentroRet.length} retiros`);

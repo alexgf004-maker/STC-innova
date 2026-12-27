@@ -13,6 +13,7 @@
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
+import { crearBarra, senalar } from '../barra_mapa.js';
 import { cabeza, placa, lugar, lista, accesos, aviso, estado, telefono, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { tecnicosActivos } from '../vivo.js';
@@ -28,10 +29,9 @@ let map_ = null, lienzo_ = null, markers_ = [], yaCentrado_ = false;
 let session_, role_;
 let ordenes_ = [];
 let todas_ = [], foco_ = null;   // técnico: todas sus abiertas y el modo atrasadas (ordenes_ = lo que ve)
-// Oficina: filtros por semáforo y técnico, y técnicos del área para reasignar
-let semF_ = 'todas', tecF_ = 'todos', tecnicos_ = [];
-const pasaFiltro = o => (semF_ === 'todas' || sem(o).color === semF_)
-  && (tecF_ === 'todos' || (tecF_ === 'sin' ? !o.asignadoUid : o.asignadoUid === tecF_));
+let tecnicos_ = [];              // oficina: técnicos del área, para filtrar y reasignar
+let barra_ = null;               // Buscar | Filtrar | Vencidas (js/barra_mapa.js)
+const pasaFiltro = o => !barra_ || barra_.pasa(o);
 const visibles = () => ordenes_.filter(pasaFiltro);
 let off_ = null, offCfg_ = null;
 let cfg_ = { festivos: [], festivosSet: new Set(), meta: META_DEFECTO };
@@ -67,6 +67,7 @@ function abrirPendiente() {
   const o = pendiente_ && ordenes_.find(x => x.id === pendiente_);
   if (!o || !map_) return;
   pendiente_ = null;
+  if (!pasaFiltro(o)) { barra_.limpiar(); plotMarkers(); }
   const ll = latLngDe(o);
   if (coordValida(ll[0], ll[1])) { yaCentrado_ = true; map_.setView(ll, 17); }
   verOrden(o.id);
@@ -86,7 +87,7 @@ export function init(container, session) {
   role_    = session.role;
   yaCentrado_ = false;
   todas_ = []; ordenes_ = []; foco_ = null;
-  semF_ = 'todas'; tecF_ = 'todos'; tecnicos_ = [];
+  tecnicos_ = [];
   if (role_ !== 'tecnico') {
     tecnicosActivos(db).then(l => { tecnicos_ = l.filter(u => u.asignacionActual?.area === AREA); })
       .catch(err => console.warn('[fb-mapa] técnicos:', err.message));
@@ -126,7 +127,7 @@ export function cleanup() {
   if (off_) { try { off_(); } catch {} off_ = null; }
   if (offCfg_) { try { offCfg_(); } catch {} offCfg_ = null; }
   cerrarHojas();
-  document.getElementById('fbm-sheet-filtro')?.remove();
+  barra_ = null;
   abierta_ = null;
   if (watchId_ != null && navigator.geolocation) { navigator.geolocation.clearWatch(watchId_); watchId_ = null; }
   if (map_) { try { map_.remove(); } catch {} map_ = null; }
@@ -146,44 +147,19 @@ function renderShell(container) {
       <div id="leaflet-map" style="width:100%;height:100%"></div>
 
       <div class="mapa-controls-top">
-        <div class="mapa-stat-chip" style="border-color:var(--fb-border);background:var(--fb-glass)">
-          <div class="mapa-stat-dot" style="background:var(--fb-light)"></div>
-          <span style="font-weight:800;color:var(--fb-light);letter-spacing:.04em;margin-right:2px">FACT</span>
-          <span id="fbm-stat-txt">Cargando…</span>
-        </div>
+        <div class="bm-res" id="fbm-stat"><b>Cargando…</b></div>
         ${role_ !== 'tecnico' ? `
-        <button class="mapa-btn-icon" id="fbm-filtro" title="Filtrar" style="border-color:var(--fb-border);color:var(--fb-light)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-        </button>
-        <button class="mapa-btn-icon" id="fbm-zona" title="Asignar zona a un técnico" style="border-color:var(--fb-border);color:var(--fb-light)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polygon points="12 2 22 9 18 21 6 21 2 9 12 2"/></svg>
+        <button class="bm-acc" id="fbm-zona" title="Asignar zona a un técnico" aria-label="Asignar zona">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polygon points="12 2 22 9 18 21 6 21 2 9 12 2"/></svg><span>Asignar zona</span>
         </button>` : ''}
-        <button class="mapa-btn-icon" id="fbm-mi-ubicacion" title="Mi ubicación">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-        </button>
-        <button class="mapa-btn-icon" id="fbm-buscar" title="Buscar orden" style="border-color:var(--fb-border);color:var(--fb-light)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        </button>
-      </div>
-
-      <!-- Buscador de órdenes (oculto hasta tocar la lupa) -->
-      <div id="fbm-buscar-box" style="display:none;position:absolute;top:64px;left:12px;right:12px;z-index:1000;background:rgba(13,17,23,.96);border:1px solid var(--fb-border);border-radius:12px;padding:10px">
-        <div style="display:flex;gap:8px;align-items:center">
-          <input id="fbm-buscar-input" type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Número de orden, cliente o dirección"
-            style="flex:1;min-width:0;padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:var(--glass);color:#f1f5f9;font-size:13px;font-family:inherit;outline:none"/>
-          <button id="fbm-buscar-cerrar" style="padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:var(--glass);color:#94a3b8;font-size:12px;cursor:pointer;font-family:inherit">Cerrar</button>
-        </div>
-        <div id="fbm-buscar-res" style="margin-top:8px;max-height:45vh;overflow-y:auto"></div>
       </div>
 
       <!-- Asignar por zona (oficina): controles mientras se dibuja -->
-      <div id="fbm-zona-ctrl" style="display:none;position:absolute;left:12px;right:12px;bottom:calc(var(--nav-espacio, 0px) + 16px);z-index:900;background:rgba(13,17,23,.96);border:1px solid var(--fb-border);border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.45)">
-        <div id="fbm-zona-txt" style="font-size:12.5px;color:#e2e8f0;margin-bottom:8px;line-height:1.4">Toca el mapa para marcar las esquinas de la zona.</div>
-        <div style="display:flex;gap:8px">
-          <button id="fbm-zona-cancelar" style="flex:1;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--glass);color:#cbd5e1;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer">Cancelar</button>
-          <button id="fbm-zona-deshacer" style="flex:1;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--glass);color:#cbd5e1;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer" disabled>Deshacer</button>
-          <button id="fbm-zona-asignar" style="flex:1.4;padding:10px;border-radius:10px;border:none;background:var(--fb-light);color:#0d1117;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer;opacity:.45" disabled>Asignar</button>
-        </div>
+      <div id="fbm-zona-ctrl" class="bm-zona" style="display:none">
+        <p id="fbm-zona-txt">Toca el mapa para marcar las esquinas de la zona.</p>
+        <button type="button" id="fbm-zona-cancelar" class="bm-b">Cancelar</button>
+        <button type="button" id="fbm-zona-deshacer" class="bm-b" disabled>Deshacer</button>
+        <button type="button" id="fbm-zona-asignar" class="bm-b p" disabled>Asignar</button>
       </div>
 
       <div class="mapa-panel" id="mapa-panel">
@@ -206,28 +182,11 @@ function renderShell(container) {
     if (navbar) wrapper.style.setProperty('--nav-espacio', navbar.offsetHeight + 'px');
   }
 
-  container.querySelector('#fbm-mi-ubicacion').onclick = () => {
-    if (geoMarker_ && map_) map_.setView(geoMarker_.getLatLng(), 17);
-  };
-  const btnF = container.querySelector('#fbm-filtro');
-  if (btnF) btnF.onclick = abrirFiltro;
   const btnZ = container.querySelector('#fbm-zona');
   if (btnZ) btnZ.onclick = () => (dibujando_ ? terminarZona() : empezarZona());
   container.querySelector('#fbm-zona-cancelar').onclick = terminarZona;
   container.querySelector('#fbm-zona-deshacer').onclick = () => { zonaPts_.pop(); pintarZona(); };
   container.querySelector('#fbm-zona-asignar').onclick = asignarZona;
-  // Buscador: solo se repintan los resultados (el campo no se vuelve a crear,
-  // así el teclado que se esté usando no cambia al escribir)
-  const caja = container.querySelector('#fbm-buscar-box');
-  const inpB = container.querySelector('#fbm-buscar-input');
-  container.querySelector('#fbm-buscar').onclick = () => {
-    const abrir = caja.style.display === 'none';
-    caja.style.display = abrir ? 'block' : 'none';
-    if (abrir) { inpB.focus(); buscarOrden(inpB.value); }
-  };
-  container.querySelector('#fbm-buscar-cerrar').onclick = () => { caja.style.display = 'none'; inpB.blur(); };
-  let tmB = null;
-  inpB.oninput = () => { clearTimeout(tmB); tmB = setTimeout(() => buscarOrden(inpB.value), 200); };
   window.__fbMapa = {
     verOrden, abrirGoogleMaps,
     resultado: id => abrirResultado(ordenes_.find(x => x.id === id), session_, () => cerrarPanel()),
@@ -248,8 +207,8 @@ function initMap() {
   });
   // Capa base: calle (sigue el modo, como el diseño) o satélite
   const capa = crearCapaBase(map_);
-  L.control.zoom({ position: 'bottomright' }).addTo(map_);
-  selectorCapa(map_, capa);
+  const zoom = L.control.zoom({ position: 'bottomright' }).addTo(map_).getContainer();
+  armarBarra(zoom, selectorCapa(map_, capa).getContainer());
 
   map_.on('click', e => (dibujando_ ? agregarPuntoZona(e.latlng) : cerrarPanel()));
   map_.on('zoomend', () => plotMarkers());
@@ -342,13 +301,16 @@ function plotMarkers() {
   const etiquetas = [], puntos = [];
 
   // Las rojas se dibujan al final para que queden encima
-  const orden = visibles().sort((a, b) => (sem(a).dias ?? -1) - (sem(b).dias ?? -1));
+  // Viendo las vencidas: esas a la vista (aunque el filtro las esconda) y lo demás tenue
+  const enUrg = !!barra_?.enUrgentes(), idFoco = barra_?.urgente();
+  const orden = ordenes_.filter(o => pasaFiltro(o) || (enUrg && barra_.esUrgenteVista(o.id))).sort((a, b) => (sem(a).dias ?? -1) - (sem(b).dias ?? -1));
   orden.forEach(o => {
     const ll = latLngDe(o);
     if (!coordValida(ll[0], ll[1])) return;
+    const tenue = enUrg && !barra_.esUrgenteVista(o.id), foco = enUrg && idFoco === o.id;
     const m = L.circleMarker(ll, {
-      renderer: lienzo_, bubblingMouseEvents: false, radius: r,
-      fillColor: colorDe(o), fillOpacity: 1,
+      renderer: lienzo_, bubblingMouseEvents: false, radius: foco ? 14 : r,
+      fillColor: colorDe(o), fillOpacity: tenue ? .2 : 1, opacity: tenue ? .2 : 1,
       // Ubicación aproximada (por dirección, sin corregir): borde amarillo punteado
       // Modo atrasadas: las cercanas (de paso) llevan borde violeta
       color: foco_?.cercanasIds.has(o.id) ? '#a78bfa' : o.ubicacionAprox && !o.coordCorregida ? '#fbbf24' : cerca ? '#ffffff' : 'rgba(5,10,20,.55)',
@@ -359,7 +321,11 @@ function plotMarkers() {
     m.on('click', e => (dibujando_ ? agregarPuntoZona(e.latlng) : tocarPunto(ordenMasCercana(e, o.id))));
     m.addTo(map_);
     markers_.push(m);
-    if (conEtiquetas && vista.contains(ll)) {
+    if (foco) {   // halo para encontrarla de un vistazo
+      const h = L.circleMarker(ll, { renderer: lienzo_, interactive: false, radius: 24, stroke: false, fillColor: colorDe(o), fillOpacity: .3 }).addTo(map_);
+      m.bringToFront(); markers_.push(h);
+    }
+    if (conEtiquetas && !tenue && vista.contains(ll)) {
       if (o.numeroOrden) etiquetas.push({ latlng: ll, texto: String(o.numeroOrden), prioridad: -(sem(o).dias || 0) });
       puntos.push({ latlng: ll, radio: r + 2 });
     }
@@ -368,56 +334,64 @@ function plotMarkers() {
   if (dibujando_) pintarZona();   // el conteo de la zona sigue a los datos y al filtro
 }
 
-function actualizarChip() {
-  const el = document.getElementById('fbm-stat-txt');
-  if (!el) return;
-  const vis = visibles();
-  const rojas = vis.filter(o => sem(o).color === 'rojo').length;
-  const filtrado = semF_ !== 'todas' || tecF_ !== 'todos';
-  if (foco_?.nivel) {
-    el.innerHTML = `<span style="color:${SEMAFORO[foco_.nivel].color}">${foco_.base} ${foco_.nivel === 'rojo' ? 'atrasada' + (foco_.base !== 1 ? 's' : '') : 'por vencer'}</span>`
-      + (foco_.cercanas ? ` · <span style="color:#a78bfa">${foco_.cercanas} cercana${foco_.cercanas !== 1 ? 's' : ''}</span>` : '');
-    return;
+// ── Barra: buscar, filtrar (que también es la leyenda) y vencidas ──
+const actualizarChip = () => barra_?.refrescar();
+const puntoDe = o => { const ll = latLngDe(o); return coordValida(ll[0], ll[1]) ? ll : null; };
+const iniciales = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || '?';
+
+function gruposFiltro() {
+  const grupos = [{ clave: 'sem', titulo: 'Plazo', items: [
+    ...['rojo', 'amarillo', 'verde'].map(k => ({ k, texto: k === 'rojo' ? 'Vencidas' : SEMAFORO[k].texto, simbolo: { c: SEMAFORO[k].color } })),
+    { k: 'nada', texto: 'Sin fecha', simbolo: { c: COLOR_SIN_FECHA } }] }];
+  if (role_ !== 'tecnico') {
+    const tecs = new Map(tecnicos_.map(u => [u.id, u.displayName]));
+    ordenes_.forEach(o => { if (o.asignadoUid && !tecs.has(o.asignadoUid)) tecs.set(o.asignadoUid, o.asignadoNombre || 'Sin nombre'); });
+    grupos.push({ clave: 'tec', titulo: 'Técnicos', items: [
+      ...[...tecs.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'es')).map(([k, n]) => ({ k, texto: n, simbolo: { t: 'ini', s: iniciales(n) } })),
+      { k: 'sin', texto: 'Sin asignar', simbolo: { t: 'ini', s: '–' } }] });
   }
-  el.innerHTML = `${vis.length}${filtrado ? ' de ' + ordenes_.length : ''} abierta${ordenes_.length !== 1 ? 's' : ''}${rojas ? ` · <span style="color:${SEMAFORO.rojo.color}">${rojas} vencida${rojas !== 1 ? 's' : ''}</span>` : ''}`;
-  document.getElementById('fbm-filtro')?.style.setProperty('background', filtrado ? 'var(--fb-glass)' : '');
+  return grupos;
 }
 
-// ── Buscar orden ──────────────────────────────────
 // Busca en lo que la persona puede ver (el técnico, sus órdenes; con modo
-// atrasadas, solo esas y las cercanas). Al elegir, centra la gota y abre la
-// ficha; si un filtro de la oficina la escondía, se quitan los filtros.
-function buscarOrden(texto) {
-  const res = document.getElementById('fbm-buscar-res');
-  if (!res) return;
-  const q = String(texto || '').trim().toLowerCase();
-  if (!q) { res.innerHTML = ''; return; }
-  const hallados = ordenes_
-    .filter(o => [o.numeroOrden, o.cliente, o.direccion, o.nc, o.aviso].some(v => v && String(v).toLowerCase().includes(q)))
-    .sort((a, b) => (sem(b).dias ?? -1) - (sem(a).dias ?? -1));
-  res.innerHTML = hallados.length ? hallados.slice(0, 8).map(o => {
-    const ll = latLngDe(o);
-    const conPunto = coordValida(ll[0], ll[1]);
-    return `
-      <button class="fbm-res" data-id="${esc(o.id)}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px;margin-top:6px;border-radius:10px;border:1px solid var(--border);background:var(--glass);cursor:pointer;font-family:inherit">
-        <span style="width:10px;height:10px;border-radius:50%;background:${colorDe(o)};flex-shrink:0"></span>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:700;color:#f1f5f9">${esc(o.numeroOrden || '—')} <span style="font-weight:500;color:${colorDe(o)}">· ${textoDias(sem(o).dias)}</span></div>
-          <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(o.cliente || '')}${o.cliente && o.direccion ? ' · ' : ''}${esc(o.direccion || '')}</div>
-        </div>
-        ${conPunto ? '' : '<span style="font-size:10.5px;color:#fbbf24;flex-shrink:0">Sin punto</span>'}
-      </button>`;
-  }).join('') + (hallados.length > 8 ? `<div style="font-size:11px;color:#94a3b8;margin-top:6px;text-align:center">${hallados.length - 8} más: escribe más del número</div>` : '')
-    : `<div style="font-size:12px;color:#94a3b8;padding:6px 2px">Ninguna orden coincide${role_ === 'tecnico' ? ' entre las tuyas' : ''}.</div>`;
-  res.querySelectorAll('.fbm-res').forEach(b => b.onclick = () => {
-    const o = ordenes_.find(x => x.id === b.dataset.id);
-    if (!o) return;
-    if (!pasaFiltro(o)) { semF_ = 'todas'; tecF_ = 'todos'; plotMarkers(); actualizarChip(); }
-    document.getElementById('fbm-buscar-box').style.display = 'none';
-    document.getElementById('fbm-buscar-input')?.blur();
-    const ll = latLngDe(o);
-    if (map_ && coordValida(ll[0], ll[1])) map_.setView(ll, 17);
-    verOrden(o.id);
+// atrasadas, solo esas y las cercanas). Si un filtro la escondía, se quita.
+function hallarOrden(texto) {
+  const q = texto.toLowerCase(), tiene = v => v && String(v).toLowerCase().includes(q);
+  return ordenes_.filter(o => [o.numeroOrden, o.cliente, o.direccion, o.nc, o.aviso].some(tiene)).map(o => ({
+    id: o.id, punto: puntoDe(o), simbolo: { c: colorDe(o) },
+    titulo: tiene(o.nc) && !tiene(o.numeroOrden) ? `NC ${o.nc}` : `Orden ${o.numeroOrden || '—'}`,
+    sub: [textoDias(sem(o).dias), o.cliente, o.direccion].filter(Boolean).join(' · '),
+    peso: String(o.numeroOrden || '').startsWith(q) ? 0 : 1,
+  }));
+}
+
+function armarBarra(zoom, capas) {
+  barra_ = crearBarra(document.getElementById('mapa-wrapper'), {
+    map: () => map_, zoom, controles: [capas], chip: document.getElementById('fbm-stat'),
+    pos: () => (ultimaPos_ ? [ultimaPos_.lat, ultimaPos_.lng] : null),
+    gps: () => { if (geoMarker_ && map_) map_.setView(geoMarker_.getLatLng(), 17); },
+    resumen: () => {
+      if (foco_?.nivel) return [`${foco_.base} ${foco_.nivel === 'rojo' ? 'atrasada' + (foco_.base !== 1 ? 's' : '') : 'por vencer'}`,
+        foco_.cercanas ? `${foco_.cercanas} cercana${foco_.cercanas !== 1 ? 's' : ''}` : ''];
+      const n = ordenes_.length, porVencer = ordenes_.filter(o => sem(o).color === 'amarillo').length;
+      return [n ? `${n} abierta${n !== 1 ? 's' : ''}` : 'Sin órdenes abiertas', porVencer ? `${porVencer} por vencer` : ''];
+    },
+    buscar: { pista: 'Orden, cliente o dirección', hallar: hallarOrden, abrir: id => {
+      const o = ordenes_.find(x => x.id === id);
+      if (!o) return;
+      if (!pasaFiltro(o)) { barra_.limpiar(); plotMarkers(); }
+      const p = puntoDe(o);
+      if (p) { map_.setView(p, 17); senalar(map_, p); }
+      verOrden(id);
+    } },
+    filtro: { que: ['orden', 'órdenes'], datos: () => ordenes_, grupos: gruposFiltro, punto: puntoDe,
+      valor: (o, g) => (g === 'sem' ? sem(o).color || 'nada' : o.asignadoUid || 'sin') },
+    urgentes: { uno: 'vencida', varios: 'vencidas', titulo: 'Vencidas', ver: verOrden,
+      lista: () => ordenes_.filter(o => sem(o).color === 'rojo').map(o => ({
+        id: o.id, punto: puntoDe(o), etiqueta: `Vencida · ${textoDias(sem(o).dias)}`, titulo: o.cliente || `Orden ${o.numeroOrden || '—'}`,
+        lineas: [[o.numeroOrden ? `Orden ${o.numeroOrden}` : '', role_ === 'tecnico' ? '' : o.asignadoNombre || 'Sin asignar'].filter(Boolean).join(' · '), o.direccion],
+      })) },
+    repintar: plotMarkers, cerrarFicha: cerrarPanel,
   });
 }
 
@@ -523,7 +497,6 @@ function abrirGoogleMaps(lat, lng) {
   window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
 }
 
-// ── Filtros de la oficina ─────────────────────────
 // ── Asignar por zona (oficina) ────────────────────
 // Como en Cambios, AMI y Caracterización: se dibuja un polígono tocando el
 // mapa y las órdenes abiertas que caen dentro (respetando el filtro activo)
@@ -548,10 +521,8 @@ function empezarZona() {
   zonaPts_ = [];
   map_.doubleClickZoom.disable();
   map_.getContainer().style.cursor = 'crosshair';
-  document.getElementById('fbm-zona-ctrl').style.display = 'block';
-  const bz = document.getElementById('fbm-zona'); if (bz) bz.style.background = 'rgba(244,114,182,.28)';
-  // La barra de la zona tapa los botones + / - (se sigue pudiendo pellizcar)
-  const zc = map_.getContainer().querySelector('.leaflet-control-zoom'); if (zc) zc.style.display = 'none';
+  document.getElementById('fbm-zona-ctrl').style.display = '';
+  barra_?.ocultar(true);
   pintarZona();
 }
 
@@ -563,8 +534,7 @@ function terminarZona() {
   if (map_) { map_.doubleClickZoom.enable(); map_.getContainer().style.cursor = ''; }
   const ctrl = document.getElementById('fbm-zona-ctrl');
   if (ctrl) ctrl.style.display = 'none';
-  const bz = document.getElementById('fbm-zona'); if (bz) bz.style.background = '';
-  const zc = map_?.getContainer().querySelector('.leaflet-control-zoom'); if (zc) zc.style.display = '';
+  barra_?.ocultar(false);
 }
 
 function agregarPuntoZona(ll) {
@@ -584,13 +554,13 @@ function pintarZona() {
   else if (zonaPts_.length >= 3) zonaCapa_ = L.polygon(zonaPts_, { color, weight: 3, fillColor: color, fillOpacity: .14, interactive: false });
   if (zonaCapa_) zonaCapa_.addTo(map_);
   const n = ordenesEnZona().length;
-  const filtrado = semF_ !== 'todas' || tecF_ !== 'todos';
+  const filtrado = barra_?.hayFiltro();
   const txt = document.getElementById('fbm-zona-txt');
   if (txt) txt.innerHTML = zonaPts_.length < 3
     ? `Toca el mapa para marcar las esquinas de la zona${zonaPts_.length ? ` (${zonaPts_.length} de al menos 3)` : ''}.`
-    : `<b style="color:#f9a8d4">${n} ${n === 1 ? 'orden abierta' : 'órdenes abiertas'}</b> dentro de la zona${filtrado ? ' (con el filtro activo)' : ''}. Sigue tocando para ajustarla.`;
+    : `<b>${n} ${n === 1 ? 'orden abierta' : 'órdenes abiertas'}</b> dentro de la zona${filtrado ? ' (con el filtro activo)' : ''}. Sigue tocando para ajustarla.`;
   const asig = document.getElementById('fbm-zona-asignar');
-  if (asig) { asig.disabled = !n; asig.style.opacity = n ? '1' : '.45'; asig.textContent = n ? `Asignar ${n}` : 'Asignar'; }
+  if (asig) { asig.disabled = !n; asig.textContent = n ? `Asignar ${n}` : 'Asignar'; }
   const desh = document.getElementById('fbm-zona-deshacer');
   if (desh) desh.disabled = !zonaPts_.length;
 }
@@ -601,46 +571,4 @@ function asignarZona() {
   tecnicosActivos(db).then(l => { tecnicos_ = l.filter(u => u.asignacionActual?.area === AREA); })
     .catch(() => {})
     .then(() => abrirReasignar(lista, session_, tecnicos_, () => terminarZona()));
-}
-
-function abrirFiltro() {
-  document.getElementById('fbm-sheet-filtro')?.remove();
-  const tecs = new Map(tecnicos_.map(u => [u.id, u.displayName]));
-  ordenes_.forEach(o => { if (o.asignadoUid && !tecs.has(o.asignadoUid)) tecs.set(o.asignadoUid, o.asignadoNombre || 'Sin nombre'); });
-  const listaTec = [['todos', 'Todos'], ...[...tecs.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'es')), ['sin', 'Sin asignar']];
-  const sems = [['todas', 'Todas'], ['rojo', SEMAFORO.rojo.texto], ['amarillo', SEMAFORO.amarillo.texto], ['verde', SEMAFORO.verde.texto]];
-  document.body.insertAdjacentHTML('beforeend', `
-    <div class="sheet-backdrop" id="fbm-sheet-filtro">
-      <div class="sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-title">Filtrar el mapa</div>
-        <div class="sheet-body" style="padding-bottom:16px">
-          <div class="form-field">
-            <div class="form-label">Semáforo</div>
-            <div class="select-row flex-wrap" id="fbm-f-sem">${sems.map(([k, t]) => `<div class="select-chip ${semF_ === k ? 'active' : ''}" data-val="${k}">${t}</div>`).join('')}</div>
-          </div>
-          <div class="form-field">
-            <div class="form-label">Técnico</div>
-            <div class="select-row flex-wrap" id="fbm-f-tec">${listaTec.map(([k, t]) => `<div class="select-chip ${tecF_ === k ? 'active' : ''}" data-val="${esc(k)}">${esc(t)}</div>`).join('')}</div>
-          </div>
-          <button class="btn-primary full" id="fbm-f-ok">Ver en el mapa</button>
-        </div>
-      </div>
-    </div>`);
-  const sh = document.getElementById('fbm-sheet-filtro');
-  const cerrar = () => sh.remove();
-  sh.addEventListener('click', e => { if (e.target === sh) cerrar(); });
-  ['fbm-f-sem', 'fbm-f-tec'].forEach(id => sh.querySelectorAll(`#${id} .select-chip`).forEach(c => c.onclick = () => {
-    sh.querySelectorAll(`#${id} .select-chip`).forEach(x => x.classList.toggle('active', x === c));
-  }));
-  sh.querySelector('#fbm-f-ok').onclick = () => {
-    semF_ = sh.querySelector('#fbm-f-sem .active')?.dataset.val || 'todas';
-    tecF_ = sh.querySelector('#fbm-f-tec .active')?.dataset.val || 'todos';
-    cerrar(); cerrarPanel();
-    plotMarkers(); actualizarChip();
-    // Encuadrar lo filtrado
-    const pts = visibles().map(latLngDe).filter(ll => coordValida(ll[0], ll[1]));
-    if (pts.length && map_) map_.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 16 });
-  };
-  requestAnimationFrame(() => sh.classList.add('open'));
 }
