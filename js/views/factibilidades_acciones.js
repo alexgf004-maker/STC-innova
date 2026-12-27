@@ -12,6 +12,8 @@
 import { db } from '../firebase.js';
 import { COL_ORDENES } from '../factibilidades_comun.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
+import { abrirHoja, cerrarHoja, botonesResultado, elegirUno, CHECK_HOJA } from '../hoja.js';
+import { vencimiento } from '../dias_habiles.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const ID_RESULTADO = 'fb-sheet-resultado';
@@ -29,28 +31,10 @@ export function puedeActuar(o, session) {
   return !!o && session.role === 'tecnico' && o.asignadoUid === session.uid && o.estado !== 'cerrada';
 }
 
-function hoja(id, titulo, cuerpo) {
-  document.getElementById(id)?.remove();
-  document.body.insertAdjacentHTML('beforeend', `
-    <div class="sheet-backdrop" id="${id}">
-      <div class="sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-title">${titulo}</div>
-        <div class="sheet-body" style="padding-bottom:16px">${cuerpo}</div>
-      </div>
-    </div>`);
-  const sh = document.getElementById(id);
-  sh.addEventListener('click', e => { if (e.target === sh) cerrar(id); });
-  requestAnimationFrame(() => sh.classList.add('open'));
-  return sh;
-}
-
+const hoja = (id, o) => abrirHoja(id, { ...o, alCerrar: () => cerrar(id) });
 function cerrar(id) {
   if (id === ID_GPS) pararGps();
-  const sh = document.getElementById(id);
-  if (!sh) return;
-  sh.classList.remove('open');
-  setTimeout(() => sh.remove(), 250);
+  cerrarHoja(id);
 }
 
 /** Quitar las hojas al salir de la vista. */
@@ -64,33 +48,29 @@ export function cerrarHojas() {
 // (sigue contando días) y suma la visita al historial.
 export function abrirResultado(o, session, alGuardar) {
   if (!puedeActuar(o, session)) return;
-  const sh = hoja(ID_RESULTADO, `Resultado · ${esc(o.numeroOrden || '')}`, `
-    <div class="form-field">
-      <div class="form-label">Resultado</div>
-      <div class="select-row flex-wrap" id="fbr-opciones">
-        ${Object.entries(RESULTADOS).map(([k, r]) => `<div class="select-chip" data-val="${k}">${r.texto}</div>`).join('')}
-      </div>
-    </div>
-    <div class="form-field">
-      <div class="form-label" id="fbr-obs-lbl">Observación</div>
-      <textarea class="form-input" id="fbr-obs" rows="3" style="resize:none" placeholder="Qué se encontró en el sitio"></textarea>
-    </div>
-    <div style="font-size:12px;color:var(--text-3);line-height:1.5;margin:-2px 0 12px" id="fbr-ayuda"></div>
-    <div class="form-error" id="fbr-error"></div>
-    <button class="btn-primary full" id="fbr-guardar"><span id="fbr-guardar-lbl">Guardar resultado</span></button>`);
+  const sh = hoja(ID_RESULTADO, {
+    etiqueta: `Orden ${o.numeroOrden || ''}`, titulo: o.cliente || 'Resultado de la visita', sub: o.direccion || '',
+    cuerpo: `
+      <div id="fbr-opciones">${botonesResultado(Object.entries(RESULTADOS))}</div>
+      <div class="hj-ayuda" id="fbr-ayuda">¿Cómo salió la visita?</div>
+      <textarea class="form-input hj-nota" id="fbr-obs" rows="3" placeholder="Observación" aria-label="Observación"></textarea>
+      <div class="form-error" id="fbr-error"></div>`,
+    pie: '<button class="hj-btn" id="fbr-guardar" disabled><span id="fbr-guardar-lbl">Elige el resultado</span></button>' });
 
   let elegido = null;
   const ayuda = {
     factible:    'La orden se cierra como factible.',
     no_factible: 'La orden se cierra como no factible. Si quieres, anota por qué.',
-    sin_acceso:  'La orden sigue abierta y sigue contando días. Queda registrada la visita.',
+    sin_acceso:  'Sigue abierta y sigue contando días. Queda registrada la visita.',
   };
-  sh.querySelectorAll('#fbr-opciones .select-chip').forEach(c => c.onclick = () => {
-    sh.querySelectorAll('#fbr-opciones .select-chip').forEach(x => x.classList.toggle('active', x === c));
-    elegido = c.dataset.val;
-    sh.querySelector('#fbr-obs-lbl').textContent = RESULTADOS[elegido].obsObligatoria ? 'Observación *' : 'Observación (opcional)';
+  const textoBoton = () => (RESULTADOS[elegido].cierra ? `Cerrar como ${RESULTADOS[elegido].texto.toLowerCase()}` : 'Guardar visita');
+  elegirUno(sh, '#fbr-opciones .hj-op', b => {
+    elegido = b.dataset.val;
+    sh.querySelector('#fbr-obs').placeholder = RESULTADOS[elegido].obsObligatoria ? '¿Por qué no se pudo entrar? (obligatorio)' : 'Observación (opcional)';
     sh.querySelector('#fbr-ayuda').textContent = ayuda[elegido];
     sh.querySelector('#fbr-error').style.display = 'none';
+    sh.querySelector('#fbr-guardar').disabled = false;
+    sh.querySelector('#fbr-guardar-lbl').textContent = textoBoton();
   });
 
   sh.querySelector('#fbr-guardar').onclick = async () => {
@@ -118,7 +98,7 @@ export function abrirResultado(o, session, alGuardar) {
       console.error('[factibilidades] resultado:', e);
       falla('No se pudo guardar: ' + e.message);
       btn.disabled = false;
-      sh.querySelector('#fbr-guardar-lbl').textContent = 'Guardar resultado';
+      sh.querySelector('#fbr-guardar-lbl').textContent = textoBoton();
     }
   };
 }
@@ -172,26 +152,25 @@ export function corregirUbicacion(o, session, alGuardar, fuenteGps = gpsPropio) 
   if (!puedeActuar(o, session)) return;
   const hayGps = !!navigator.geolocation;
 
-  const sh = hoja(ID_GPS, 'Corregir ubicación', `
-    <div style="font-size:13px;color:var(--text-2);line-height:1.5;margin-bottom:14px">Usa esto <b>estando en el sitio</b> de la orden ${esc(o.numeroOrden || '')}: la posición actual del teléfono queda como la ubicación correcta.</div>
-    <div class="ds-card" id="fbg-estado" style="padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px">
-      <div class="spinner" style="flex-shrink:0"></div>
-      <div style="font-size:13px;color:var(--text-2)">Buscando tu posición…</div>
-    </div>
-    <div class="form-error" id="fbg-error"></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      <button class="btn-action outline" id="fbg-cancelar">Cancelar</button>
-      <button class="btn-action marca" id="fbg-guardar" disabled style="opacity:.5">Usar esta ubicación</button>
-    </div>
-    <button class="cm-btn" id="fbg-manual-abrir" style="width:100%;height:42px;margin-top:12px">Escribir las coordenadas a mano</button>
-    <div id="fbg-manual" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
-      <div class="form-label">Coordenadas</div>
-      <input class="form-input" id="fbg-manual-val" inputmode="text" autocomplete="off" spellcheck="false" placeholder="13.70123, -89.21234"/>
-      <div style="font-size:11.5px;color:var(--text-3);margin-top:6px;line-height:1.45">Latitud y longitud, o pega el enlace o las coordenadas que copias de Google Maps.</div>
-      <div id="fbg-manual-info" style="font-size:12.5px;margin-top:8px;min-height:18px"></div>
-      <button class="btn-action marca" id="fbg-manual-guardar" disabled style="opacity:.5;width:100%;margin-top:8px">Guardar estas coordenadas</button>
-    </div>`);
+  const sh = hoja(ID_GPS, {
+    etiqueta: `Orden ${o.numeroOrden || ''}`, titulo: 'Corregir ubicación', sub: 'Hazlo estando en el sitio: tu posición queda como la correcta',
+    cuerpo: `
+      <div class="hj-caja" id="fbg-estado"><div class="spinner" style="flex-shrink:0"></div><div class="tb-s" style="margin:0">Buscando tu posición…</div></div>
+      <div class="form-error" id="fbg-error"></div>
+      <button class="hj-btn" id="fbg-guardar" disabled>Usar esta ubicación</button>
+      <button class="hj-btn dos" id="fbg-manual-abrir">Escribir las coordenadas a mano</button>
+      <div id="fbg-manual" style="display:none">
+        <div class="tb-lbl" style="margin:20px 0 9px">Coordenadas a mano</div>
+        <input class="form-input hj-nota" id="fbg-manual-val" inputmode="text" autocomplete="off" spellcheck="false" placeholder="13.70123, -89.21234" aria-label="Coordenadas"/>
+        <div class="tb-s" style="margin-top:7px">Latitud y longitud, o pega el enlace o las coordenadas que copias de Google Maps.</div>
+        <div class="tb-s" id="fbg-manual-info" style="min-height:18px"></div>
+        <button class="hj-btn" id="fbg-manual-guardar" disabled>Guardar estas coordenadas</button>
+      </div>` });
 
+  const sinGps = (t, s) => {
+    sh.querySelector('#fbg-estado').innerHTML = `<span class="hj-ic" style="--c:#ef4444"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M3 3l18 18M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+      <div style="flex:1;min-width:0"><div class="tb-t">${t}</div><div class="tb-s">${s}</div></div>`;
+  };
   let pos = null;
   const btnG = sh.querySelector('#fbg-guardar');
   const actual = [parseFloat(o.latitud), parseFloat(o.longitud)];
@@ -208,25 +187,23 @@ export function corregirUbicacion(o, session, alGuardar, fuenteGps = gpsPropio) 
       const color = buena ? '#22c55e' : usable ? '#fbbf24' : '#ef4444';
       const dist = hayActual ? distanciaM(actual, [pos.lat, pos.lng]) : null;
       sh.querySelector('#fbg-estado').innerHTML = `
-        <div style="width:44px;height:44px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:${color}22;color:${color}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-        </div>
+        <span class="hj-ic" style="--c:${color}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
         <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:700;color:var(--text)">Precisión: ±${Math.round(pos.precision)} m</div>
-          <div style="font-size:12px;color:${color};margin-top:2px">${buena ? 'Buena señal' : usable ? 'Señal regular: si puedes, espera unos segundos a cielo abierto' : 'Señal muy débil: espera a cielo abierto, se actualiza sola'}</div>
-          ${dist != null ? `<div style="font-size:12px;color:var(--text-3);margin-top:2px">El punto se moverá ${fmtDist(dist)}</div>` : ''}
+          <div class="tb-t">Precisión de ±${Math.round(pos.precision)} m</div>
+          <div class="tb-s">${buena ? 'Buena señal' : usable ? 'Señal regular: si puedes, espera unos segundos a cielo abierto' : 'Señal muy débil: espera a cielo abierto, se actualiza sola'}</div>
+          ${dist != null ? `<div class="tb-s">El punto se moverá ${fmtDist(dist)}</div>` : ''}
         </div>`;
-      btnG.disabled = !usable; btnG.style.opacity = usable ? '' : '.5';
+      btnG.disabled = !usable;
     }, e => {
       if (!document.getElementById(ID_GPS) || pos) return;
+      if (e.code === 1) { sinGps('Sin permiso de ubicación', 'Permite el acceso a la ubicación para esta app, o escribe las coordenadas a mano.'); return; }
       const err = sh.querySelector('#fbg-error');
-      err.textContent = e.code === 1 ? 'Permite el acceso a la ubicación para esta app.' : 'El GPS aún no responde. Sal a cielo abierto y espera un momento.';
+      err.textContent = 'El GPS aún no responde. Sal a cielo abierto y espera un momento.';
       err.style.display = 'block';
     });
   };
-  sh.querySelector('#fbg-cancelar').onclick = () => cerrar(ID_GPS);
   if (hayGps) medir();
-  else sh.querySelector('#fbg-estado').innerHTML = '<div style="font-size:13px;color:var(--text-2)">Este teléfono no tiene GPS disponible: escribe las coordenadas a mano.</div>';
+  else sinGps('Sin GPS disponible', 'Escribe las coordenadas a mano.');
 
   // Guarda la ubicación (por GPS o escrita a mano) con los mismos campos
   const guardar = async (p, boton, pregunta) => {
@@ -269,13 +246,13 @@ export function corregirUbicacion(o, session, alGuardar, fuenteGps = gpsPropio) 
   inpM.oninput = () => {
     manual = leerCoordenadas(inpM.value);
     if (!inpM.value.trim()) infoM.innerHTML = '';
-    else if (!manual) infoM.innerHTML = '<span style="color:#f87171">No se entienden o no caen en El Salvador. Ejemplo: 13.70123, -89.21234</span>';
+    else if (!manual) infoM.innerHTML = '<span class="hj-mal">No se entienden o no caen en El Salvador. Ejemplo: 13.70123, -89.21234</span>';
     else {
       const d = hayActual ? distanciaM(actual, [manual.lat, manual.lng]) : null;
-      infoM.innerHTML = `<span style="color:#86efac">${manual.lat.toFixed(6)}, ${manual.lng.toFixed(6)}</span>`
+      infoM.innerHTML = `<span class="hj-bien">${manual.lat.toFixed(6)}, ${manual.lng.toFixed(6)}</span>`
         + (d != null ? `<span style="color:var(--text-3)"> · el punto se moverá ${fmtDist(d)}</span>` : '');
     }
-    btnM.disabled = !manual; btnM.style.opacity = manual ? '' : '.5';
+    btnM.disabled = !manual;
   };
   btnM.onclick = () => { if (manual) guardar(manual, btnM, '¿Seguro que son las coordenadas de esta orden?'); };
 }
@@ -283,31 +260,50 @@ export function corregirUbicacion(o, session, alGuardar, fuenteGps = gpsPropio) 
 // ── Reasignar (admin / asistente) ─────────────────
 // Una o varias órdenes a otro técnico del área. Marca asignacionManual para
 // que una nueva importación del Excel no pise la decisión del admin.
-export function abrirReasignar(ordenes, session, tecnicos, alGuardar) {
+// abiertas: todas las abiertas a la vista, para mostrar la carga de cada quien.
+const INICIALES = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(p => [...p][0] || '').join('').toUpperCase();
+const PERSONA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1"/></svg>';
+export function abrirReasignar(ordenes, session, tecnicos, alGuardar, { abiertas = [], festivos = new Set() } = {}) {
   const lista = (ordenes || []).filter(Boolean);
   if (!lista.length || session.role === 'tecnico') return;
+  const duenos = new Set(lista.map(o => o.asignadoUid || ''));
+  const unico = duenos.size === 1 ? [...duenos][0] : null, una = lista.length === 1;
   const tecs = [...tecnicos].sort((a, b) => String(a.displayName).localeCompare(String(b.displayName), 'es'));
-  const actual = new Set(lista.map(o => o.asignadoUid || ''));
-  const unico = actual.size === 1 ? [...actual][0] : null;
-  const sh = hoja(ID_REASIGNAR, lista.length === 1 ? `Reasignar · ${esc(lista[0].numeroOrden || '')}` : `Reasignar ${lista.length} órdenes`, `
-    <div class="form-field">
-      <div class="form-label">Asignar a</div>
-      ${tecs.length ? `<div class="select-row flex-wrap" id="fbx-tecs">
-        ${tecs.map(u => `<div class="select-chip ${unico === u.id ? 'active' : ''}" data-uid="${esc(u.id)}">${esc(u.displayName)}</div>`).join('')}
-        <div class="select-chip ${unico === '' ? 'active' : ''}" data-uid="">Sin asignar</div>
-      </div>` : '<div style="font-size:13px;color:var(--text-3)">No hay técnicos activos asignados a Factibilidades. Asígnalos en Usuarios.</div>'}
-    </div>
-    <div class="form-error" id="fbx-error"></div>
-    <button class="btn-primary full" id="fbx-guardar" ${tecs.length ? '' : 'disabled'}><span id="fbx-guardar-lbl">Reasignar</span></button>`);
+  const carga = new Map();
+  abiertas.filter(o => o.estado !== 'cerrada').forEach(o => {
+    const c = carga.get(o.asignadoUid || '') || { n: 0, venc: 0 };
+    c.n++; if (vencimiento(o, festivos).estado === 'vencida') c.venc++;
+    carga.set(o.asignadoUid || '', c);
+  });
+  const de = uid => carga.get(uid) || { n: 0, venc: 0 };
+  // Con cuántas quedaría: las que ya son suyas no se suman dos veces
+  const suma = uid => lista.filter(o => (o.asignadoUid || '') !== uid).length;
+  const otros = tecs.filter(u => u.id !== unico);
+  const tarjeta = u => { const c = de(u.id); return `<button type="button" class="hj-tec" data-uid="${esc(u.id)}" aria-pressed="false">
+      <span class="hj-tec-c"><i>${esc(INICIALES(u.displayName))}</i>${c.venc ? `<em>${c.venc} vencida${c.venc === 1 ? '' : 's'}</em>` : ''}<u>${CHECK_HOJA}</u></span>
+      <b class="tb-t">${esc(u.displayName)}</b>
+      <span class="tb-n">${c.n}<small> pendiente${c.n === 1 ? '' : 's'}</small><strong> &rarr; ${c.n + suma(u.id)}</strong></span></button>`; };
+  const quien = unico === null ? `Ahora están repartidas entre ${duenos.size}${duenos.has('') ? ', contando las libres' : ' técnicos'}`
+    : unico === '' ? `Ahora ${una ? 'está' : 'están'} sin asignar` : `Ahora ${una ? 'la' : 'las'} tiene ${lista[0].asignadoNombre || 'otro técnico'}`;
+  const sh = hoja(ID_REASIGNAR, {
+    etiqueta: una ? `Orden ${lista[0].numeroOrden || ''}` : '', titulo: una ? 'Reasignar orden' : `Reasignar ${lista.length} órdenes`, sub: quien,
+    cuerpo: `${tecs.length ? '' : '<div class="tb-s" style="margin-bottom:12px">No hay técnicos activos asignados a Factibilidades. Asígnalos en Usuarios.</div>'}
+      <div class="hj-tecs">${otros.map(tarjeta).join('')}
+        ${unico === '' ? '' : `<button type="button" class="hj-tec libre" data-uid="" aria-pressed="false"><span class="hj-tec-c"><i>${PERSONA}</i><u>${CHECK_HOJA}</u></span>
+          <b class="tb-t">Sin asignar</b><span class="tb-s">Ningún técnico ${una ? 'la' : 'las'} verá</span></button>`}</div>
+      <div class="form-error" id="fbx-error"></div>`,
+    pie: '<button class="hj-btn" id="fbx-guardar" disabled><span id="fbx-guardar-lbl">Elige un técnico</span></button>' });
 
-  let elegido = unico;
-  sh.querySelectorAll('#fbx-tecs .select-chip').forEach(c => c.onclick = () => {
-    sh.querySelectorAll('#fbx-tecs .select-chip').forEach(x => x.classList.toggle('active', x === c));
-    elegido = c.dataset.uid;
+  let elegido = null;
+  const textoBoton = () => (elegido ? `Reasignar a ${tecs.find(u => u.id === elegido)?.displayName || ''}` : 'Dejar sin asignar');
+  elegirUno(sh, '.hj-tec', b => {
+    elegido = b.dataset.uid;
+    sh.querySelector('#fbx-guardar').disabled = false;
+    sh.querySelector('#fbx-guardar-lbl').textContent = textoBoton();
   });
   sh.querySelector('#fbx-guardar').onclick = async () => {
     const err = sh.querySelector('#fbx-error');
-    if (elegido == null) { err.textContent = 'Elige a quién asignar.'; err.style.display = 'block'; return; }
+    if (elegido == null) return;
     const tec = tecs.find(u => u.id === elegido) || null;
     const btn = sh.querySelector('#fbx-guardar');
     btn.disabled = true;
@@ -333,7 +329,7 @@ export function abrirReasignar(ordenes, session, tecnicos, alGuardar) {
       console.error('[factibilidades] reasignar:', e);
       err.textContent = 'No se pudo guardar: ' + e.message; err.style.display = 'block';
       btn.disabled = false;
-      sh.querySelector('#fbx-guardar-lbl').textContent = 'Reasignar';
+      sh.querySelector('#fbx-guardar-lbl').textContent = textoBoton();
     }
   };
 }

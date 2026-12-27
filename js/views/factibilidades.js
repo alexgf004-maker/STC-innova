@@ -14,6 +14,7 @@
  */
 
 import { crearTablero, lunes } from '../tablero.js';
+import { hojaHtml } from '../hoja.js';
 import { db } from '../firebase.js';
 import { tecnicosActivos } from '../vivo.js';
 import { suscribirAbiertas, suscribirConfig, suscribirCerradas, guardarConfig, META_DEFECTO, AREA, COL_ORDENES, aplicarModoAtrasadas, textoModoAtrasadas, RADIO_CERCANAS_DEFECTO } from '../factibilidades_comun.js';
@@ -170,7 +171,7 @@ function renderShell() {
       </div>` : ''}
       <div id="fb-content"></div>
       ${esAdmin_ ? hoja('fb-sheet-festivos', 'Días festivos', '') + hoja('fb-sheet-meta', 'Meta diaria', '')
-        + hoja('fb-sheet-acciones', 'Acciones de Factibilidades', `<div class="flex-col gap-8">
+        + hoja('fb-sheet-acciones', 'Acciones', `<div class="flex-col gap-8">
             ${accion('fb-a-importar', ICO.subir, 'Importar Excel', 'Órdenes nuevas; asigna por usuario DELSUR')}
             ${accion('fb-a-codigos', ICO.lista, 'Asignar por usuario DELSUR', 'Todas las de DGUERR, AAPERE… a un técnico')}
             ${accion('fb-a-dia', ICO.bajar, 'Excel del día', 'Cierres y visitas del día que elijas, con resumen por técnico')}
@@ -181,7 +182,7 @@ function renderShell() {
         + hoja('fb-sheet-excel', 'Excel de todas las órdenes', '') + hoja('fb-sheet-dia', 'Excel del día', '') : ''}
     </div>`;
   container_.querySelectorAll('.fb-tab').forEach(t => { t.onclick = () => setTab(t.dataset.tab, true); });
-  container_.querySelectorAll('.sheet-backdrop').forEach(sh => sh.addEventListener('click', e => { if (e.target === sh) sh.classList.remove('open'); }));
+  container_.querySelectorAll('.sheet-backdrop').forEach(sh => sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-cerrar]')) sh.classList.remove('open'); }));
   if (!esAdmin_) return;
   const abrirH = id => container_.querySelector('#' + id).classList.add('open');
   const cerrarH = id => container_.querySelector('#' + id).classList.remove('open');
@@ -198,16 +199,7 @@ function accion(id, ico, txt, sub) {
   return `<button class="us-accion" id="${id}">${svg(ico, 18)}<span style="flex:1;text-align:left"><span style="display:block">${txt}</span><span class="us-accion-sub">${sub}</span></span></button>`;
 }
 
-function hoja(id, titulo, cuerpo) {
-  return `
-    <div class="sheet-backdrop" id="${id}">
-      <div class="sheet" style="max-height:92vh">
-        <div class="sheet-handle"></div>
-        <div class="sheet-title" id="${id}-title">${titulo}</div>
-        <div class="sheet-body" id="${id}-body" style="padding-bottom:16px">${cuerpo}</div>
-      </div>
-    </div>`;
-}
+const hoja = (id, titulo, cuerpo) => hojaHtml(id, { etiqueta: 'Factibilidades', titulo, cuerpo });
 
 // desdeClic: la persona tocó la pestaña (el historial del técnico se vuelve
 // a leer); sin él es un repintado por datos en vivo.
@@ -434,7 +426,7 @@ function abrirMeta() {
       <input class="form-input" id="fb-radio-val" type="number" inputmode="numeric" min="50" max="3000" step="50" value="${cfg_.radioCercanas}"/>
       <div style="font-size:11.5px;color:var(--text-3);margin-top:6px">Con el modo activo, el técnico ve además las órdenes a esta distancia de una atrasada.</div>
     </div>
-    <button class="btn-primary full" id="fb-meta-guardar">Guardar</button>`;
+    <button class="hj-btn" id="fb-meta-guardar">Guardar</button>`;
   body.querySelector('#fb-meta-guardar').onclick = async () => {
     const v = parseInt(body.querySelector('#fb-meta-val').value, 10);
     if (!(v >= 1 && v <= 99)) { toast('Escribe una meta entre 1 y 99', 'warn'); return; }
@@ -466,7 +458,7 @@ function abrirExportar() {
       <input class="form-input" id="fb-exp-desde" type="date" value="${ini}" max="${claveDia(hoy)}"/>
     </div>
     <div class="form-error" id="fb-exp-error"></div>
-    <button class="btn-primary full" id="fb-exp-btn"><span id="fb-exp-lbl">Descargar Excel</span></button>`;
+    <button class="hj-btn" id="fb-exp-btn"><span id="fb-exp-lbl">Descargar Excel</span></button>`;
   body.querySelector('#fb-exp-btn').onclick = async () => {
     const v = body.querySelector('#fb-exp-desde').value;
     const err = body.querySelector('#fb-exp-error');
@@ -594,7 +586,7 @@ function abrirExcelDia() {
     </div>
     <div class="ds-card" id="fb-dia-resumen" style="margin-bottom:12px"></div>
     <div class="form-error" id="fb-dia-error"></div>
-    <button class="btn-primary full" id="fb-dia-btn"><span id="fb-dia-lbl">Descargar Excel</span></button>`;
+    <button class="hj-btn" id="fb-dia-btn"><span id="fb-dia-lbl">Descargar Excel</span></button>`;
   const inp = body.querySelector('#fb-dia-fecha');
   const btn = body.querySelector('#fb-dia-btn');
   const lbl = body.querySelector('#fb-dia-lbl');
@@ -602,7 +594,7 @@ function abrirExcelDia() {
   let eventos = [], pedido = 0;
   const pintar = async () => {
     const dia = inp.value;
-    btn.disabled = true; btn.style.opacity = '.45';
+    btn.disabled = true;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) { res.innerHTML = '<div style="font-size:13px;color:var(--text-3)">Elige el día.</div>'; return; }
     const mio = ++pedido;
     res.innerHTML = '<div style="padding:10px 0;text-align:center"><div class="spinner" style="margin:0 auto"></div></div>';
@@ -624,7 +616,7 @@ function abrirExcelDia() {
       + (tecs.length ? `<div style="height:1px;background:var(--border);margin:6px 0"></div>`
         + tecs.map(t => fila(esc(t['Técnico']), `${t['Cerradas']} / ${cfg_.meta}${t['Sin acceso (visitas)'] ? ` · ${t['Sin acceso (visitas)']} sin acceso` : ''}`, t['Cerradas'] >= cfg_.meta ? '#22c55e' : '')).join('') : '');
     const vacio = !eventos.length;
-    btn.disabled = vacio; btn.style.opacity = vacio ? '.45' : '';
+    btn.disabled = vacio;
     lbl.textContent = vacio ? 'No hay trabajo registrado ese día' : 'Descargar Excel';
   };
   inp.addEventListener('change', pintar);
@@ -850,14 +842,14 @@ function renderOrdenes(cont) {
   });
   cont.querySelector('#fb-sel-reasignar')?.addEventListener('click', () => {
     if (!selec_.size) return;
-    refrescarTecnicos().then(tecs => abrirReasignar(ordenes_.filter(o => selec_.has(o.id)), session_, tecs, () => { modoSel_ = false; selec_.clear(); renderOrdenes(cont); }));
+    refrescarTecnicos().then(tecs => abrirReasignar(ordenes_.filter(o => selec_.has(o.id)), session_, tecs, () => { modoSel_ = false; selec_.clear(); renderOrdenes(cont); }, { abiertas: ordenes_, festivos: cfg_.festivosSet }));
   });
   cont.querySelectorAll('[data-sel]').forEach(c => c.onclick = () => {
     const id = c.dataset.sel;
     if (selec_.has(id)) selec_.delete(id); else selec_.add(id);
     renderOrdenes(cont);
   });
-  cont.querySelectorAll('[data-reasignar]').forEach(b => b.onclick = () => refrescarTecnicos().then(tecs => abrirReasignar([ordenes_.find(o => o.id === b.dataset.reasignar)], session_, tecs)));
+  cont.querySelectorAll('[data-reasignar]').forEach(b => b.onclick = () => refrescarTecnicos().then(tecs => abrirReasignar([ordenes_.find(o => o.id === b.dataset.reasignar)], session_, tecs, null, { abiertas: ordenes_, festivos: cfg_.festivosSet })));
   cont.querySelector('#fb-ver-mas')?.addEventListener('click', () => { limite_ += 40; renderOrdenes(cont); });
   cont.querySelectorAll('[data-resultado]').forEach(b => b.onclick = () => abrirResultado(ordenes_.find(o => o.id === b.dataset.resultado), session_));
   // Sin punto en el mapa: fijar la ubicación con el GPS o escribiendo las coordenadas
@@ -947,9 +939,9 @@ function tarjeta(o) {
   const sel = modoSel_ && esAdmin_;
   const marcada = sel && selec_.has(o.id);
   return `
-    <div class="cm-ord" ${sel ? `data-sel="${o.id}"` : ''} style="cursor:${sel ? 'pointer' : 'default'}${s ? `;box-shadow:inset 3px 0 0 ${s.color}, var(--sh-card)` : ''}${marcada ? ';outline:2px solid var(--fb-light);outline-offset:-2px' : ''}">
+    <div class="cm-ord" ${sel ? `data-sel="${o.id}"` : ''} style="cursor:${sel ? 'pointer' : 'default'}${s ? `;box-shadow:inset 3px 0 0 ${s.color}, var(--sh-card)` : ''}${marcada ? ';outline:2px solid var(--tema-acento);outline-offset:-2px' : ''}">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        ${sel ? `<span style="width:20px;height:20px;border-radius:6px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:1.5px solid ${marcada ? 'var(--fb-light)' : 'var(--border-md)'};background:${marcada ? 'var(--fb-light)' : 'transparent'};color:#fff">${marcada ? svg(ICO.marcar, 13) : ''}</span>` : ''}
+        ${sel ? `<span style="width:20px;height:20px;border-radius:6px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:1.5px solid ${marcada ? 'var(--tema-acento)' : 'var(--border-md)'};background:${marcada ? 'var(--tema-acento)' : 'transparent'};color:#fff">${marcada ? svg(ICO.marcar, 13) : ''}</span>` : ''}
         <span class="cm-wo">${esc(o.numeroOrden || '—')}</span>
         <span class="cm-pill ${s ? s.pill : 'muted'}">${textoDias(dias)}</span>
         ${pillVence(o)}

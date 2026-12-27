@@ -28,6 +28,7 @@ import { db } from '../firebase.js';
 import { COL_ORDENES } from '../factibilidades_comun.js';
 import { aFecha } from '../dias_habiles.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
+import { abrirHoja, cerrarHoja, botonesResultado, elegirUno } from '../hoja.js';
 import { RESULTADOS } from './factibilidades_acciones.js';
 import { cargarXLSX } from '../libs.js';
 
@@ -51,27 +52,7 @@ const pillRes = o => { const r = RESULTADOS[o.resultado]; return r ? `<span clas
 export const porRevisar = o => o.estado === 'cerrada' && o.revision !== 'aprobada';
 
 // ── Hojas ─────────────────────────────────────────
-function hoja(id, titulo, cuerpo) {
-  document.getElementById(id)?.remove();
-  document.body.insertAdjacentHTML('beforeend', `
-    <div class="sheet-backdrop" id="${id}">
-      <div class="sheet" style="max-height:92vh">
-        <div class="sheet-handle"></div>
-        <div class="sheet-title">${titulo}</div>
-        <div class="sheet-body" style="padding-bottom:16px">${cuerpo}</div>
-      </div>
-    </div>`);
-  const sh = document.getElementById(id);
-  sh.addEventListener('click', e => { if (e.target === sh) cerrar(id); });
-  requestAnimationFrame(() => sh.classList.add('open'));
-  return sh;
-}
-function cerrar(id) {
-  const sh = document.getElementById(id);
-  if (!sh) return;
-  sh.classList.remove('open');
-  setTimeout(() => sh.remove(), 250);
-}
+const hoja = abrirHoja, cerrar = cerrarHoja;
 export function cerrarHojasCerradas() {
   [ID_FICHA, ID_DEVOLVER, ID_CORREGIR].forEach(id => document.getElementById(id)?.remove());
 }
@@ -93,25 +74,16 @@ async function aprobar(lista, session) {
 
 function abrirCorregir(o, session, alGuardar) {
   const opciones = Object.entries(RESULTADOS).filter(([, r]) => r.cierra);
-  const sh = hoja(ID_CORREGIR, `Corregir resultado · ${esc(o.numeroOrden || '')}`, `
-    <div style="font-size:12px;color:var(--text-3);line-height:1.5;margin-bottom:12px">El técnico la cerró como <b style="color:var(--text-2)">${esc(RESULTADOS[o.resultado]?.texto || 'sin resultado')}</b>. Al guardar queda corregida y revisada; el resultado anterior queda en el historial de la orden.</div>
-    <div class="form-field">
-      <div class="form-label">Resultado correcto</div>
-      <div class="select-row flex-wrap" id="fbc-opciones">
-        ${opciones.map(([k, r]) => `<div class="select-chip ${k === o.resultado ? 'active' : ''}" data-val="${k}">${r.texto}</div>`).join('')}
-      </div>
-    </div>
-    <div class="form-field">
-      <div class="form-label">Observación</div>
-      <textarea class="form-input" id="fbc-obs" rows="3" style="resize:none">${esc(o.observacion || '')}</textarea>
-    </div>
-    <div class="form-error" id="fbc-error"></div>
-    <button class="btn-primary full" id="fbc-guardar"><span id="fbc-guardar-lbl">Guardar corrección</span></button>`);
   let elegido = o.resultado && RESULTADOS[o.resultado]?.cierra ? o.resultado : null;
-  sh.querySelectorAll('#fbc-opciones .select-chip').forEach(c => c.onclick = () => {
-    sh.querySelectorAll('#fbc-opciones .select-chip').forEach(x => x.classList.toggle('active', x === c));
-    elegido = c.dataset.val;
-  });
+  const sh = hoja(ID_CORREGIR, {
+    etiqueta: `Orden ${o.numeroOrden || ''}`, titulo: 'Corregir resultado', sub: `Se cerró como ${(RESULTADOS[o.resultado]?.texto || 'sin resultado').toLowerCase()}`,
+    cuerpo: `
+      <div id="fbc-opciones">${botonesResultado(opciones, elegido)}</div>
+      <div class="hj-ayuda">Queda corregida y revisada. El resultado anterior se guarda en el historial.</div>
+      <textarea class="form-input hj-nota" id="fbc-obs" rows="3" placeholder="Observación" aria-label="Observación">${esc(o.observacion || '')}</textarea>
+      <div class="form-error" id="fbc-error"></div>`,
+    pie: '<button class="hj-btn" id="fbc-guardar"><span id="fbc-guardar-lbl">Guardar corrección</span></button>' });
+  elegirUno(sh, '#fbc-opciones .hj-op', b => { elegido = b.dataset.val; });
   sh.querySelector('#fbc-guardar').onclick = async () => {
     const err = sh.querySelector('#fbc-error');
     const obs = sh.querySelector('#fbc-obs').value.trim();
@@ -143,14 +115,13 @@ function abrirCorregir(o, session, alGuardar) {
 }
 
 function abrirDevolver(o, session, alGuardar) {
-  const sh = hoja(ID_DEVOLVER, `Devolver al técnico · ${esc(o.numeroOrden || '')}`, `
-    <div style="font-size:12px;color:var(--text-3);line-height:1.5;margin-bottom:12px">La orden se reabre y vuelve a la lista de <b style="color:var(--text-2)">${esc(o.asignadoNombre || 'su técnico')}</b>, con el motivo a la vista. Sigue contando días hábiles desde su liberación. El cierre anterior queda en el historial de la orden.</div>
-    <div class="form-field">
-      <div class="form-label">Motivo *</div>
-      <textarea class="form-input" id="fbd-motivo" rows="3" style="resize:none" placeholder="Qué debe revisar o corregir"></textarea>
-    </div>
-    <div class="form-error" id="fbd-error"></div>
-    <button class="btn-primary full" id="fbd-guardar"><span id="fbd-guardar-lbl">Devolver y reabrir</span></button>`);
+  const sh = hoja(ID_DEVOLVER, {
+    etiqueta: `Orden ${o.numeroOrden || ''}`, titulo: 'Devolver al técnico', sub: `Vuelve a la lista de ${o.asignadoNombre || 'su técnico'}`,
+    cuerpo: `
+      <textarea class="form-input hj-nota" id="fbd-motivo" rows="3" placeholder="¿Qué debe revisar o corregir? (obligatorio)" aria-label="Motivo"></textarea>
+      <div class="hj-ayuda" style="margin:12px 0 0">El técnico verá este motivo. La orden se reabre y sigue contando días desde su liberación; el cierre anterior queda en el historial.</div>
+      <div class="form-error" id="fbd-error"></div>`,
+    pie: '<button class="hj-btn" id="fbd-guardar"><span id="fbd-guardar-lbl">Devolver y reabrir</span></button>' });
   sh.querySelector('#fbd-guardar').onclick = async () => {
     const err = sh.querySelector('#fbd-error');
     const motivo = sh.querySelector('#fbd-motivo').value.trim();
@@ -203,7 +174,7 @@ export function abrirFicha(o, session, ctx) {
   const estadoRev = o.revision === 'aprobada'
     ? `<span class="estado-badge ok">Revisada</span>`
     : `<span class="estado-badge warn">Por revisar</span>`;
-  const sh = hoja(ID_FICHA, `Orden ${esc(o.numeroOrden || '')}`, `
+  const sh = hoja(ID_FICHA, { etiqueta: `Orden ${o.numeroOrden || ''}`, titulo: o.cliente || 'Orden cerrada', sub: o.direccion || '', cuerpo: `
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px">
       ${pillRes(o)} ${estadoRev}
       ${o.revision === 'devuelta' ? '<span class="cm-pill violet">Corregida tras devolución</span>' : ''}
@@ -211,8 +182,6 @@ export function abrirFicha(o, session, ctx) {
     </div>
     ${o.observacion ? `<div class="ds-hilite" style="font-size:13px;line-height:1.45;margin-bottom:12px">${esc(o.observacion)}</div>` : ''}
     <div style="margin-bottom:14px">
-      ${fila('Cliente', esc(o.cliente || ''))}
-      ${fila('Dirección', esc(o.direccion || ''))}
       ${fila('Técnico', esc(o.asignadoNombre || ''))}
       ${fila('Cerrada', `${esc(fmt(o.fechaHecha))}${o.hechaPor ? ' · ' + esc(o.hechaPor) : ''}`)}
       ${fila('Tiempo de atención', dias == null ? 'Sin fecha de liberación' : esc(ctx.textoDias(dias)))}
@@ -230,7 +199,7 @@ export function abrirFicha(o, session, ctx) {
       <span class="fb-modo-sw"></span>Darle seguimiento
     </button>
     <div class="form-error" id="fbf-error"></div>
-    <button class="btn-primary full" id="fbf-guardar-nota" style="margin-bottom:14px"><span id="fbf-guardar-lbl">Guardar</span></button>` : ''}
+    <button class="hj-btn" id="fbf-guardar-nota" style="margin-bottom:14px"><span id="fbf-guardar-lbl">Guardar</span></button>` : ''}
     ${visitas.length ? `
     <div class="ds-sec" style="margin-top:0">Visitas sin acceso</div>
     <div style="margin-bottom:14px">${visitas.map(v => `<div style="font-size:12px;color:var(--text-2);padding:5px 0;border-bottom:1px solid var(--border)"><b>${esc(fmt(v.fecha))}</b>${v.tecnico ? ' · ' + esc(v.tecnico) : ''}${v.observacion ? `<div style="color:var(--text-3);margin-top:2px">${esc(v.observacion)}</div>` : ''}</div>`).join('')}</div>` : ''}
@@ -239,15 +208,10 @@ export function abrirFicha(o, session, ctx) {
     <div style="margin-bottom:14px">${revs.map(r => `<div style="font-size:12px;color:var(--text-2);padding:5px 0;border-bottom:1px solid var(--border)"><b>${esc(TXT_ACCION[r.accion] || r.accion || '')}</b> · ${esc(fmt(r.fecha))}${r.por ? ' · ' + esc(r.por) : ''}
       ${r.accion === 'corregida' ? `<div style="color:var(--text-3);margin-top:2px">${esc(RESULTADOS[r.resultadoAnterior]?.texto || 'Sin resultado')} &rarr; ${esc(RESULTADOS[r.resultado]?.texto || '')}</div>` : ''}
       ${r.accion === 'devuelta' ? `<div style="color:var(--text-3);margin-top:2px">${r.resultadoAnterior ? `Estaba como ${esc(RESULTADOS[r.resultadoAnterior]?.texto || r.resultadoAnterior)}. ` : ''}Motivo: ${esc(r.motivo || '')}</div>` : ''}
-    </div>`).join('')}</div>` : ''}
-    ${oficina ? `
-    <div class="flex-col gap-8">
-      ${o.revision !== 'aprobada' ? `<button class="btn-primary full" id="fbf-aprobar">${svg(ICO.check, 15)} Aprobar</button>` : ''}
-      <div style="display:flex;gap:8px">
-        <button class="cm-btn" id="fbf-corregir" style="flex:1;height:42px">${svg(ICO.editar, 14)} Corregir resultado</button>
-        <button class="cm-btn" id="fbf-devolver" style="flex:1;height:42px">${svg(ICO.volver, 14)} Devolver al técnico</button>
-      </div>
-    </div>` : ''}`);
+    </div>`).join('')}</div>` : ''}`,
+    pie: !oficina ? '' : `
+      ${o.revision !== 'aprobada' ? `<button class="hj-btn" id="fbf-aprobar">${svg(ICO.check, 17)} Aprobar</button>` : ''}
+      <div class="hj-par"><button class="hj-btn dos" id="fbf-corregir">${svg(ICO.editar, 15)} Corregir</button><button class="hj-btn dos" id="fbf-devolver">${svg(ICO.volver, 15)} Devolver</button></div>` });
   if (propia) {
     let seg = !!o.seguimiento;
     const bSeg = sh.querySelector('#fbf-seg');

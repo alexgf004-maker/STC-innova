@@ -45,6 +45,7 @@
  */
 import { db } from '../firebase.js';
 import { toast, escapeHtml as esc } from '../ui.js';
+import { cabezaHoja } from '../hoja.js';
 import { COL_ORDENES, COL_CONFIG } from '../factibilidades_comun.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { cargarIndiceUbicaciones, ubicarPorCodigos, motivoSinUbicar } from '../ubicaciones.js';
@@ -315,10 +316,9 @@ function hoja() {
     sh = document.createElement('div');
     sh.className = 'sheet-backdrop';
     sh.id = ID;
-    sh.innerHTML = `<div class="sheet" style="max-height:92vh"><div class="sheet-handle"></div>
-      <div class="sheet-title">Importar Excel de Factibilidades</div>
+    sh.innerHTML = `<div class="sheet hj">${cabezaHoja({ etiqueta: 'Factibilidades', titulo: 'Importar Excel' })}
       <div class="sheet-body" id="fbi-cuerpo"></div></div>`;
-    sh.addEventListener('click', e => { if (e.target === sh) sh.classList.remove('open'); });
+    sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-cerrar]')) sh.classList.remove('open'); });
     document.body.appendChild(sh);
   }
   return sh;
@@ -340,7 +340,7 @@ export function abrirImportar(session, tecnicos) {
     <input type="file" id="fbi-archivo" accept=".xlsx,.xlsm,.xls" style="display:none"/>
     <div id="fbi-plan"></div>
     <div id="fbi-error" class="form-error"></div>
-    <button class="btn-primary full" id="fbi-ok" style="display:none"><span id="fbi-ok-lbl">Importar</span></button>`;
+    <button class="hj-btn" id="fbi-ok" style="display:none"><span id="fbi-ok-lbl">Importar</span></button>`;
   const inp = sh.querySelector('#fbi-archivo');
   sh.querySelector('#fbi-zona').onclick = () => inp.click();
   inp.onchange = () => { const f = inp.files[0]; inp.value = ''; if (f) cargarArchivo(f); };
@@ -639,13 +639,12 @@ export async function abrirAsignarCodigos(session, tecnicos, abiertas) {
     sh = document.createElement('div');
     sh.className = 'sheet-backdrop';
     sh.id = ID_COD;
-    sh.addEventListener('click', e => { if (e.target === sh) sh.classList.remove('open'); });
+    sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-cerrar]')) sh.classList.remove('open'); });
     document.body.appendChild(sh);
   }
   const codigos = [...porCod.keys()].sort();
   const nombre = uid => tecs.find(t => t.id === uid)?.displayName || '';
-  sh.innerHTML = `<div class="sheet" style="max-height:92vh"><div class="sheet-handle"></div>
-    <div class="sheet-title">Asignar por usuario DELSUR</div>
+  sh.innerHTML = `<div class="sheet hj">${cabezaHoja({ etiqueta: 'Factibilidades', titulo: 'Asignar por usuario DELSUR' })}
     <div class="sheet-body">
       <div style="font-size:12px;color:var(--text-4);margin-bottom:12px;line-height:1.6">
         Elige a qué técnico van <b>todas</b> las órdenes abiertas de cada usuario. Queda guardado para las próximas importaciones.

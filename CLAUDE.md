@@ -110,6 +110,7 @@ css/styles.css       TODO el CSS de la app, incluido el sistema de diseño (ver 
 js/
   app.js, auth.js, router.js, ui.js (toast), firebase.js (db), stats.js, sw.js
   views/
+    (js/hoja.js            ventana con el diseño nuevo: encabezado, cuerpo y pie fijo)
     home.js                dashboards (técnico / admin / asistente / Reclamos); el del técnico se dibuja con js/tablero.js
     cambios.js + mapa.js           área Cambios (identificador: WO)
                                    Importador (mapearOrdenesExcel): export DELSUR, formato simple, SAP IW72 y
@@ -645,6 +646,12 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 - Contenido: `js/ficha_mapa.js` (cabeza, placa, lugar, lista, accesos). Cambios, Caracterización (instalaciones y retiros, técnico y oficina) y Factibilidades usan las mismas piezas; en Factibilidades la placa es el plazo. No volver a las cajitas iguales: lo que se compara en campo es el número del medidor, por eso va grande y arriba.
 - Movimiento: `js/hoja_mapa.js`. Se abre corta y sigue al dedo; se vuelve al mapa con la X, deslizando abajo o tocando el mapa. Solo se mueve con `transform`: animar la altura se trababa en teléfonos.
 - En PC (820 px o más) sale a la derecha.
+
+### Ventanas de Factibilidades (`js/hoja.js`)
+- `abrirHoja(id, { etiqueta, titulo, sub, cuerpo, pie, alCerrar })`: encabezado con X, cuerpo que se desplaza y botón principal fijo abajo (`.hj-*`). Escapa etiqueta/título/sub; cuerpo y pie llegan ya escapados. `hojaHtml` para las que van dentro de la vista y `cabezaHoja` para las de importar. Una ventana nueva se hace con esto, no copiando `.sheet-title`.
+- **Resultado** ("Tres botones"): el texto del botón dice lo que va a pasar ("Cerrar como factible", "Guardar visita"). La observación solo es obligatoria en Sin acceso.
+- **Reasignar** ("Tarjetas"): cada técnico con sus pendientes y vencidas, y "15 → 19" al elegirlo. Quien abre pasa `{ abiertas, festivos }`; las que ya son de ese técnico no se suman dos veces. Si todas son del mismo, ese técnico no sale en la lista.
+- Los campos llevan 16 px: con menos, el iPhone hace zoom al tocar.
 
 ## Pendientes de fondo conocidos (no resueltos, anotados a propósito)
 

@@ -192,7 +192,7 @@ function renderShell(container) {
     resultado: id => abrirResultado(ordenes_.find(x => x.id === id), session_, () => cerrarPanel()),
     gps: id => corregirUbicacion(ordenes_.find(x => x.id === id), session_, null, watchId_ != null ? fuenteGpsMapa : undefined),
     reasignar: id => tecnicosActivos(db).then(l => { tecnicos_ = l.filter(u => u.asignacionActual?.area === AREA); })
-      .catch(() => {}).then(() => abrirReasignar([ordenes_.find(x => x.id === id)], session_, tecnicos_)),
+      .catch(() => {}).then(() => abrirReasignar([ordenes_.find(x => x.id === id)], session_, tecnicos_, null, { abiertas: ordenes_, festivos: cfg_.festivosSet })),
   };
 }
 
@@ -570,5 +570,5 @@ function asignarZona() {
   if (!lista.length) return;
   tecnicosActivos(db).then(l => { tecnicos_ = l.filter(u => u.asignacionActual?.area === AREA); })
     .catch(() => {})
-    .then(() => abrirReasignar(lista, session_, tecnicos_, () => terminarZona()));
+    .then(() => abrirReasignar(lista, session_, tecnicos_, () => terminarZona(), { abiertas: ordenes_, festivos: cfg_.festivosSet }));
 }
