@@ -150,7 +150,7 @@ function renderShell() {
   const isTecnico = role_ === 'tecnico';
   const tabs = isTecnico
     ? [{ id:'resumen', label:'Resumen' }, { id:'ordenes', label:'Órdenes' }]
-    : [{ id:'panel',   label:'Panel'   }, { id:'ordenes', label:'Órdenes' }, { id:'mapa', label:'Mapa' }];
+    : [{ id:'panel',   label:'Panel'   }, { id:'ordenes', label:'Órdenes' }, { id:'mapa', label:'Mapa' }, { id:'gestion', label:'Gestión' }];
 
   container_.innerHTML = `
     <!-- Tabs -->
@@ -511,7 +511,7 @@ function renderShell() {
   });
   document.getElementById('btn-confirmar-urgente')?.addEventListener('click', confirmarNuevaUrgente);
 
-  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar, navegarOrden, verOrdenesPareja, editarMotivos: () => abrirEditorMotivos('CAMBIOS', 'Motivos de visita · Cambios') };
+  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar, navegarOrden, verOrdenesPareja, confirmarSeleccion, editarMotivos: () => abrirEditorMotivos('CAMBIOS', 'Motivos de visita · Cambios') };
 }
 
 // ── Cargar datos ──────────────────────────────────
@@ -625,6 +625,7 @@ function priorizarOrdenes(lista) {
 // ── Render tab activo ─────────────────────────────
 function renderTab() {
   if      (activeTab === 'panel')   renderPanel();
+  else if (activeTab === 'gestion') renderGestion();
   else if (activeTab === 'mapa')    renderMapaTab();
   else if (activeTab === 'resumen') renderResumenTecnico();
   else                              renderOrdenes();
@@ -921,6 +922,112 @@ function verDesdeConfirmar(id) {
 }
 
 // Confirma un día (índice del grupo) o todas (-1) de la hoja abierta
+// ── Gestión (rediseño B "Confirmar primero") ─────
+// Las realizadas por día con casillas (todas marcadas) y un botón para
+// confirmar las elegidas; al lado, las demás herramientas del área.
+function renderGestion() {
+  const content = document.getElementById('cambios-content');
+  if (!content) return;
+  const lista = ordenes.filter(o => o.estadoCampo === 'hecha')
+    .sort((a, b) => (b.fechaHecha?.seconds || 0) - (a.fechaHecha?.seconds || 0));
+  const grupos = agruparPorFecha(lista);
+  const yaCambiadas = ordenes.filter(o => o.estadoCampo === 'ya_cambiado').length;
+  const malUbicadas = ordenes.filter(o => o.estadoCampo === 'mal_ubicado').length;
+  const sinCoord = ordenes.filter(o => !o.estadoCampo && !(parseFloat(o.latitud) > 12 && parseFloat(o.longitud) < -87)).length;
+  const urgentes = ordenes.filter(o => o.urgente && !o.estadoCampo).length;
+  const hora = ts => ts?.toDate ? ts.toDate().toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' }) : '';
+  const herr = (fn, ico, t, d, cls = '') => `<button class="ge-herr ${cls}" onclick="window.__cambios.${fn}()"><span class="ge-herr-ic">${svgCm(ico, 18)}</span><span><b>${t}</b><small>${d}</small></span></button>`;
+  content.innerHTML = `
+    <div class="anim-up">
+      <div style="margin-bottom:16px">
+        <div style="font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15">Gestión</div>
+        <div style="font-size:12px;color:var(--text-3);margin-top:4px">Primero confirma lo realizado; las herramientas están al lado</div>
+      </div>
+      <div class="ge-grid">
+        <div class="ge-conf ds-card">
+          <div class="ge-conf-cab">
+            <div><b>Por confirmar</b><small>${lista.length ? `${lista.length} realizada${lista.length > 1 ? 's' : ''} de ${grupos.length} día${grupos.length > 1 ? 's' : ''}` : 'Nada esperando confirmación'}</small></div>
+            ${lista.length ? `<button class="cm-btn marca" id="ge-btn-conf" onclick="window.__cambios.confirmarSeleccion()">${svgCm(ICO_CM.check, 15)} Confirmar <span id="ge-n">${lista.length}</span></button>` : ''}
+          </div>
+          ${lista.length ? grupos.map(({ fecha, ordenes: g }, i) => `
+            <div class="ge-dia">
+              <label class="ge-dia-cab"><input type="checkbox" class="ge-chk-dia" data-g="${i}" checked><span>${esc(fecha)}</span><small>${g.length}</small></label>
+              ${g.map(o => `
+                <label class="ge-fila">
+                  <input type="checkbox" class="ge-chk" data-g="${i}" value="${esc(o.id)}" checked>
+                  <span class="ge-fila-tx" onclick="event.preventDefault();window.__cambios.verOrden('${o.id}')"><b>${esc(etiquetaOrden(o))}</b><small>${esc(o.cliente || '')}</small></span>
+                  <span class="cm-pill muted">${esc((o.pareja || '').replace('Pareja ', 'P'))}</span>
+                  <span class="ge-h">${hora(o.fechaHecha)}</span>
+                </label>`).join('')}
+            </div>`).join('') : `<div class="ge-vacio">${svgCm(ICO_CM.check, 28)}<b>¡Todo confirmado!</b><span>Cuando las parejas marquen realizadas aparecen aquí.</span></div>`}
+        </div>
+        <div class="ge-col">
+          ${yaCambiadas || malUbicadas || urgentes ? `<div class="ge-sec">Atender</div>
+          ${urgentes ? herr("irAOrdenes", ICO_CM.alerta, `${urgentes} urgente${urgentes > 1 ? 's' : ''} pendiente${urgentes > 1 ? 's' : ''}`, 'Van primero en la ruta', 'crit') : ''}
+          ${yaCambiadas ? herr('openYaCambiadas', ICO_CM.alerta, `${yaCambiadas} ya cambiada${yaCambiadas > 1 ? 's' : ''}`, '¿Las hicimos nosotros o se revierten?', 'warn') : ''}
+          ${malUbicadas ? herr('openMalUbicadas', ICO_CM.pin, `${malUbicadas} mal ubicada${malUbicadas > 1 ? 's' : ''}`, 'Corregir coordenadas', 'warn') : ''}` : ''}
+          <div class="ge-sec">Herramientas</div>
+          ${herr('openImport', ICO_CM.subir, 'Importar mapa', 'Reemplaza el mapa; lo hecho se conserva')}
+          ${herr('openImportEspecial', ICO_CM.subir, 'Ruta especial', 'Medidores 240V / 120V')}
+          ${herr('ubicarSinCoordenadas', ICO_CM.pin, 'Sin coordenadas', sinCoord ? `${sinCoord} no salen en el mapa` : 'Todas ubicadas')}
+          ${herr('openGestionarLecturas', ICO_CM.cal, 'Calendario de lectura', 'Fechas por MRU')}
+          ${herr('openImportLecturas', ICO_CM.subir, 'Importar calendario', 'Excel con MRU y fecha')}
+          ${herr('openNuevaUrgente', ICO_CM.alerta, 'Crear urgente', 'Una WO a mano')}
+          ${herr('openUrgentesImport', ICO_CM.subir, 'Urgentes desde Excel', 'Varias WO a la vez')}
+          ${herr('editarMotivos', ICO_CM.check, 'Motivos de visita', 'La lista que eligen los técnicos')}
+          <div class="ge-sec">Excel</div>
+          ${herr('descargarHoy', ICO_CM.bajar, 'Reporte de hoy', 'Lo realizado hoy')}
+          ${herr('descargarMensual', ICO_CM.bajar, 'Reporte del mes', 'Lo realizado este mes')}
+          ${herr('descargarEspecial', ICO_CM.bajar, 'Ruta especial', 'Con el estado de cada medidor')}
+        </div>
+      </div>
+    </div>`;
+  const cuerpo = content.querySelector('.ge-conf');
+  const contar = () => {
+    const n = cuerpo.querySelectorAll('.ge-chk:checked').length;
+    const el = document.getElementById('ge-n'); if (el) el.textContent = n;
+    const b = document.getElementById('ge-btn-conf'); if (b) b.disabled = !n;
+    cuerpo.querySelectorAll('.ge-chk-dia').forEach(d => {
+      const hijos = [...cuerpo.querySelectorAll(`.ge-chk[data-g="${d.dataset.g}"]`)];
+      const m = hijos.filter(h => h.checked).length;
+      d.checked = m === hijos.length; d.indeterminate = m > 0 && m < hijos.length;
+    });
+  };
+  cuerpo.addEventListener('change', e => {
+    if (e.target.classList.contains('ge-chk-dia')) cuerpo.querySelectorAll(`.ge-chk[data-g="${e.target.dataset.g}"]`).forEach(h => { h.checked = e.target.checked; });
+    contar();
+  });
+}
+
+async function confirmarSeleccion() {
+  const ids = new Set([...document.querySelectorAll('.ge-chk:checked')].map(c => c.value));
+  const lista = ordenes.filter(o => ids.has(o.id) && o.estadoCampo === 'hecha');
+  if (!lista.length) return;
+  if (!confirm(`¿Confirmar ${lista.length} orden${lista.length > 1 ? 'es' : ''}?`)) return;
+  await aprobarLista(lista);
+}
+
+async function aprobarLista(lista) {
+  const now = firebase.firestore.Timestamp.now();
+  const datos = { estadoCampo: 'aprobada', aprobadoPor: session_.displayName, fechaAprobacion: now };
+  try {
+    for (let k = 0; k < lista.length; k += 400) {
+      const batch = db.batch();
+      lista.slice(k, k + 400).forEach(o => batch.update(db.collection('cambios_ordenes').doc(o.id), datos));
+      await batch.commit();
+    }
+    const ids = new Set(lista.map(o => o.id));
+    ordenes = ordenes.map(o => ids.has(o.id) ? { ...o, ...datos } : o);
+    cache.ordenes.data = ordenes; cache.ordenes.ts = Date.now();
+    toast(`${lista.length} orden${lista.length > 1 ? 'es' : ''} confirmada${lista.length > 1 ? 's' : ''}`, 'ok');
+    renderConfirmar();
+    renderTab();
+  } catch (err) {
+    console.error('[cambios] Error confirmando en lote:', err);
+    toast('Error al confirmar: ' + err.message, 'error');
+  }
+}
+
 async function confirmarLote(i) {
   const lista = i === -1 ? confGrupos_.flatMap(g => g.ordenes) : (confGrupos_[i]?.ordenes || []);
   if (!lista.length) return;
