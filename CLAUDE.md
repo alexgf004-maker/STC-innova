@@ -440,6 +440,13 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     se le cuenta lo que hizo con quien iba ese día. Solo el total del equipo
     se cuenta por pareja de cada día (para no contar doble) y la meta sigue
     siendo por pareja al día.
+    **Solo se compara a quien fue suficientes días** (`diasMinimos`: la mitad
+    de los días que trabajó el equipo en esa área, redondeado hacia arriba;
+    en la vista del día no aplica): quien fue un día a una campaña y llegó a
+    la meta no es "el mejor técnico". Los que fueron menos días salen aparte
+    ("Fueron pocos días", sin puesto), no entran en Lo importante ni en el
+    puesto de la ficha (que avisa "Pocos días"), y en Tendencia sus periodos
+    cortos no cuentan para el cambio ni el promedio. Excel: "Se compara".
     Dos vistas (recuerda la última en localStorage `pd_vista`):
     - **Técnicos**: "Cómo va el equipo" (anillo con el %, cuántas de cuántas,
       cuánto falta, puntos contra el periodo anterior), Lo importante (por

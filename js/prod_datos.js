@@ -266,6 +266,15 @@ export function agrupar(d, area, porPersona) {
   return lista.sort((a, b) => b.p - a.p || (b.n + b.inst + b.ret) - (a.n + a.inst + a.ret) || a.nombre.localeCompare(b.nombre, 'es'));
 }
 
+/**
+ * Para comparar técnicos solo cuentan los que fueron una parte razonable del
+ * periodo: al menos la mitad de los días que trabajó el equipo en esa área.
+ * Quien fue un día a una campaña y llegó a la meta no es "el mejor técnico".
+ * En la vista del día todos van un día: no aplica.
+ */
+export const diasEquipo = d => new Set(d.recs.map(r => r.dia)).size;
+export const diasMinimos = (d, periodo = E.periodo) => periodo === 'dia' ? 1 : Math.max(1, Math.ceil(diasEquipo(d) / 2));
+
 /** "Beto Prueba (5 días) y Ana Prueba (1 día)": con quién trabajó, los que más días primero (texto sin escapar). */
 export function conQuienTxt(f, max = 3, conDias = true) {
   const c = f.companeros || [];

@@ -8,7 +8,7 @@
 import {
   E, AREAS, esc, num, dec, pctTxt, cap, claveDia, metaDe, unidadDe, valorDia, agrupar, calidadDe,
   serieEquipo, horarioDe, extrasDe, diasConMeta, diasDelPeriodo, marcaDia, fechaLarga, fechaCorta,
-  esHoyClave, horaTxt, periodoAnteriorTxt, delPeriodoAnterior, conQuienTxt,
+  esHoyClave, horaTxt, periodoAnteriorTxt, delPeriodoAnterior, conQuienTxt, diasEquipo, diasMinimos,
 } from './prod_datos.js';
 import { metas } from './metas.js';
 import { columnas, anillo } from './prod_graficas.js';
@@ -65,8 +65,11 @@ export function pintarFicha(cuerpo, ctx) {
   const { datos, previo, nombre, porPersona } = ctx;
   const unidad = unidadDe(porPersona);
   const filas = agrupar(datos, E.area, porPersona);
-  const pos = filas.findIndex(f => f.nombre === nombre);
-  const f = filas[pos];
+  const f = filas.find(x => x.nombre === nombre);
+  // Puesto solo entre los que fueron suficientes días (quien fue un día a la campaña no se compara)
+  const minimo = diasMinimos(datos), diasEq = diasEquipo(datos);
+  const comparables = filas.filter(x => x.dias.size >= minimo);
+  const pos = comparables.indexOf(f);
   const volver = `<button class="pd-volver" id="pd-volver">${svg(ICO.izq, 16)}<span>${esc(ctx.volverTxt)}</span></button>`;
   if (!f) {
     cuerpo.innerHTML = `${volver}<div class="ds-card" style="text-align:center;color:var(--text-3);font-size:13px;padding:26px 16px">${esc(nombre)} no tiene trabajo registrado en este periodo.</div>`;
@@ -91,6 +94,7 @@ export function pintarFicha(cuerpo, ctx) {
   const hor = horarioDe(f.recs);
   const multi = E.periodo !== 'dia';
   const imp = [];
+  if (diasTrab && pos < 0) imp.push({ tipo: 'mal', html: `Fue <b>${diasTrab} de los ${diasEq} días</b> que se trabajó en esta área, así que su % no se compara con el resto (se compara desde ${minimo} días).` });
   if (diasTrab) {
     const dTxt = n => `${n} de ${diasTrab} día${diasTrab === 1 ? '' : 's'}`;
     if (esCr) {
@@ -131,7 +135,8 @@ export function pintarFicha(cuerpo, ctx) {
           <div class="pd-ficha-nom">${esc(nombre)}</div>
           <div class="pd-ficha-sub">${esc(sub)}</div>
         </div>
-        ${filas.length > 1 ? `<div class="ds-pcard-badge" style="flex-shrink:0">Puesto ${pos + 1} de ${filas.length}</div>` : ''}
+        ${pos >= 0 && comparables.length > 1 ? `<div class="ds-pcard-badge" style="flex-shrink:0">Puesto ${pos + 1} de ${comparables.length}</div>`
+          : pos < 0 && diasTrab ? '<div class="ds-pcard-badge" style="flex-shrink:0">Pocos días</div>' : ''}
       </div>
       ${esCr ? `
         <div class="pd-hero pd-hero-2">
