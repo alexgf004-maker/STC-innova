@@ -16,7 +16,7 @@
 import { db } from '../firebase.js';
 import { tecnicosActivos } from '../vivo.js';
 import { suscribirAbiertas, suscribirConfig, suscribirCerradas, guardarConfig, META_DEFECTO, AREA, COL_ORDENES, aplicarModoAtrasadas, textoModoAtrasadas, RADIO_CERCANAS_DEFECTO } from '../factibilidades_comun.js';
-import { semaforoOrden, SEMAFORO, aFecha, claveDia, diasHabiles, vencimiento, textoVence, cuandoProximoHabil } from '../dias_habiles.js';
+import { semaforoOrden, SEMAFORO, aFecha, claveDia, diasHabiles, vencimiento, textoVence, cuandoProximoHabil, proximoHabil } from '../dias_habiles.js';
 import { toast, escapeHtml } from '../ui.js';
 import { abrirResultado, abrirReasignar, puedeActuar, cerrarHojas, corregirUbicacion } from './factibilidades_acciones.js';
 import { abrirImportar, abrirAsignarCodigos } from './factibilidades_importar.js';
@@ -56,7 +56,8 @@ let tecPedido_ = null;             // y, desde el aviso de vencimientos, de un t
 /** Abrir Factibilidades directo en la lista con ese filtro (lo usa el aviso de vencimientos). */
 export function pedirLista(filtro, tec = null) { filtroPedido_ = filtro; tecPedido_ = tec; }
 let cerradas_ = [], offCerr_ = null, tecnicos_ = [];   // oficina: cerradas desde el mes pasado y técnicos del área
-let tecF_ = 'todos', modoSel_ = false, selec_ = new Set();   // oficina: filtro por técnico y selección para reasignar
+let tecF_ = 'todos', modoSel_ = false, selec_ = new Set();
+let diaSel_ = null;   // técnico (rediseño C): día elegido en la tira "Hoy / Lun / Mar…"   // oficina: filtro por técnico y selección para reasignar
 
 // Días hábiles y color de cada orden (una sola función compartida)
 const sem = o => semaforoOrden(o, cfg_.festivosSet);
@@ -796,10 +797,17 @@ function renderOrdenes(cont) {
   const q = busq_.trim().toLowerCase();
   const filtro = FILTROS.find(x => x.id === filtroSem_) || FILTROS[0];
   const base = ordenes_.filter(pasaTec);
+  // Técnico (rediseño C "Atiende primero"): la más urgente arriba y una tira con
+  // cuántas vencen hoy y los próximos días hábiles; tocar un día filtra la lista.
+  const conTira = !esAdmin_ && !q;
+  const dias = conTira ? diasTira() : [];
+  if (diaSel_ && !dias.some(d => d.clave === diaSel_)) diaSel_ = null;
+  const delDia = o => { const v = venc(o); return diaSel_ === 'hoy' ? (v.estado === 'hoy' || v.estado === 'vencida') : !!v.fecha && claveDia(v.fecha) === diaSel_; };
   const mostrar = (q ? ordenes_ : base)
-    .filter(o => q ? [o.numeroOrden, o.cliente, o.direccion, o.asignadoNombre].some(v => v && String(v).toLowerCase().includes(q)) : filtro.f(o))
+    .filter(o => q ? [o.numeroOrden, o.cliente, o.direccion, o.asignadoNombre].some(v => v && String(v).toLowerCase().includes(q)) : (conTira && diaSel_ ? delDia(o) : filtro.f(o)))
     .sort(porDias);
-  const vis = mostrar.slice(0, limite_);
+  const primera = conTira && !diaSel_ ? base.slice().sort(porDias)[0] : null;
+  const vis = (primera ? mostrar.filter(o => o !== primera) : mostrar).slice(0, limite_);
   const tecs = esAdmin_ ? tecnicosConOrdenes() : [];
   [...selec_].forEach(id => { if (!ordenes_.some(o => o.id === id)) selec_.delete(id); });   // ya se cerraron
 
@@ -808,7 +816,10 @@ function renderOrdenes(cont) {
     <div class="filter-row" style="margin-bottom:8px">
       ${[{ id: 'todos', nombre: 'Todos los técnicos' }, ...tecs, { id: 'sin', nombre: 'Sin asignar' }].map(t => `<div class="filter-chip ${tecF_ === t.id ? 'active' : ''}" data-tecf="${esc(t.id)}">${esc(t.nombre)}</div>`).join('')}
     </div>` : ''}
-    ${q ? `<div style="font-size:12px;color:var(--text-3);margin:2px 2px 10px">${mostrar.length} resultado${mostrar.length !== 1 ? 's' : ''}</div>` : `
+    ${primera ? atiendePrimero(primera) : ''}
+    ${conTira ? `<div class="fb-tira">${dias.map(d => `<button class="fb-dia ${diaSel_ === d.clave ? 'sel' : ''} ${d.n ? '' : 'cero'}" data-dia="${d.clave}"><small>${d.t}</small><b>${d.n}</b></button>`).join('')}</div>
+    ${diaSel_ ? `<div class="ds-sec" style="display:flex;align-items:center">${diaSel_ === 'hoy' ? 'Vencen hoy (y vencidas)' : `Vencen el ${esc(dias.find(d => d.clave === diaSel_)?.largo || '')}`}<button class="us-mini-btn" style="margin-left:auto" data-dia="${diaSel_}">Ver todas</button></div>` : ''}` : ''}
+    ${q ? `<div style="font-size:12px;color:var(--text-3);margin:2px 2px 10px">${mostrar.length} resultado${mostrar.length !== 1 ? 's' : ''}</div>` : conTira && diaSel_ ? '' : `
     <div class="cm-tabs-est">
       ${FILTROS.filter(x => !x.oculto || x.id === filtroSem_).map(x => { const n = base.filter(x.f).length; return `<div class="cm-est ${x.id === filtroSem_ ? 'active' : ''} ${n ? '' : 'vacio'}" data-sem="${x.id}">${x.t}<span>${n}</span></div>`; }).join('')}
     </div>`}
@@ -825,6 +836,7 @@ function renderOrdenes(cont) {
       : `<div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">${q ? 'Nada coincide.' : `No hay órdenes en "${filtro.t}".`}</div>`}`;
 
   cont.querySelectorAll('[data-sem]').forEach(c => c.onclick = () => { filtroSem_ = c.dataset.sem; limite_ = 40; renderOrdenes(cont); });
+  cont.querySelectorAll('[data-dia]').forEach(c => c.onclick = () => { diaSel_ = diaSel_ === c.dataset.dia ? null : c.dataset.dia; limite_ = 40; renderOrdenes(cont); });
   cont.querySelectorAll('[data-tecf]').forEach(c => c.onclick = () => { tecF_ = c.dataset.tecf; limite_ = 40; renderOrdenes(cont); });
   cont.querySelector('#fb-sel-entrar')?.addEventListener('click', () => { modoSel_ = true; selec_.clear(); renderOrdenes(cont); });
   cont.querySelector('#fb-sel-salir')?.addEventListener('click', () => { modoSel_ = false; selec_.clear(); renderOrdenes(cont); });
@@ -852,6 +864,38 @@ function renderOrdenes(cont) {
     const o = ordenes_.find(x => x.id === b.dataset.navegar);
     if (o) window.open(`https://www.google.com/maps/dir/?api=1&destination=${o.latitud},${o.longitud}`, '_blank');
   });
+}
+
+// Hoy y los 4 días hábiles que siguen, con cuántas órdenes vencen ese día
+function diasTira() {
+  const fest = cfg_.festivosSet, base = ordenes_;
+  const vs = base.map(o => venc(o));
+  const out = [{ clave: 'hoy', t: 'Hoy', largo: 'hoy', n: vs.filter(v => v.estado === 'hoy' || v.estado === 'vencida').length }];
+  let d = new Date();
+  const CORTO = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const LARGO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  for (let i = 0; i < 4; i++) {
+    d = proximoHabil(d, fest);
+    if (!d) break;
+    const k = claveDia(d);
+    out.push({ clave: k, t: CORTO[d.getDay()], largo: `${LARGO[d.getDay()]} ${d.getDate()}`, n: vs.filter(v => v.fecha && claveDia(v.fecha) === k && v.estado !== 'vencida' && v.estado !== 'hoy').length });
+  }
+  return out;
+}
+
+// La más urgente, grande arriba, con Navegar y Poner resultado
+function atiendePrimero(o) {
+  const v = venc(o), s = sem(o);
+  const pill = v.estado ? `<span class="cm-pill ${VENCE[v.estado].pill}">${esc(textoVence(v, cfg_.festivosSet))}</span>` : `<span class="cm-pill muted">${textoDias(s.dias)}</span>`;
+  return `<div class="fb-primero">
+    <div class="fb-primero-cab"><span>Atiende primero</span>${pill}</div>
+    <div class="fb-primero-cli">${esc(o.cliente || o.numeroOrden || '—')}</div>
+    <div class="fb-primero-dir">${[o.numeroOrden, o.direccion].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="fb-primero-acc">
+      ${coordOk(o) ? `<button class="cm-btn" data-navegar="${o.id}">${svg(ICO.nav, 16)} Navegar</button>` : puedeActuar(o, session_) ? `<button class="cm-btn" data-ubicar="${o.id}">${svg(ICO.mapa, 16)} Ubicar</button>` : ''}
+      ${puedeActuar(o, session_) ? `<button class="cm-btn marca" data-resultado="${o.id}">Poner resultado</button>` : ''}
+    </div>
+  </div>`;
 }
 
 // Abre la orden en el mapa (el técnico tiene su pestaña Mapa; la oficina, la del área)

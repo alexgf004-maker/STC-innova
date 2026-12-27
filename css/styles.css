@@ -4075,3 +4075,21 @@ body:has(.ad-chip.sel) .ad-zona:hover { border-color: var(--tema-acento); }
 .bt-hist-det { padding: 0 14px 12px 64px; }
 .bt-hist-fila[open] summary { padding-bottom: 6px; }
 .bt-recibir-item span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ── Factibilidades C (rediseño): "Atiende primero" + tira de días ── */
+.fb-primero { padding: 16px 18px; border-radius: 22px; background: var(--glass); border: 1px solid var(--border-md); box-shadow: var(--sh-card); margin-bottom: 12px; }
+.fb-primero-cab { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.fb-primero-cab > span:first-child { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--tema-acento); }
+.fb-primero-cli { font-size: 20px; font-weight: 700; color: var(--text); margin-top: 8px; overflow-wrap: anywhere; }
+.fb-primero-dir { font-size: 13px; color: var(--text-3); margin-top: 2px; overflow-wrap: anywhere; }
+.fb-primero-acc { display: flex; gap: 8px; margin-top: 14px; }
+.fb-primero-acc .cm-btn { flex: 1; height: 48px; justify-content: center; font-size: 14px; }
+.fb-primero-acc .cm-btn.marca { flex: 1.4; }
+.fb-tira { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+.fb-dia { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border-radius: 16px; background: var(--glass); border: 1px solid var(--border); font-family: inherit; cursor: pointer; color: var(--text); }
+.fb-dia small { font-size: 12px; color: var(--text-3); }
+.fb-dia b { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.fb-dia.cero b { color: var(--text-4); }
+.fb-dia.sel { border-color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 14%, transparent); }
+.fb-dia.sel small, .fb-dia:first-child small { color: var(--tema-acento); }
+.fb-dia:first-child:not(.cero) b { color: var(--warn-light); }
