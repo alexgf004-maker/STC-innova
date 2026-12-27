@@ -262,6 +262,7 @@ async function loadData(miMontaje) {
         if (miMontaje !== undefined && !sigueActiva(miMontaje)) return;
         devolucionesPendientes_ = devSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.fecha?.seconds||0)-(a.fecha?.seconds||0));
         if (devolucionesPendientes_.length && activeTab_==='historial') renderHistorial();
+        pintarPorAtender();
       } catch(e) {
         console.warn('[bodega] No se pudieron cargar devoluciones pendientes:',e);
       }
@@ -889,8 +890,8 @@ function renderInventario() {
       <div class="ds-lbl-sm" style="margin-top:7px">${lbl}</div>
     </div>`;
 
-  content.innerHTML=`
-    <div class="flex-col gap-12">
+  content.innerHTML=`<div class="bo-grid">
+    <div class="flex-col gap-12" style="min-width:0">
       <div class="anim-up" style="display:flex;gap:8px">
         <button class="bod-btn-main" onclick="window.__bodega.abrirDespacho()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M5 12h14M12 5l7 7-7 7"/></svg> Nueva salida</button>
         <button class="bod-btn-ico" onclick="window.__bodega.abrirImportar()" title="Importar Excel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
@@ -907,7 +908,10 @@ function renderInventario() {
         <input class="buscar-input" id="bod-inv-buscar" placeholder="Buscar material, SAP o AX…" autocomplete="off"/>
       </div>
       <div class="flex-col gap-8 anim-up d2" id="bod-inv-lista"></div>
-    </div>`;
+    </div>
+    <aside class="bo-atender anim-up d1" id="bo-atender"></aside>
+  </div>`;
+  pintarPorAtender();
 
   const buscar=document.getElementById('bod-inv-buscar');
   const lista=document.getElementById('bod-inv-lista');
@@ -917,7 +921,8 @@ function renderInventario() {
       .filter(i=>invFiltro_==='agotados'?esAgotado(i):invFiltro_==='bajos'?esBajo(i):true)
       .filter(i=>!term||i.name.toLowerCase().includes(term)||(i.sapCode||'').includes(term)||(i.axCode||'').includes(term))
       .sort((a,b)=>a.stock-b.stock);
-    lista.innerHTML=arr.length?arr.map(item=>renderItemCard(item)).join('')
+    const enPc=lista.clientWidth>=640;
+    lista.innerHTML=arr.length?(enPc?tablaInventario(arr):arr.map(item=>renderItemCard(item)).join(''))
       :`<div class="dev-module"><div class="dev-title">${items.length?'Sin resultados':'Sin materiales'}</div><p>${items.length?'Prueba con otro nombre o código.':'Agrega materiales con + o importa un Excel.'}</p></div>`;
     enlazarFilas();
   }
@@ -930,6 +935,10 @@ function renderInventario() {
 
   // Expandir/colapsar acciones al tocar
   function enlazarFilas(){
+    lista.querySelectorAll('.bo-tabla tbody tr[data-item]').forEach(tr=>tr.addEventListener('click',e=>{
+      if(e.target.closest('button')) return;
+      window.__bodega.abrirNuevoItem(tr.dataset.item);
+    }));
     lista.querySelectorAll('.bod-item-row').forEach(row=>{
       const head=row.querySelector('.bod-item-head');
       const acts=row.querySelector('.bod-item-actions');
@@ -984,6 +993,61 @@ function elegirCampanaTecnico(area) {
 function cambiarCampanaTecnico() {
   pickerCampana_ = true;
   renderFormSolicitar();
+}
+
+// Inventario en tabla (PC, rediseño A): existencia con barra contra el mínimo y acciones a la mano
+function tablaInventario(arr){
+  const fila=item=>{
+    const agotado=item.stock<=0, bajo=!agotado&&item.stock<=item.minStock;
+    const ref=Math.max(item.minStock*3,item.stock,1);
+    const pc=Math.max(0,Math.min(100,Math.round(item.stock/ref*100)));
+    return `<tr data-item="${item.id}" class="${agotado?'crit':bajo?'warn':''}">
+      <td><div class="bo-t-nom">${tcH(item.name)}</div>${item.requiereSerial?'<span class="estado-badge muted">Serial</span>':''}</td>
+      <td class="bo-t-cod">${item.sapCode?`SAP ${escapeHtml(item.sapCode)}`:''}${item.sapCode&&item.axCode?'<br>':''}${item.axCode?`AX ${escapeHtml(item.axCode)}`:''}</td>
+      <td class="bo-t-num"><b>${item.stock}</b> <small>${safeH(item.unit,'')}</small><div class="bo-t-bar"><i style="width:${pc}%"></i><u style="left:${Math.min(100,Math.round(item.minStock/ref*100))}%"></u></div></td>
+      <td class="bo-t-num">${item.minStock}</td>
+      <td>${agotado?`<span class="estado-badge crit">${item.stock<0?'Descuadre':'Agotado'}</span>`:bajo?'<span class="estado-badge warn">Bajo</span>':'<span class="estado-badge ok">Bien</span>'}</td>
+      <td class="bo-t-acc">
+        <button class="cm-btn" onclick="window.__bodega.abrirEntrada('${item.id}')">+ Entrada</button>
+        ${item.requiereSerial?`<button class="cm-btn" onclick="window.__bodega.verSeriales('${item.id}')">Series</button>`:''}
+      </td>
+    </tr>`;
+  };
+  return `<div class="bo-tabla-wrap"><table class="bo-tabla">
+    <thead><tr><th>Material</th><th>Código</th><th class="bo-t-num">Existencia</th><th class="bo-t-num">Mínimo</th><th>Estado</th><th></th></tr></thead>
+    <tbody>${arr.map(fila).join('')}</tbody></table></div>`;
+}
+
+// "Por atender" (rediseño A): pedidos de técnicos, devoluciones y lo que falta reponer, al lado del inventario
+function pintarPorAtender(){
+  const el=document.getElementById('bo-atender');
+  if(!el) return;
+  const pedidos=solicitudes_.filter(s=>(s.area||'CAMBIOS')===areaFiltro_&&porAtender(s));
+  const devs=devolucionesPendientes_.filter(d=>(d.area||'')===areaFiltro_);
+  const esperan=despachosPendientes_.filter(d=>(d.area||'CAMBIOS')===areaFiltro_).length;
+  const reponer=getItems(areaFiltro_).filter(i=>i.stock<=i.minStock).length;
+  const total=pedidos.length+devs.length;
+  const nMat=l=>`${(l||[]).length} material${(l||[]).length===1?'':'es'}`;
+  el.innerHTML=`
+    <div class="bo-at-cab"><b>Por atender</b><span class="bo-at-n ${total?'':'cero'}">${total}</span></div>
+    ${pedidos.length?`<div class="bo-at-sec">Pedidos de técnicos</div>${pedidos.slice(0,6).map(s=>`
+      <div class="bo-at-fila">
+        <div class="bo-at-tx"><b>${safeH(s.usuarioNombre)}</b><small>${nMat(s.materiales)} · ${fmtDate(s.fecha)}</small></div>
+        <button class="cm-btn marca" onclick="window.__bodega.aprobarSolicitud('${s.id}')">Despachar</button>
+      </div>`).join('')}${pedidos.length>6?`<button class="bo-at-mas" data-ir="solicitudes">Ver los ${pedidos.length}</button>`:''}`:''}
+    ${devs.length?`<div class="bo-at-sec">Devoluciones</div>${devs.slice(0,6).map(d=>`
+      <div class="bo-at-fila">
+        <div class="bo-at-tx"><b>${safeH(d.tecnicoNombre)}</b><small>${nMat(d.items)} · ${fmtDate(d.fecha)}</small></div>
+        <button class="cm-btn" onclick="window.__bodega._verDev('${d.id}')">Revisar</button>
+      </div>`).join('')}`:''}
+    ${!total?'<div class="bo-at-vacio">Nada pendiente. Los pedidos y devoluciones de los técnicos aparecen aquí.</div>':''}
+    ${reponer||esperan?`<div class="bo-at-pie">
+      ${reponer?`<button class="bo-at-chip warn" data-bajos="1">${reponer} por reponer</button>`:''}
+      ${esperan?`<button class="bo-at-chip" data-ir="historial">${esperan} esperando que acepten</button>`:''}
+    </div>`:''}`;
+  window.__bodega._verDev=(id)=>verDetalleDevolucion(id);
+  el.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>container_.querySelector(`.cambios-tab.bod[data-tab="${b.dataset.ir}"]`)?.click());
+  el.querySelector('[data-bajos]')?.addEventListener('click',()=>{ if(invFiltro_!=='bajos') document.querySelector('.bod-stat[data-f="bajos"]')?.click(); });
 }
 
 function renderItemCard(item) {
