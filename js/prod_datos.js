@@ -265,24 +265,6 @@ export function serieEquipo(filas, medida, dias = diasDelPeriodo()) {
   });
 }
 
-/** Promedio por día de la semana (lu..sá; domingo solo si hubo trabajo). */
-export function porDiaSemana(filas, medida, sujeto = null) {
-  const acum = new Map();   // dow -> { total, jornadas, propio, propiosDias }
-  filas.forEach(f => f.porDia.forEach((pd, clave) => {
-    const dw = diaSemanaDe(clave);
-    const x = acum.get(dw) || { total: 0, jornadas: 0, propio: 0, propiosDias: 0 };
-    const v = valorDia(pd, medida);
-    x.total += v; x.jornadas++;
-    if (sujeto && f.nombre === sujeto) { x.propio += v; x.propiosDias++; }
-    acum.set(dw, x);
-  }));
-  const orden = [1, 2, 3, 4, 5, 6, 0].filter(dw => dw !== 0 || acum.has(0));
-  return orden.map(dw => {
-    const x = acum.get(dw) || { total: 0, jornadas: 0, propio: 0, propiosDias: 0 };
-    return { dw, equipo: x.jornadas ? x.total / x.jornadas : null, propio: x.propiosDias ? x.propio / x.propiosDias : null, jornadas: x.jornadas, propiosDias: x.propiosDias };
-  });
-}
-
 /** Horario por día: primera y última marcada, y ritmo por hora. */
 export function horarioDe(recs) {
   const porDia = new Map();
@@ -315,14 +297,6 @@ export const extrasDe = (d, nombre, porPersona) => (d.extras || []).filter(r => 
 
 /** Días en que cumplió la meta (con la medida dada). */
 export const diasConMeta = (f, medida) => [...f.porDia.values()].filter(pd => valorDia(pd, medida) >= metaDe(E.area, medida)).length;
-
-/** Nivel del mapa de calor (0 = no trabajó; 1..4 según la meta). */
-export function nivelCalor(v, meta) {
-  if (v == null) return 0;
-  const p = meta ? v / meta : 0;
-  return p >= 1 ? 4 : p >= 0.8 ? 3 : p >= 0.5 ? 2 : 1;
-}
-export const NIVELES_CALOR = ['No trabajó', 'Menos de 50%', '50 a 79%', '80 a 99%', 'Meta cumplida'];
 
 // ── Tendencia ─────────────────────────────────────
 /** Periodos de la tendencia que terminan en el periodo de `ref`. */

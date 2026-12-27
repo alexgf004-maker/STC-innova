@@ -3223,6 +3223,20 @@ body[data-area="mn"] .form-input:focus, body[data-area="mn"] .sel-boton:focus { 
 .pd-calm-dia.on { outline: 2px solid #fff; outline-offset: 1px; }
 .pd-calm-n { font-size: 10px; opacity: .85; line-height: 1; }
 .pd-calm-dia b { font-size: 14px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+/* Productividad v5: "Lo importante" en frases */
+.pd-imp-card { margin-bottom: 12px; }
+.pd-imp { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px; }
+.pd-imp li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.pd-imp li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.pd-imp li b { color: var(--text); font-weight: 600; }
+.pd-imp-ico { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; margin-top: 0; background: rgba(255,255,255,.08); color: var(--text-3); }
+.pd-imp-ico.ok, .pd-imp-ico.sube { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.pd-imp-ico.mal, .pd-imp-ico.baja { color: var(--crit); background: color-mix(in srgb, var(--crit) 16%, transparent); }
+.pd-cuenta { display: inline-block; min-width: 20px; padding: 1px 7px; margin-left: 6px; border-radius: 10px; background: rgba(255,255,255,.08); color: var(--text-2); font-size: 12px; font-weight: 600; text-align: center; vertical-align: 1px; }
+.pd-chips-t { font-size: 12px; color: var(--text-3); align-self: center; margin-right: 2px; }
+.pd-tec-linea { font-size: 12.5px; color: var(--text-2); margin-top: 8px; line-height: 1.4; }
+.pd-hero-dlt { display: block; font-size: 12.5px; color: rgba(255,255,255,.9); }
+.pd-hero-dlt svg { vertical-align: -2px; margin-right: 3px; }
 /* Productividad v4: anillos, acumulado, dispersión, antes/ahora */
 .pd-hero { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
 .pd-hero-txt { min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: rgba(255,255,255,.85); line-height: 1.35; }

@@ -425,49 +425,43 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     quien marcó algo de esa pareja ese día. Consulta por rango de `fechaHecha`
     (retiros: `fechaHecho`; visitas de Cambios: `fechaVisita`) con get(); los
     periodos ya cerrados quedan en memoria y el periodo en curso se reusa 2 min.
-    Tres vistas (recuerda la última en localStorage `pd_vista`):
-    - **Resumen**: el equipo por pareja (Factibilidades por técnico): anillo
-      de cumplimiento, indicadores (jornadas, promedio al día con línea chica,
-      jornadas con la meta, contra el periodo anterior), acumulado contra la
-      meta (lo hecho sumado día a día contra meta × parejas que trabajaron cada
-      día; dice cuánto van arriba/abajo), promedio por día (área), por día de
-      la semana (mes), mapa de calor pareja × día y la lista. Excel: Resumen y Por día.
-    - **Técnicos**: cada técnico (tarjetas en el teléfono, primeras 8 y "Ver
-      todos"; tabla ordenable en PC), buscador, orden (cumplimiento, promedio,
-      ritmo, quién empieza antes, calidad, más mejoró), línea chica día por día,
-      y gráficas para comparar: dispersión cumplimiento × calidad (cuatro
-      cuartos: meta 100% y promedio del equipo; un toque muestra el dato, el
-      segundo abre la ficha), antes y ahora (pesas: % del periodo anterior →
-      este), promedio al día (paletas, meta + equipo), jornada promedio (primera
-      a última marcada) y mapa de calor técnico × día. Calidad: Cambios
-      efectividad = realizadas / (realizadas + visitas); Caracterización
-      logradas / cerradas; Factibilidades % factibles. En estas gráficas los
-      técnicos con números idénticos (una pareja que siempre fue junta) salen
-      juntos: "Ana y Beto".
+    Tres vistas (recuerda la última en localStorage `pd_vista`). Diseño
+    pensado para leerse rápido (la oficina pidió explícitamente MENOS
+    gráficas: una versión con dispersión, pesas, acumulado, mapas de calor,
+    etc. resultó "no entendible"): cada vista empieza con **"Lo importante"**
+    en frases con icono (cuántos cumplen la meta y quiénes, los dos más lejos
+    de la meta, quién más mejoró y quién más bajó contra el periodo anterior)
+    y lleva a lo mucho UNA gráfica sencilla. No volver a llenarla de gráficas.
+    - **Resumen**: "Cómo va el equipo" (anillo con el %, cuántas de cuántas,
+      cuánto falta, puntos contra el periodo anterior), Lo importante, la
+      lista por pareja (Factibilidades por técnico) separada en "Cumplen la
+      meta" / "Abajo de la meta" / "Sin trabajo todavía" con la flecha de
+      cambio, y en semana/mes "Promedio por pareja, cada día" (columnas contra
+      la meta; el subtítulo dice cuántos días se llegó y cuál fue el mejor).
+      Excel: Resumen y Por día.
+    - **Técnicos**: Lo importante, buscador, orden (cumplimiento, más mejoró,
+      nombre; en PC también por "Al día" desde la tabla), y la lista (tarjetas
+      en el teléfono, primeras 8 y "Ver todos"; tabla en PC): %, barra,
+      flecha contra el anterior, total, al día y días con la meta. Sin
+      gráficas: el horario y la calidad están en la ficha.
     - **Tendencia**: Semana = últimas 8 semanas, Mes = 4 meses, Día = 14 días
-      (sacados de las semanas). Cumplimiento del equipo (área), total
-      (columnas), parejas que trabajaron (línea), y cada técnico con su línea, el % del último periodo con
-      trabajo y el cambio contra su periodo anterior (en Día, hoy no se compara
-      porque va en curso); más mejoró / más bajó / mejor promedio. Excel.
+      (sacados de las semanas). Lo importante (el equipo en el último periodo
+      con trabajo contra el anterior, en cuántos llegó a la meta, más mejoró,
+      más bajó, mejor promedio), una gráfica del cumplimiento del equipo y
+      cada técnico con su línea chica, su % y el cambio (en Día, hoy no se
+      compara porque va en curso). Excel.
     Archivos: `js/prod_datos.js` (estado `E`, fechas, consultas y cálculos),
-    `js/prod_graficas.js` (SVG propio: columnas, líneas/áreas, dispersión,
-    pesas, anillo, mapa de calor, jornada, barras/paletas horizontales, línea
-    chica; tooltips con textContent). Cada forma según lo que muestra: en el
-    tiempo líneas/áreas, comparar cantidades barras, antes→después pesas, dos
-    medidas por persona dispersión, un % contra su meta anillo.
-    `js/prod_ficha.js` (la ficha). Mapa de calor: 4 tonos del color del área
-    según la meta (<50, 50-79, 80-99, ≥100%) y borde vacío = no trabajó.
+    `js/prod_graficas.js` (SVG propio: columnas, líneas, anillo, línea chica;
+    tooltips con textContent), `js/prod_ficha.js` (la ficha y los ayudantes
+    `importanteHtml` / `listaNombres` de las frases).
   - **Ficha** (tocar una pareja o técnico en cualquier vista): anillo de
-    cumplimiento y puesto, puntos arriba/abajo del periodo anterior, promedio al día contra
-    el equipo, días con la meta, mejor día, horario (primera y última marcada)
-    y ritmo por hora, día por día (columnas + promedio del equipo + meta),
-    en Mes calendario del mes (tocar un día) y por día de la semana contra el
-    equipo, horas del día (área), tendencia de 8 semanas (o 4 meses) contra el equipo
-    (trae varios periodos: la primera vez se pide con un botón, después sola),
-    detalle por área (Cambios: aprobadas y visitas; Caracterización:
-    titular/suplentes/sin lograr y retiros; Factibilidades: factibles y visitas
-    previas), quién marcó / parejas en que trabajó y tabla por día. Las horas
-    salen de la hora en que se MARCÓ en el teléfono (no de cuando se hizo de verdad).
+    cumplimiento, puesto y puntos contra el periodo anterior; Lo importante
+    (días con la meta, promedio al día contra el equipo, mejor día, horario
+    promedio y ritmo, calidad: Cambios efectividad = realizadas / (realizadas
+    + visitas), Caracterización logradas / cerradas, Factibilidades %
+    factibles); día por día (columnas + promedio del equipo + meta) y tabla
+    por día. Las horas salen de la hora en que se MARCÓ en el teléfono (no de
+    cuando se hizo de verdad).
 
 **Bodega**: los técnicos reciben material (medidores, insumos) y lo van
 consumiendo en campo; hay que poder ver existencias, registrar salidas, y
