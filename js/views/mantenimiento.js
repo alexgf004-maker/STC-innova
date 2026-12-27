@@ -10,6 +10,7 @@
  */
 import { db } from '../firebase.js';
 import { escapeHtml } from '../ui.js';
+import { tarjetaPrimero } from '../aviso_revision.js';
 import { COL_JORNADAS, COL_FIRMAS, COL_REVISIONES, COL_TRABAJOS, puedeIniciarJornada, suscribirConfig, claveDia, fechaTexto, listaActividades, textoDia, horaTexto, fallasRevision, faltanFirmas } from '../mantenimiento_comun.js';
 import { iniciarCola, alCambiar, cuantasPendientes, ultimoError } from '../mantenimiento_fotos.js';
 import { abrirJornada, abrirParaFirmar, vincularTrabajo, cerrarHojaJornada } from './mantenimiento_jornada.js';
@@ -180,9 +181,19 @@ function renderTecnico(container, session, esInicio) {
     if (!el) return;
     const items = [];
     const revOn = !(cfg && cfg.revisionActiva === false);
+    // Rediseño "Primero lo primero": sin revisión, va arriba en grande y la jornada atenuada
+    const vista = container.querySelector('.ds-view');
+    vista?.querySelector('#rv-aviso')?.remove();
+    vista?.classList.remove('rv-pend');
+    if (revOn && revisiones !== null && !revisiones.length && vista && !abierta) {
+      const caja = document.createElement('div');
+      caja.innerHTML = tarjetaPrimero({ detalle: 'Mantenimiento', pareja: false, candado: 'La jornada se inicia al terminarla' });
+      const tarjeta = caja.firstElementChild;
+      tarjeta.querySelector('#rv-primero-btn').onclick = revisar;
+      const hero = vista.querySelector('.md-hero');
+      if (hero) { hero.parentNode.insertBefore(tarjeta, hero); vista.classList.add('rv-pend'); }
+    }
     if (revOn && revisiones !== null) {
-      if (!revisiones.length) items.push({ h: 'Hoy', c: 'wa', i: ICO.camion, t: 'Revisión del vehículo',
-        s: 'Pendiente · antes de salir · <em class="md-tl-wa">toca para revisar</em>', on: revisar });
       revisiones.forEach(r => {
         const f = fallasRevision(r).length, faltan = faltanFirmas(r), yoFalto = faltan.some(p => p.uid === session.uid);
         items.push({ h: esc(horaTexto(r.revisadaEn)) || 'Hoy', c: faltan.length ? 'wa' : 'ok', i: ICO.camion, t: `Vehículo ${esc(r.vehiculo)}`,

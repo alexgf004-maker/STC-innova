@@ -4506,3 +4506,37 @@ body.con-credencial .cred-aviso { background: rgba(255,255,255,.06); border: 1px
 .mn-acts .select-chip::before { content: ''; width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--border-md); flex-shrink: 0; box-sizing: border-box; }
 .mn-acts .select-chip.active::before { border-color: transparent; background: var(--tema-acento) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2306121a' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / 14px no-repeat; }
 html[data-modo="claro"] .mn-acts .select-chip.active::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E"); }
+
+/* ═══ Rediseño · Revisión del vehículo pendiente: "Primero lo primero" ═══ */
+.rv-primero { margin-bottom: 16px; padding: 18px; border-radius: 22px; position: relative;
+  background: rgba(255,255,255,.06); border: 1px solid color-mix(in srgb, var(--tema-acento) 38%, transparent);
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+html[data-modo="claro"] .rv-primero { background: rgba(255,255,255,.82); box-shadow: 0 8px 28px rgba(15,23,42,.08); }
+.rv-primero-cab { display: flex; align-items: center; gap: 12px; }
+.rv-primero-ic { width: 52px; height: 52px; border-radius: 16px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 16%, transparent); }
+.rv-primero-lbl { font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--tema-acento); }
+.rv-primero-det { font-size: 13px; color: var(--text-3); margin-top: 2px; overflow-wrap: anywhere; }
+.rv-primero-tit { font-size: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--text); margin-top: 14px; }
+.rv-primero-txt { font-size: 13.5px; line-height: 1.45; color: var(--text-3); margin-top: 4px; overflow-wrap: anywhere; }
+.rv-primero-pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 16px 0; }
+.rv-primero-pasos div { padding: 9px 6px; border-radius: 12px; text-align: center; font-size: 11.5px; color: var(--text-3);
+  background: rgba(var(--w),.05); border: 1px solid var(--border); }
+.rv-primero-pasos b { display: flex; justify-content: center; align-items: center; height: 18px; font-size: 13px; color: var(--text); margin-bottom: 1px; }
+.rv-primero-pasos .hecho b { color: var(--ok); }
+.rv-primero-pasos .ahora { border-color: color-mix(in srgb, var(--tema-acento) 45%, transparent); color: var(--text-2); }
+.rv-primero-btn { width: 100%; height: 50px; border-radius: 14px; border: none; font: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px; }
+.rv-primero-btn.p { background: var(--tema-acento); color: var(--marca-tx, #06121a); }
+.rv-primero-btn.g { background: rgba(var(--w),.08); color: var(--text); border: 1px solid var(--border-md); }
+.rv-primero-btn:active { transform: scale(.98); }
+.rv-primero-pie { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 11px; font-size: 12px; color: var(--text-3); }
+/* La meta y lo demás quedan atenuados debajo hasta terminar la revisión */
+.rv-pend .md-hero { opacity: .38; filter: saturate(.5); pointer-events: none; }
+/* Candado en las pestañas que se abren con la revisión */
+.nav-item.rv-candado { opacity: .5; }
+.nav-item.rv-candado .nav-ico svg { display: none; }
+.nav-item.rv-candado .nav-ico::before { content: ''; width: 22px; height: 22px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='11' width='18' height='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0110 0v4'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='11' width='18' height='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0110 0v4'/%3E%3C/svg%3E") center / contain no-repeat; }
+.nav-item.rv-candado .nav-ico { display: flex; align-items: center; justify-content: center; }

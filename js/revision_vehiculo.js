@@ -36,6 +36,7 @@ import { escapeHtml } from './ui.js';
 import { claveDia, PUNTOS_VEHICULO_DEFECTO, HERRAMIENTAS_DEFECTO, COL_REVISIONES, faltanFirmas } from './mantenimiento_comun.js';
 import { leerFlota, vehiculosDe, motosDe } from './flota.js';
 import { esConsultaTransformadores } from './transformadores.js';
+import { tarjetaPrimero, candadosMenu } from './aviso_revision.js';
 
 const esc = v => escapeHtml(v == null ? '' : String(v));
 const ESPERA_MS = 4000;
@@ -330,7 +331,9 @@ export function pantallaPendiente(container, session, onListo) {
     <div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div></div></div>`;
   const caja = container.querySelector('#rv-pend');
   let r = null, off = null, terminado = false;
-  const listo = () => { if (terminado) return; terminado = true; off?.(); hechas_.add(id); onListo?.(); };
+  const tabsRev = AREAS_REVISION[area]?.tabs || [];
+  candadosMenu(tabsRev, true);
+  const listo = () => { if (terminado) return; terminado = true; off?.(); hechas_.add(id); candadosMenu(tabsRev, false); onListo?.(); };
   const pintar = () => {
     const est = estadoDe(r, session);
     const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
@@ -379,7 +382,9 @@ export async function avisoInicio(container, session) {
     if (!container.isConnected) { off?.(); return; }
     vista.querySelector('#rv-aviso')?.remove();
     vista.querySelector('#rv-lista')?.remove();
+    vista.classList.remove('rv-pend');
     const est = estadoDe(r, session);
+    candadosMenu(AREAS_REVISION[area]?.tabs || [], est !== 'lista');
     const el = document.createElement('div');
     const que = moto ? 'Checklist de la moto' : 'Revisión del vehículo';
     const slotTl = vista.querySelector('#md-tl-rv');
@@ -405,6 +410,27 @@ export async function avisoInicio(container, session) {
           <div style="font-size:12px;color:var(--text-3)">${esc(r.revisadoPorNombre || '')}${r.vehiculo ? ` · ${esc(r.vehiculo)}` : ''}. Toca para ver el formato.</div></div>
         <span class="estado-badge ok">Ver</span>`;
       el.onclick = () => verHoy(session, r, nueva => { r = nueva; pintar(); });
+    } else if (vista.querySelector('.md-hero')) {
+      // Rediseño "Primero lo primero": la revisión arriba, en grande; la meta atenuada debajo
+      const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
+      const consulta = esConsultaTransformadores(session);
+      const porPareja = AREAS_REVISION[area]?.por === 'pareja' && !consulta;
+      const detalle = [
+        moto ? 'Checklist de hoy' : consulta ? 'Consulta de transformadores' : esc(session.asignacionActual?.destino || ''),
+        r?.vehiculo ? esc(r.vehiculo) : '',
+      ].filter(Boolean).join(' · ');
+      const caja = document.createElement('div');
+      caja.innerHTML = tarjetaPrimero({ est: est === 'esperar' ? 'esperar' : est, moto, detalle, pareja: porPareja,
+        quien: esc(r?.revisadoPorNombre || ''), faltan: esc(nombres(faltan)),
+        candado: consulta ? 'La consulta se abre al terminarla' : area === 'Reclamos' ? 'Reclamos se abre al terminarla' : 'Órdenes y Mapa se abren al terminarla' });
+      const tarjeta = caja.firstElementChild;
+      tarjeta.querySelector('#rv-primero-btn').onclick = () => est === 'sin'
+        ? abrirRevisionPareja(session, nueva => { r = nueva; pintar(); })
+        : verHoy(session, r, nueva => { r = nueva; pintar(); });
+      const hero = vista.querySelector('.md-hero');
+      hero.parentNode.insertBefore(tarjeta, hero);
+      vista.classList.add('rv-pend');
+      return;
     } else {
       const faltan = r ? faltanFirmas(r).filter(p => p.uid !== session.uid) : [];
       const tx = est === 'sin'
