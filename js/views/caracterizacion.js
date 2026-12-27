@@ -770,34 +770,14 @@ function renderResumenTec() {
   ].sort((a, b) => b.ts - a.ts);
 
   el.innerHTML = `
-    <div class="ds-pcard cr" style="margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
-        <div class="ds-pcard-lbl">Meta del día</div>
-        <div class="ds-pcard-badge">${escapeHtml(session_.asignacionActual?.destino || '')}</div>
-      </div>
-      <div style="margin-bottom:14px">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
-          <span style="font-size:13px;color:rgba(255,255,255,.85);font-weight:500">Instalaciones</span>
-          <span style="font-size:17px;font-weight:700;color:#fff">${instHoy.length} / ${META_CARACT.instalaciones}</span>
-        </div>
-        <div class="ds-bar on-grad"><i style="width:${pi}%;background:#fff"></i></div>
-      </div>
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
-          <span style="font-size:13px;color:rgba(255,255,255,.85);font-weight:500">Retiros</span>
-          <span style="font-size:17px;font-weight:700;color:#fff">${retHoy.length} / ${META_CARACT.retiros}</span>
-        </div>
-        <div class="ds-bar on-grad"><i style="width:${pr}%;background:#fff"></i></div>
-      </div>
+    <!-- Rediseño: los números del día sin tarjeta de color -->
+    <div class="pa-kpis">
+      <div class="pa-kpi" data-ir="instalacion"><small>Instalaciones</small><b>${instHoy.length}<span> / ${META_CARACT.instalaciones}</span></b><div class="pa-kpi-bar"><i style="width:${pi}%"></i></div></div>
+      <div class="pa-kpi" data-ir="retiro"><small>Retiros</small><b>${retHoy.length}<span> / ${META_CARACT.retiros}</span></b><div class="pa-kpi-bar"><i style="width:${pr}%"></i></div></div>
+      <div class="pa-kpi" data-ir="instalacion"><small>Por instalar</small><b>${porHacer}</b><span class="pa-kpi-s">${retPend} por retirar</span></div>
+      <div class="pa-kpi"><small>Visitas</small><b>${visitas}</b><span class="pa-kpi-s">Registradas</span></div>
     </div>
-
-    <button class="btn-action marca" id="crc-abrir-mapa" style="margin-bottom:14px">${svgC(ICO_C.mapa, 16)} Abrir el mapa</button>
-
-    <div class="ds-mini" style="margin-bottom:20px">
-      <div class="ds-m" data-ir="instalacion"><div class="ds-num-md">${porHacer}</div><div class="ds-lbl-sm" style="margin-top:6px">Por instalar</div></div>
-      <div class="ds-m" data-ir="retiro"><div class="ds-num-md" style="color:#f59e0b">${retPend}</div><div class="ds-lbl-sm" style="margin-top:6px">Por retirar</div></div>
-      <div class="ds-m"><div class="ds-num-md" style="color:#fb923c">${visitas}</div><div class="ds-lbl-sm" style="margin-top:6px">Visitas</div></div>
-    </div>
+    <button class="md-seguir" id="crc-abrir-mapa" style="margin:0 0 20px">Abrir el mapa</button>
 
     <div class="ds-sec">Hoy</div>
     ${hechasHoy.length ? `<div class="flex-col gap-8">${hechasHoy.map(x => x.t === 'o' ? tarjetaInst(x.o) : tarjetaRet(x.o)).join('')}</div>`

@@ -611,38 +611,47 @@ function renderIndicadorCorte(sinActualizar) {
 
 // ── Home Técnico ──────────────────────────────────
 function renderHomeReclamos(container, session) {
-  const hoy = new Date().toLocaleDateString('es-SV', { weekday:'long', day:'numeric', month:'long' });
-  const fechaLabel = hoy.charAt(0).toUpperCase() + hoy.slice(1);
-  const fechaCorta = new Date().toLocaleDateString('es-SV', { day:'numeric', month:'short' });
-
+  // Mi día (rediseño) para Reclamos: no hay meta; lo de hoy por hora y lo del mes
+  const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">${d}</svg>`;
   container.innerHTML = `
     <div class="ds-view anim-up">
       <div id="home-despachos-slot"></div>
-
-      <!-- Tarjeta protagonista de identidad -->
-      <div class="ds-pcard rc" style="margin-bottom:24px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div>
-            <div style="font-size:18px;font-weight:700;color:#fff;line-height:1.1">${escapeHtml(session.displayName)}</div>
-            <div style="font-size:13px;color:rgba(255,255,255,.75);margin-top:3px">Reclamos SIGET</div>
-          </div>
-          <div class="ds-pcard-badge">${fechaCorta}</div>
-        </div>
+      <div class="md-hero">
+        <div class="md-lbl">Hoy · Reclamos SIGET</div>
+        <div class="md-num md-num-solo" id="rch-n">—</div>
+        <div class="md-sub" id="rch-sub">Cargando…</div>
+        <button class="md-seguir" style="margin-top:14px" onclick="window.__router.navigateTo('reclamos')">Registrar una orden</button>
       </div>
-
-      <div class="ds-sec">Accesos rápidos</div>
-      <div class="ds-acts" style="grid-template-columns:repeat(2,1fr)">
-        <div class="ds-act" onclick="window.__router.navigateTo('reclamos')" style="padding:20px 10px">
-          <div><svg viewBox="0 0 24 24" fill="none" stroke="var(--rc-light)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
-          <div class="ds-act-t" style="font-size:13px;margin-top:11px">Mis órdenes</div>
-        </div>
-        <div class="ds-act" onclick="window.__router.navigateTo('bodega')" style="padding:20px 10px">
-          <div><svg viewBox="0 0 24 24" fill="none" stroke="var(--rc-light)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
-          <div class="ds-act-t" style="font-size:13px;margin-top:11px">Bodega</div>
-        </div>
+      <div class="ds-sec" style="margin-top:22px">Tu día</div>
+      <div class="md-tl ds-card" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div>
+      <div class="ds-acts" style="margin:22px 0 28px;grid-template-columns:repeat(3,1fr)">
+        <div class="ds-act" onclick="window.__router.navigateTo('reclamos')"><div style="color:var(--tema-acento)">${ico(IC_HOME.Reclamos)}</div><div class="ds-act-t">Reclamos</div></div>
+        <div class="ds-act" onclick="window.__router.navigateTo('bodega')"><div style="color:var(--tema-acento)">${ico(IC_HOME.bodega)}</div><div class="ds-act-t">Bodega</div></div>
+        <div class="ds-act" onclick="window.__abrirDevolucion()"><div style="color:var(--tema-acento)">${ico(IC_HOME.devolver)}</div><div class="ds-act-t">Devolver</div></div>
       </div>
-
     </div>`;
+  // Misma lectura (y caché) que la pantalla de Reclamos
+  leer('reclamos_siget', () => db.collection('reclamos_siget')).then(regs => {
+    const n = document.getElementById('rch-n'), tl = document.getElementById('md-tl');
+    if (!n || !tl) return;
+    const f = r => { const d = r.fecha?.toDate ? r.fecha.toDate() : new Date(r.fecha); return isNaN(d) ? null : d; };
+    const ahora = new Date(), hoy = ahora.toDateString();
+    const mios = [...regs].filter(r => r.tecnicoUid === session.uid);
+    const deHoy = mios.filter(r => f(r)?.toDateString() === hoy).sort((a, b) => f(a) - f(b));
+    const mes = mios.filter(r => { const d = f(r); return d && d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear(); }).length;
+    n.textContent = deHoy.length;
+    document.getElementById('rch-sub').textContent = `${deHoy.length === 1 ? 'orden registrada' : 'órdenes registradas'} hoy · ${mes} este mes`;
+    const hm = d => d.toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' });
+    const chk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polyline points="20 6 9 17 4 12"/></svg>';
+    tl.innerHTML = deHoy.length ? deHoy.slice(-6).map((r, k, arr) => `<div class="md-tl-it">
+        <div class="md-tl-h">${hm(f(r))}</div>
+        <div class="md-tl-eje"><span class="md-tl-ic ${k === arr.length - 1 ? 'ac' : 'ok'}">${chk}</span>${k < arr.length - 1 ? '<i></i>' : ''}</div>
+        <div class="md-tl-tx"><b>WO ${escapeHtml(r.wo || '—')}</b><span>${escapeHtml(r.concept || r.cliente || '')}</span></div>
+      </div>`).join('') : '<div class="md-tl-vacio">Todavía no registras órdenes hoy.</div>';
+  }).catch(() => {
+    const tl = document.getElementById('md-tl');
+    if (tl) tl.innerHTML = '<div class="md-tl-vacio">No se pudo cargar. Revisa la señal.</div>';
+  });
 }
 
 function iniciales(nombre) {
@@ -653,20 +662,14 @@ function iniciales(nombre) {
 
 // Caracterización, solo consulta de transformadores: sin órdenes, meta ni pareja
 function renderHomeConsulta(container, session) {
-  const fecha = new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' });
+  // Mi día (rediseño): aquí no hay meta ni pareja; lo principal es buscar
   container.innerHTML = `
     <div class="ds-view anim-up">
       <div id="home-despachos-slot"></div>
-      <div class="ds-pcard cr" style="margin-bottom:20px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
-          <div>
-            <div style="font-size:18px;font-weight:700;color:#fff;line-height:1.1">${escapeHtml(session.displayName)}</div>
-            <div style="font-size:13px;color:rgba(255,255,255,.75);margin-top:3px">Caracterización · Consulta de transformadores</div>
-          </div>
-          <div class="ds-pcard-badge" style="white-space:nowrap;flex-shrink:0">${fecha}</div>
-        </div>
-        <div style="font-size:13px;color:rgba(255,255,255,.8);line-height:1.5">Busca un transformador por su código (CT o DS) o mira los más cercanos a donde estás, y llega con Google Maps.</div>
-        <button class="btn-primary full" id="home-ir-consulta" style="margin-top:16px;background:#fff;color:#7a2825">Buscar transformador</button>
+      <div class="md-hero">
+        <div class="md-lbl">Hoy · Consulta de transformadores</div>
+        <div class="md-sub" style="font-size:14px;line-height:1.5;margin:10px 0 0">Busca un transformador por su código (CT o DS) o mira los más cercanos. La flecha de Guíame te lleva hasta él.</div>
+        <button class="md-seguir" id="home-ir-consulta" style="margin-top:16px">Buscar transformador</button>
       </div>
     </div>`;
   container.querySelector('#home-ir-consulta').onclick = () => window.__router.navigateTo('caracterizacion');
@@ -724,29 +727,18 @@ function renderHomeTecnico(container, session, area, destino) {
   const isCaract    = area === 'Caracterizacion';
   const isAMI       = area === 'AMI';
   const color       = isCambios ? 'cm' : isCaract ? 'cr' : isAMI ? 'am' : 'otc';
-  const accentColor = isCambios ? '#2dd4bf' : isCaract ? '#ef4444' : isAMI ? '#a78bfa' : '#60a5fa';
-  const rgbAccent   = isCambios ? '13,148,136' : isCaract ? '239,68,68' : isAMI ? '139,92,246' : '37,99,235';
-  const areaLabel   = CAMP_LABEL_HOME[area] || 'Órdenes de campo';
   // Rutas de las vistas según el área (para los accesos rápidos)
   const rutaOrdenes = isCaract ? 'caracterizacion' : isAMI ? 'ami' : 'cambios';
   const rutaMapa    = isCaract ? 'caracterizacion_mapa' : isAMI ? 'ami_mapa' : 'mapa';
-  // Degradado de la tarjeta premium según el área
-  const gradA = isCambios ? '#2dd4bf' : isCaract ? '#f87171' : isAMI ? '#6d54c8' : '#5b8def';
-  const gradB = isCambios ? '#1a9e94' : isCaract ? '#c2443f' : isAMI ? '#4f3a9e' : '#3f63b0';
-  const gradC = isCambios ? '#0f5f5a' : isCaract ? '#7a2825' : isAMI ? '#332363' : '#26386e';
-  const gradShadow = isCambios ? 'rgba(45,212,191,.4)' : isCaract ? 'rgba(239,68,68,.4)' : isAMI ? 'rgba(109,84,200,.5)' : 'rgba(96,165,250,.4)';
   const accentGlass = isCambios ? 'rgba(45,212,191,.15)' : isCaract ? 'rgba(239,68,68,.15)' : isAMI ? 'rgba(139,92,246,.15)' : 'rgba(96,165,250,.15)';
 
-  const hoy = new Date().toLocaleDateString('es-SV', { weekday:'long', day:'numeric', month:'long' });
-  const fechaLabel = hoy.charAt(0).toUpperCase() + hoy.slice(1);
-  const fechaCorta = new Date().toLocaleDateString('es-SV', { day:'numeric', month:'short' });
 
   container.innerHTML = `
     <style>
       /* Solo lo dinámico por área que no puede ser clase fija */
-      .dtec-camp-${color}{color:${accentColor}}
-      .dtec-crew-${color} .companero-chip.self{background:${accentGlass};color:${accentColor};font-weight:600}
-      .dtec-act-ic-${color}{color:${accentColor}}
+      .dtec-camp-${color}{color:var(--tema-acento)}
+      .dtec-crew-${color} .companero-chip.self{background:${accentGlass};color:var(--tema-acento);font-weight:600}
+      .dtec-act-ic-${color}{color:var(--tema-acento)}
     </style>
 
     <div class="ds-view anim-up">
@@ -771,19 +763,19 @@ function renderHomeTecnico(container, session, area, destino) {
 
       <div class="ds-acts" style="margin:22px 0 28px">
         <div class="ds-act" onclick="window.__router.navigateTo('${rutaOrdenes}')">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="${accentColor}" stroke-width="1.8" stroke-linecap="round" width="20" height="20"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></div>
+          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" width="20" height="20"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></div>
           <div class="ds-act-t">Órdenes</div>
         </div>
         <div class="ds-act" onclick="window.__router.navigateTo('${rutaMapa}')">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="${accentColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg></div>
+          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg></div>
           <div class="ds-act-t">Mapa</div>
         </div>
         <div class="ds-act" onclick="window.__router.navigateTo('bodega')">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="${accentColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
+          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
           <div class="ds-act-t">Bodega</div>
         </div>
         <div class="ds-act" onclick="window.__abrirDevolucion()">
-          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="${accentColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 01-4 4H4"/></svg></div>
+          <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tema-acento)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 01-4 4H4"/></svg></div>
           <div class="ds-act-t">Devolver</div>
         </div>
       </div>
@@ -792,15 +784,15 @@ function renderHomeTecnico(container, session, area, destino) {
       <div class="ds-card" style="margin-bottom:24px">
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
           <div class="ds-num-md" id="prog-total-pct" style="color:var(--text)">—</div>
-          <div style="font-size:15px;font-weight:600;color:${accentColor}" id="prog-total-bar-pct">—</div>
+          <div style="font-size:15px;font-weight:600;color:var(--text-2)" id="prog-total-bar-pct">—</div>
         </div>
         <div class="ds-bar"><i id="prog-total-bar" class="${color}"></i></div>
         <div class="ds-lbl" style="margin-top:9px;font-size:12px"><span id="prog-total-sub">Cargando…</span></div>
       </div>
 
       <div class="ds-mini" style="margin-bottom:26px">
-        <div class="ds-m"><div class="ds-num-md" id="stat-pendientes" style="color:#fbbf24">—</div><div class="ds-lbl-sm" style="margin-top:4px">Pendientes</div></div>
-        <div class="ds-m"><div class="ds-num-md" id="stat-hechas" style="color:#22c55e">—</div><div class="ds-lbl-sm" style="margin-top:4px">Hechas</div></div>
+        <div class="ds-m"><div class="ds-num-md" id="stat-pendientes">—</div><div class="ds-lbl-sm" style="margin-top:4px">Pendientes</div></div>
+        <div class="ds-m"><div class="ds-num-md" id="stat-hechas">—</div><div class="ds-lbl-sm" style="margin-top:4px">Hechas</div></div>
         <div class="ds-m"><div class="ds-num-md" id="stat-total">—</div><div class="ds-lbl-sm" style="margin-top:4px">Total</div></div>
       </div>
 

@@ -291,7 +291,7 @@ function equipoCabHtml(filas, a, unidadTxt, pAct, pPrev) {
     const inst = filas.reduce((s, f) => s + f.inst, 0), ret = filas.reduce((s, f) => s + f.ret, 0);
     const mI = filas.reduce((s, f) => s + f.metaInst, 0), mR = filas.reduce((s, f) => s + f.metaRet, 0);
     return `
-      <div class="ds-pcard ${a.clase}" style="margin-bottom:12px">
+      <div class="ds-pcard neutro" style="margin-bottom:12px">
         <div class="ds-pcard-lbl">Cómo va el equipo</div>
         <div class="pd-hero pd-hero-2">
           ${anilloItem('Instalaciones', inst, mI, metas().caractInst)}
@@ -302,7 +302,7 @@ function equipoCabHtml(filas, a, unidadTxt, pAct, pPrev) {
   }
   const n = filas.reduce((s, f) => s + f.n, 0), m = filas.reduce((s, f) => s + f.meta, 0);
   return `
-    <div class="ds-pcard ${a.clase}" style="margin-bottom:12px">
+    <div class="ds-pcard neutro" style="margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
         <div class="ds-pcard-lbl">Cómo va el equipo</div>
         <div class="ds-pcard-badge">Meta ${metaDe(E.area)} por ${unidadTxt} al día</div>

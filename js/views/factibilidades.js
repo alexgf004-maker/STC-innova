@@ -931,28 +931,23 @@ function avisoModo(foco = foco_) {
 // Meta del día (cerradas hoy contra la meta) y, destacadas, las rojas y
 // amarillas: es lo que debe atacar primero. Devuelve la limpieza.
 export function initHomeTecnico(container, session) {
-  const fechaCorta = new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' });
   let abiertas = null, cerradasHoy = null, cfg = { festivos: [], festivosSet: new Set(), meta: META_DEFECTO };
 
   container.innerHTML = `
     <div class="ds-view anim-up">
       <div id="home-despachos-slot"></div>
-      <div class="ds-pcard fb" style="margin-bottom:14px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px">
-          <div>
-            <div style="font-size:18px;font-weight:700;color:#fff;line-height:1.1">${esc(session.displayName)}</div>
-            <div style="font-size:13px;color:rgba(255,255,255,.75);margin-top:3px">Factibilidades</div>
-          </div>
-          <div class="ds-pcard-badge">${fechaCorta}</div>
+      <!-- Mi día (rediseño): medidor de la meta de hoy -->
+      <div class="md-hero">
+        <div class="md-lbl">Meta de hoy · Factibilidades</div>
+        <div class="md-gauge">
+          <svg viewBox="0 0 200 112" aria-hidden="true"><path class="md-trk" d="M16 102 A84 84 0 0 1 184 102" pathLength="100"/><path class="md-prg" id="fbh-gauge" d="M16 102 A84 84 0 0 1 184 102" pathLength="100" style="--p:0"/></svg>
+          <div class="md-num" id="fbh-frac">—</div>
         </div>
-        <div class="ds-pcard-lbl" style="margin-bottom:4px">Meta del día</div>
-        <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff" id="fbh-frac">—</div>
-        <div class="ds-bar on-grad" style="margin-top:14px"><i id="fbh-bar" style="width:0%;background:#fff"></i></div>
-        <div style="font-size:12px;color:rgba(255,255,255,.75);margin-top:9px" id="fbh-sub">Cargando…</div>
+        <div class="md-sub" id="fbh-sub">Cargando…</div>
       </div>
 
       <div class="ds-mini" style="margin-bottom:10px">
-        ${['hoy', 'manana', 'vencida'].map(k => `<div class="ds-m" data-ir="${k}" style="cursor:pointer"><div class="ds-num-md" id="fbh-v-${k}" style="color:${VENCE[k].color}">—</div><div class="ds-lbl-sm" id="fbh-v-${k}-t" style="margin-top:6px">${tituloVence(k, false, new Set())}</div></div>`).join('')}
+        ${['hoy', 'manana', 'vencida'].map(k => `<div class="ds-m" data-ir="${k}" style="cursor:pointer"><div class="ds-num-md" id="fbh-v-${k}">—</div><div class="ds-lbl-sm" id="fbh-v-${k}-t" style="margin-top:6px">${tituloVence(k, false, new Set())}</div></div>`).join('')}
       </div>
       <div id="fbh-prioridad"></div>
       <div style="font-size:12px;color:var(--text-3);margin:0 4px 6px" id="fbh-aviso"></div>
@@ -984,9 +979,10 @@ export function initHomeTecnico(container, session) {
     const q = id => container.querySelector(id);
     if (cerradasHoy) {
       const n = cerradasHoy.length;
-      q('#fbh-frac').innerHTML = `${n}<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${meta}</span>`;
-      q('#fbh-bar').style.width = Math.min(100, Math.round(n / meta * 100)) + '%';
-      q('#fbh-sub').textContent = n >= meta ? 'Meta alcanzada' : `Faltan ${meta - n} para la meta`;
+      const pc = Math.min(100, Math.round(n / meta * 100));
+      q('#fbh-frac').textContent = `${n} / ${meta}`;
+      q('#fbh-gauge').style.setProperty('--p', pc);
+      q('#fbh-sub').textContent = n >= meta ? 'Meta alcanzada' : `Vas al ${pc}% · faltan ${meta - n} para la meta`;
       const res = { factible: ['ok', 'Factible'], no_factible: ['crit', 'No factible'] };
       q('#fbh-hoy').innerHTML = n ? `<div class="flex-col gap-8">${cerradasHoy
         .slice().sort((a, b) => (aFecha(b.fechaHecha) || 0) - (aFecha(a.fechaHecha) || 0))
@@ -1014,18 +1010,18 @@ export function initHomeTecnico(container, session) {
       ['hoy', 'manana', 'vencida'].forEach(k => {
         const el = q('#fbh-v-' + k);
         el.textContent = c[k];
-        el.style.color = c[k] ? VENCE[k].color : 'var(--text-4)';
+        el.style.color = c[k] ? 'var(--text)' : 'var(--text-4)';
       });
       // Aviso de prioridad: lo que vence hoy primero
       const partes = [
-        c.hoy && `<b style="color:${VENCE.hoy.color}">${c.hoy} ${c.hoy === 1 ? 'vence' : 'vencen'} hoy</b>`,
-        c.manana && `<b style="color:${VENCE.manana.color}">${c.manana} ${tituloVence('manana', c.manana === 1, cfg.festivosSet).toLowerCase()}</b>`,
-        c.vencida && `<b style="color:${VENCE.vencida.color}">${c.vencida} ${c.vencida === 1 ? 'ya está vencida' : 'ya están vencidas'}</b>`,
+        c.hoy && `<span class="cm-pill ${VENCE.hoy.pill}">${c.hoy} ${c.hoy === 1 ? 'vence' : 'vencen'} hoy</span>`,
+        c.manana && `<span class="cm-pill ${VENCE.manana.pill}">${c.manana} ${tituloVence('manana', c.manana === 1, cfg.festivosSet).toLowerCase()}</span>`,
+        c.vencida && `<span class="cm-pill ${VENCE.vencida.pill}">${c.vencida} ${c.vencida === 1 ? 'ya está vencida' : 'ya están vencidas'}</span>`,
       ].filter(Boolean);
       q('#fbh-prioridad').innerHTML = partes.length ? `
-        <div class="ds-card" data-ir="${c.hoy ? 'hoy' : c.vencida ? 'vencida' : 'manana'}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;margin-bottom:10px;border-color:${(c.hoy ? VENCE.hoy : c.vencida ? VENCE.vencida : VENCE.manana).color}66">
-          <div style="color:${(c.hoy ? VENCE.hoy : c.vencida ? VENCE.vencida : VENCE.manana).color};flex-shrink:0;margin-top:1px">${svg(ICO.alerta, 18)}</div>
-          <div style="font-size:13px;line-height:1.5;color:var(--text-2)">${partes.join(' · ')}.<br><span style="color:var(--text-3)">${c.hoy ? 'Atiende primero las que vencen hoy.' : c.vencida ? 'Atiende las vencidas cuanto antes.' : `Planifícalas para ${cuandoProximoHabil(cfg.festivosSet)}.`} Toca para verlas.</span></div>
+        <div class="ds-card" data-ir="${c.hoy ? 'hoy' : c.vencida ? 'vencida' : 'manana'}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;margin-bottom:10px">
+          <div style="color:var(--tema-acento);flex-shrink:0;margin-top:1px">${svg(ICO.alerta, 18)}</div>
+          <div style="font-size:13px;line-height:1.5;color:var(--text-2)"><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${partes.join('')}</div><span style="color:var(--text-3)">${c.hoy ? 'Atiende primero las que vencen hoy.' : c.vencida ? 'Atiende las vencidas cuanto antes.' : `Planifícalas para ${cuandoProximoHabil(cfg.festivosSet)}.`} Toca para verlas.</span></div>
         </div>` : '';
       q('#fbh-prioridad').querySelectorAll('[data-ir]').forEach(el => el.onclick = () => { filtroPedido_ = el.dataset.ir; window.__router.navigateTo('factibilidades'); });
       if (foco) q('#fbh-aviso').innerHTML = avisoModo(foco);

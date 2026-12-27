@@ -181,8 +181,8 @@ export function anillo(pc, { size = 92, grosor = 9, color = '#fff', pista = 'rgb
   const c0 = size / 2, r = (size - grosor) / 2, L = 2 * Math.PI * r;
   const frac = Math.max(0, Math.min(1, pc || 0));
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="pd-anillo" role="img" aria-label="${esc(`${texto} ${sub}`.trim())}">
-    <circle cx="${c0}" cy="${c0}" r="${r}" fill="none" stroke="${pista}" stroke-width="${grosor}"/>
-    ${frac > 0 ? `<circle cx="${c0}" cy="${c0}" r="${r}" fill="none" stroke="${color}" stroke-width="${grosor}" stroke-linecap="round" stroke-dasharray="${(L * frac).toFixed(2)} ${L.toFixed(2)}" transform="rotate(-90 ${c0} ${c0})"/>` : ''}
+    <circle class="pd-an-pista" cx="${c0}" cy="${c0}" r="${r}" fill="none" stroke="${pista}" stroke-width="${grosor}"/>
+    ${frac > 0 ? `<circle class="pd-an-prg" cx="${c0}" cy="${c0}" r="${r}" fill="none" stroke="${color}" stroke-width="${grosor}" stroke-linecap="round" stroke-dasharray="${(L * frac).toFixed(2)} ${L.toFixed(2)}" transform="rotate(-90 ${c0} ${c0})"/>` : ''}
     <text x="${c0}" y="${sub ? c0 + 2 : c0 + 7}" text-anchor="middle" class="pd-anillo-v" style="font-size:${Math.round(size * 0.23)}px">${esc(texto)}</text>
     ${sub ? `<text x="${c0}" y="${c0 + 17}" text-anchor="middle" class="pd-anillo-s">${esc(sub)}</text>` : ''}
   </svg>`;

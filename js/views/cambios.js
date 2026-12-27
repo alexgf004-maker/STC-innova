@@ -66,10 +66,6 @@ function esDeHoy(ts) {
   const h = new Date(); h.setHours(0, 0, 0, 0);
   return f >= h;
 }
-function fechaHoyTxt() {
-  const t = new Date().toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' });
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
 // Estado legible de una orden (para las pastillas)
 function estadoOrden(o) {
   if (o.estadoCampo === 'aprobada')    return { t: 'Confirmada',  c: 'ok' };
@@ -655,20 +651,12 @@ function renderResumenTecnico() {
 
   content.innerHTML = `
     <div class="anim-up">
-      <div class="ds-pcard cm" style="margin-bottom:16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div class="ds-pcard-lbl">Meta del día</div>
-          <div class="ds-pcard-badge">${esc(pareja_ || 'Cambios')}</div>
-        </div>
-        <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${hechasHoy.length}<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${META_DIARIA}</span></div>
-        <div class="ds-bar on-grad" style="margin-top:14px"><i style="width:${pct}%;background:#fff"></i></div>
-        <div style="font-size:12px;color:rgba(255,255,255,.8);margin-top:9px">${hechasHoy.length >= META_DIARIA ? 'Meta alcanzada' : `Faltan ${META_DIARIA - hechasHoy.length} para la meta`} · ${fechaHoyTxt()}</div>
-      </div>
-
-      <div class="ds-mini" style="margin-bottom:16px">
-        <div class="ds-m"><div class="ds-num-md" style="color:#22c55e">${hechasHoy.length}</div><div class="ds-lbl-sm" style="margin-top:6px">Hechas hoy</div></div>
-        <div class="ds-m"><div class="ds-num-md" style="color:#fbbf24">${visitasHoy.length}</div><div class="ds-lbl-sm" style="margin-top:6px">Visitas hoy</div></div>
-        <div class="ds-m" style="cursor:pointer" onclick="window.__cambios.irAOrdenes('pendientes')"><div class="ds-num-md">${pendientes.length}</div><div class="ds-lbl-sm" style="margin-top:6px">Pendientes</div></div>
+      <!-- Rediseño: los mismos 4 números del panel, sin tarjeta de color -->
+      <div class="pa-kpis">
+        <div class="pa-kpi"><small>Meta del día</small><b>${hechasHoy.length}<span> / ${META_DIARIA}</span></b><div class="pa-kpi-bar"><i style="width:${pct}%"></i></div></div>
+        <div class="pa-kpi"><small>Visitas hoy</small><b>${visitasHoy.length}</b><span class="pa-kpi-s">Para volver a pasar</span></div>
+        <div class="pa-kpi" onclick="window.__cambios.irAOrdenes('pendientes')"><small>Pendientes</small><b>${pendientes.length}</b><span class="pa-kpi-s">${esc(pareja_ || '')}</span></div>
+        <div class="pa-kpi ${urgentes.length ? 'warn' : ''}" onclick="window.__cambios.irAOrdenes('pendientes')"><small>Urgentes</small><b>${urgentes.length}</b><span class="pa-kpi-s">${urgentes.length ? 'Hazlas primero' : 'Ninguna'}</span></div>
       </div>
 
       ${urgentes.length || bloqueadas.length ? `

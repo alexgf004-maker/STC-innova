@@ -69,19 +69,12 @@ function renderTecnico(container, session, esInicio) {
       <div id="mnt-formatos"></div>
       <div id="mnt-firmas"></div>
       <div id="mnt-revision"></div>
-      <div class="ds-pcard mn" style="margin-bottom:16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
-          <div>
-            <div style="font-size:18px;font-weight:700;color:#fff;line-height:1.1">${esc(session.displayName)}</div>
-            <div style="font-size:13px;color:rgba(255,255,255,.78);margin-top:3px">Mantenimiento no eléctrico</div>
-          </div>
-          <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
-        </div>
-        <div class="ds-pcard-lbl" style="margin-bottom:4px">Jornada de hoy</div>
-        <div id="mnt-hoy" style="font-size:24px;font-weight:500;letter-spacing:-.01em;line-height:1.15;color:#fff">Cargando…</div>
-        <div id="mnt-hoy-sub" style="font-size:12px;color:rgba(255,255,255,.78);margin-top:6px"></div>
-        <div style="height:1px;background:rgba(255,255,255,.16);margin:16px 0 14px"></div>
-        <button class="mn-btn-blanco" id="mnt-accion" disabled>Cargando…</button>
+      <!-- Mi día (rediseño): la jornada de hoy y su botón -->
+      <div class="md-hero" style="margin-bottom:16px">
+        <div class="md-lbl">Jornada de hoy · Mantenimiento</div>
+        <div id="mnt-hoy" class="mnt-hoy-t">Cargando…</div>
+        <div id="mnt-hoy-sub" class="md-sub"></div>
+        <button class="md-seguir" id="mnt-accion" style="margin-top:16px" disabled>Cargando…</button>
       </div>
       <div id="mnt-cola"></div>
       <div class="ds-sec" style="display:flex;align-items:center">${esInicio ? 'Tus últimas jornadas' : 'Tus jornadas'}
@@ -169,7 +162,7 @@ function renderTecnico(container, session, esInicio) {
     if (revisiones === null) return;
     if (!revisiones.length) {
       el.innerHTML = `<div class="mn-revision-card pend" id="mnt-rev-ir">
-        <span style="color:#fbbf24">${svg(ICO.camion, 22)}</span>
+        <span style="color:var(--tema-acento)">${svg(ICO.camion, 22)}</span>
         <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:var(--text)">Revisión del vehículo pendiente</div>
           <div style="font-size:12px;color:var(--text-3)">Antes de salir. Sin ella no se puede iniciar la jornada.</div></div>
         <span class="estado-badge warn">Revisar</span></div>`;
@@ -179,7 +172,7 @@ function renderTecnico(container, session, esInicio) {
     el.innerHTML = revisiones.map(r => {
       const f = fallasRevision(r).length, faltan = faltanFirmas(r), yoFalto = faltan.some(p => p.uid === session.uid);
       return `<div class="mn-revision-card ${faltan.length ? 'pend' : 'ok'}" data-rev="${esc(r.id)}" style="margin-bottom:8px">
-        <span style="color:${faltan.length ? '#fbbf24' : '#86efac'}">${svg(ICO.camion, 22)}</span>
+        <span style="color:var(--tema-acento)">${svg(ICO.camion, 22)}</span>
         <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:var(--text)">Vehículo ${esc(r.vehiculo)} revisado</div>
           <div style="font-size:12px;color:var(--text-3)">${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}${f ? ` · <span style="color:#fca5a5">${f} en "No"</span>` : ''}${faltan.length && !yoFalto ? ` · falta: ${faltan.map(p => esc(p.nombre)).join(', ')}` : ''}</div></div>
         <span class="estado-badge ${faltan.length ? 'warn' : 'ok'}">${yoFalto ? 'Firmar' : faltan.length ? 'Faltan firmas' : 'Ver'}</span>

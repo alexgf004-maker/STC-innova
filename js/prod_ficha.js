@@ -128,7 +128,7 @@ export function pintarFicha(cuerpo, ctx) {
 
   cuerpo.innerHTML = `
     ${volver}
-    <div class="ds-pcard ${a.clase} pd-ficha-cab">
+    <div class="ds-pcard neutro pd-ficha-cab">
       <div class="pd-ficha-top">
         <div class="pd-avatar">${esc(iniciales(nombre))}</div>
         <div style="flex:1;min-width:0">
