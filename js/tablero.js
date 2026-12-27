@@ -105,7 +105,7 @@ export function crearTablero(container, o = {}) {
       const lbl = `<div class="tb-lbl">${esc(o.etiqueta || 'Meta de hoy')}</div>`;
       el.innerHTML = partes.length > 1
         ? `${lbl}<div class="tb-dos">${partes.map(p => `<div>${arco(p.n, p.meta)}<div class="tb-s">${esc(p.nombre)}</div></div>`).join('')}</div><div class="tb-t">${esc(titulo)}</div>${l}`
-        : `${lbl}<div class="tb-una">${arco(partes[0].n, partes[0].meta)}<div class="tb-t">${esc(titulo)}</div>${l}</div>`;
+        : `<div class="tb-una">${arco(partes[0].n, partes[0].meta)}<div>${lbl}<div class="tb-t">${esc(titulo)}</div>${l}</div></div>`;
       // Con quién va: nombres grandes
       if (con) el.innerHTML += `<div class="tb-con"><div class="tb-lbl">Hoy vas con</div>${con.length
         ? `<div class="tb-gente">${con.map(x => `<div><i>${esc(iniciales(x))}</i><b>${esc(x)}</b></div>`).join('')}</div>`
