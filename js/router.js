@@ -257,27 +257,17 @@ export async function navigateTo(tabId, _esRegreso) {
 }
 
 // Tema por área: el fondo, las tarjetas, el menú y los botones toman el color
-// del área (ver "TEMA POR ÁREA" en styles.css). El técnico lo lleva en todas
-// sus pantallas; la oficina solo dentro de cada área (inicio, áreas, bodega y
-// usuarios quedan con el azul de la marca).
-const AREA_POR_TAB = {
-  cambios: 'cm', mapa: 'cm',
-  caracterizacion: 'cr', caracterizacion_mapa: 'cr',
-  ami: 'am', ami_mapa: 'am',
-  reclamos: 'rc',
-  factibilidades: 'fb', factibilidades_mapa: 'fb',
-  mantenimiento: 'mn',
-  revisiones: 'cm',
-};
+// del área (ver "TEMA POR ÁREA" en styles.css). Solo el técnico lo lleva; la
+// oficina queda siempre con el azul de la marca.
 // Pantallas que piden la revisión de vehículo del día (según el área, ver revision_vehiculo.js)
 const TABS_CON_REVISION = ['cambios', 'mapa', 'caracterizacion', 'caracterizacion_mapa', 'reclamos', 'factibilidades', 'factibilidades_mapa'];
 const AREA_TECNICO = { CAMBIOS: 'cm', Caracterizacion: 'cr', AMI: 'am', Reclamos: 'rc', Factibilidades: 'fb', Mantenimiento: 'mn' };
 
 function aplicarTemaArea(tabId) {
   const s = currentSession || {};
-  const area = s.role === 'tecnico'
-    ? AREA_TECNICO[s.asignacionActual?.area] || null
-    : AREA_POR_TAB[tabId] || null;
+  // Rediseño: el técnico ve el color de su área; la oficina, siempre el azul
+  // de la marca (también dentro de las pantallas de cada área).
+  const area = s.role === 'tecnico' ? AREA_TECNICO[s.asignacionActual?.area] || null : null;
   if (area) document.body.dataset.area = area;
   else delete document.body.dataset.area;
   const meta = document.querySelector('meta[name="theme-color"]');

@@ -280,7 +280,7 @@ export async function init(container, session) {
   container.scrollTop = 0;
 
   const tabs = esAdmin_
-    ? [['panel', 'Panel'], ['instalacion', 'Instalación'], ['retiro', 'Retiro']]
+    ? [['panel', 'Panel'], ['instalacion', 'Instalación'], ['retiro', 'Retiro'], ['gestion', 'Gestión']]
     : [['resumen', 'Resumen'], ['instalacion', 'Instalación'], ['retiro', 'Retiro']];
 
   container.innerHTML = `
@@ -608,6 +608,7 @@ function render() {
   res.style.display = ''; lista.style.display = '';
   res.innerHTML = ''; lista.innerHTML = '';
   if (pestana_ === 'panel') renderPanel();
+  else if (pestana_ === 'gestion') renderGestionCrc();
   else if (pestana_ === 'resumen') renderResumenTec();
   else if (pestana_ === 'retiro') renderRetiros();
   else renderInstalaciones();
@@ -657,31 +658,42 @@ function renderPanel() {
     retiros_.some(retFalta) ? (() => { const n = retiros_.filter(retFalta).length; return filaC('warn', ICO_C.check, `${n} retiro${n > 1 ? 's' : ''}, falta revisar`, 'Revisar por día o todos (salen del mapa)', 'conf-ret'); })() : '',
   ].join('');
 
+  const nRetFalta = retiros_.filter(retFalta).length;
+  const meta = META_CARACT.instalaciones;
   el.innerHTML = `
-    <div class="ds-pcard cr" style="margin-bottom:22px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div class="ds-pcard-lbl">Instalaciones hoy</div>
-        <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
-      </div>
-      <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${instHoy}${nombres.length ? `<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${nombres.length * META_CARACT.instalaciones}</span>` : ''}</div>
-      <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:8px">${nombres.length ? `${retHoy} retiro${retHoy !== 1 ? 's' : ''} hoy · meta ${META_CARACT.instalaciones} instalaciones por pareja` : 'Aún no hay parejas con puntos asignados'}</div>
-      ${nombres.length ? `
-      <div style="height:1px;background:rgba(255,255,255,.2);margin:14px 0 12px"></div>
-      <div class="flex-col" style="gap:12px">
-        ${nombres.map(p => {
-          const d = parejas[p];
-          return `
-          <div>
-            <div style="display:flex;align-items:baseline;gap:8px">
-              <span style="font-size:13px;font-weight:600;color:#fff">${escapeHtml(p)}</span>
-              <span style="font-size:11.5px;color:rgba(255,255,255,.75);flex:1">${d.ret ? `${d.ret} retiro${d.ret > 1 ? 's' : ''}` : ''}</span>
-              <span style="font-size:14px;font-weight:700;color:#fff">${d.inst}<span style="font-size:11px;font-weight:500;color:rgba(255,255,255,.7)"> / ${META_CARACT.instalaciones}</span></span>
-            </div>
-            <div class="ds-bar on-grad" style="margin-top:6px;height:5px"><i style="width:${Math.min(100, Math.round(d.inst / META_CARACT.instalaciones * 100))}%;background:#fff"></i></div>
-          </div>`;
-        }).join('')}
-      </div>` : ''}
+    <!-- Panel C (rediseño): 4 números + una tarjeta por pareja, igual que Cambios -->
+    <div class="pa-kpis">
+      <div class="pa-kpi"><small>Instalaciones hoy</small><b>${instHoy}${nombres.length ? `<span> / ${nombres.length * meta}</span>` : ''}</b><div class="pa-kpi-bar"><i style="width:${nombres.length ? Math.min(100, Math.round(instHoy / (nombres.length * meta) * 100)) : 0}%"></i></div></div>
+      <div class="pa-kpi"><small>Retiros hoy</small><b>${retHoy}</b><span class="pa-kpi-s">${noPudo ? `${noPudo} no se pudo` : 'Sin problemas'}</span></div>
+      <div class="pa-kpi ${faltaRevisar.length + nRetFalta ? 'warn' : ''}" data-accion="${faltaRevisar.length ? 'confirmar' : nRetFalta ? 'conf-ret' : ''}"><small>Falta revisar</small><b>${faltaRevisar.length + nRetFalta}</b><span class="pa-kpi-s">${faltaRevisar.length + nRetFalta ? `${faltaRevisar.length} inst. · ${nRetFalta} retiros` : 'Al día'}</span></div>
+      <div class="pa-kpi" data-accion="mapa"><small>Por hacer</small><b>${porHacer}</b><span class="pa-kpi-s">${sinAsignar ? `${sinAsignar} sin asignar` : 'Todo asignado'}</span></div>
     </div>
+
+    <div class="ds-sec" style="display:flex;align-items:center">Parejas en campo
+      <span style="margin-left:auto;font-size:11px;font-weight:600;color:var(--text-3);text-transform:none;letter-spacing:0">Meta ${meta} instalaciones por pareja</span>
+    </div>
+    ${nombres.length ? `<div class="pa-parejas">
+      ${nombres.map(p => {
+        const d = parejas[p], pc = meta ? Math.min(100, Math.round(d.inst / meta * 100)) : 0;
+        const falta = ordenes_.filter(o => o.pareja === p && o.estado === 'por_confirmar').length;
+        const pend = ordenes_.filter(o => o.pareja === p && esPorHacer(o)).length + retiros_.filter(r => r.pareja === p && !retHecho(r)).length;
+        return `
+        <div class="pa-par">
+          <div class="pa-par-cab">
+            <div class="pa-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="md-trk" cx="50" cy="50" r="42" pathLength="100"/><circle class="md-prg" cx="50" cy="50" r="42" pathLength="100" style="--p:${pc}"/></svg><b>${d.inst}<small>/${meta}</small></b></div>
+            <div style="min-width:0;flex:1">
+              <div class="pa-par-t">${escapeHtml(p)}</div>
+              <div class="pa-par-s">${d.ret} retiro${d.ret !== 1 ? 's' : ''} hoy · ${d.asign} puntos asignados</div>
+              <div class="pa-par-pills">${falta ? `<span class="cm-pill warn">${falta} falta revisar</span>` : ''}<span class="cm-pill muted">${pend} por hacer</span></div>
+            </div>
+          </div>
+          <div class="pa-par-acc">
+            ${falta ? `<button class="cm-btn marca" data-par-rev="${escapeHtml(p)}">Revisar ${falta}</button>` : ''}
+            <button class="cm-btn" data-accion="mapa">Ver en el mapa</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>` : `<div class="ds-card" style="margin-bottom:22px;font-size:13px;color:var(--text-3)">Aún no hay parejas con puntos asignados.</div>`}
 
     <div class="ds-sec">Para revisar</div>
     <div class="cm-lista" style="margin-bottom:22px">
@@ -692,7 +704,7 @@ function renderPanel() {
     <div class="ds-card" style="margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
         <div class="ds-num-md">${listas}<span style="font-size:14px;font-weight:500;color:var(--text-3)"> / ${total} instalaciones listas</span></div>
-        <div style="font-size:15px;font-weight:600;color:var(--cr-light)">${total ? Math.round(listas / total * 100) : 0}%</div>
+        <div style="font-size:15px;font-weight:600;color:var(--text-2)">${total ? Math.round(listas / total * 100) : 0}%</div>
       </div>
       <div class="cm-seg">
         <i style="width:${seg(listas)}%;background:#22c55e"></i>
@@ -713,7 +725,7 @@ function renderPanel() {
     <div class="ds-card">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
         <div class="ds-num-md">${ret}<span style="font-size:14px;font-weight:500;color:var(--text-3)"> / ${retiros_.length} retiros</span></div>
-        <div style="font-size:15px;font-weight:600;color:#f59e0b">${Math.round(ret / retiros_.length * 100)}%</div>
+        <div style="font-size:15px;font-weight:600;color:var(--text-2)">${Math.round(ret / retiros_.length * 100)}%</div>
       </div>
       <div class="cm-seg">
         <i style="width:${s2(ret)}%;background:#22c55e"></i>
@@ -733,6 +745,7 @@ function renderPanel() {
     else if (a === 'mapa') window.__router.navigateTo('caracterizacion_mapa');
     else if (a === 'nopudo') { filtroRet_ = 'nopudo'; setPestana('retiro'); }
   });
+  el.querySelectorAll('[data-par-rev]').forEach(b => b.onclick = () => { parejaF_ = b.dataset.parRev; abrirConfirmarCrc('o'); });
 }
 
 // ── Resumen del técnico ──
@@ -1039,9 +1052,90 @@ function renderConfirmarCrc() {
     : confirmarDesdeLista(b.dataset.uno));
 }
 
+// ── Gestión (rediseño B "Confirmar primero"): revisar con casillas a la izquierda,
+// herramientas y reportes al lado. Mismo diseño que la Gestión de Cambios.
+let geTipo_ = 'o';
+function renderGestionCrc() {
+  const el = container_.querySelector('#crc-resumen');
+  const esRet = geTipo_ === 'r';
+  const fechaDe = x => esRet ? x.fechaHecho : x.fechaHecha;
+  const lista = (esRet ? retiros_.filter(retFalta) : ordenes_.filter(o => o.estado === 'por_confirmar'))
+    .sort((a, b) => (fechaDe(b)?.seconds || 0) - (fechaDe(a)?.seconds || 0));
+  const porDia = {};
+  lista.forEach(x => { const k = claveDia(fechaDe(x)) || 'sin-fecha'; (porDia[k] = porDia[k] || []).push(x); });
+  const grupos = Object.keys(porDia).sort().reverse().map(k => ({ fecha: k === 'sin-fecha' ? 'Sin fecha' : etiquetaDia(k), items: porDia[k] }));
+  const nInst = ordenes_.filter(o => o.estado === 'por_confirmar').length, nRet = retiros_.filter(retFalta).length;
+  const hora = ts => ts?.toDate ? ts.toDate().toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' }) : '';
+  const titulo = x => esRet ? (x.nombre || 'NC ' + (x.nc || '—')) : (x.titular?.nombre || 'NC ' + (x.ncTitular || '—'));
+  const detalle = x => esRet
+    ? (x.estado === 'retirado' ? 'Retirado' : 'No se pudo' + (x.motivo ? ': ' + x.motivo : ''))
+    : (x.logranoEn ? 'Hecha en ' + LOGRO_LABEL[x.logranoEn] : 'Sin lograr');
+  const herr = (id, ico, t, d) => `<button class="ge-herr" data-herr="${id}"><span class="ge-herr-ic">${svgC(ico, 18)}</span><span><b>${t}</b><small>${d}</small></span></button>`;
+  el.innerHTML = `
+    <div class="ge-grid">
+      <div class="ge-conf ds-card">
+        <div class="area-tabs" style="margin-bottom:12px">
+          <button class="area-tab ${esRet ? '' : 'active cr'}" data-ge-tipo="o">Instalaciones${nInst ? ` · ${nInst}` : ''}</button>
+          <button class="area-tab ${esRet ? 'active cr' : ''}" data-ge-tipo="r">Retiros${nRet ? ` · ${nRet}` : ''}</button>
+        </div>
+        <div class="ge-conf-cab">
+          <div><b>Falta revisar</b><small>${lista.length ? `${lista.length} de ${grupos.length} día${grupos.length > 1 ? 's' : ''}` : 'Nada esperando revisión'}</small></div>
+          ${lista.length ? `<button class="cm-btn marca" id="ge-btn-conf">${svgC(ICO_C.check, 15)} ${esRet ? 'Revisar' : 'Marcar listas'} <span id="ge-n">${lista.length}</span></button>` : ''}
+        </div>
+        ${lista.length ? grupos.map((g, i) => `
+          <div class="ge-dia">
+            <label class="ge-dia-cab"><input type="checkbox" class="ge-chk-dia" data-g="${i}" checked><span>${escapeHtml(g.fecha)}</span><small>${g.items.length}</small></label>
+            ${g.items.map(x => `
+              <label class="ge-fila">
+                <input type="checkbox" class="ge-chk" data-g="${i}" value="${escapeHtml(x.id)}" checked>
+                <span class="ge-fila-tx"><b>${escapeHtml(titulo(x))}</b><small>${escapeHtml(detalle(x))}${x.hechaPor || x.hechoPor ? ' · ' + escapeHtml(x.hechaPor || x.hechoPor) : ''}</small></span>
+                <span class="cm-pill muted">${escapeHtml((x.pareja || '').replace('Pareja ', 'P'))}</span>
+                <span class="ge-h">${hora(fechaDe(x))}</span>
+              </label>`).join('')}
+          </div>`).join('') : `<div class="ge-vacio">${svgC(ICO_C.check, 28)}<b>¡Todo revisado!</b><span>${esRet ? 'Cuando las parejas registren retiros aparecen aquí.' : 'Cuando las parejas marquen instalaciones aparecen aquí.'}</span></div>`}
+      </div>
+      <div class="ge-col">
+        <div class="ge-sec">Herramientas</div>
+        ${herr('crc-a-cargar', ICO_C.subir, 'Cargar órdenes del día', 'Excel de instalaciones de DELSUR')}
+        ${herr('crc-a-retiros', ICO_C.subir, 'Subir retiros', 'Excel con los puntos de retiro')}
+        ${herr('crc-a-bdth', ICO_C.check, 'Completar BDTH', 'Agregar datos que faltan a los puntos')}
+        ${herr('crc-mapa', ICO_C.mapa, 'Ver el mapa', 'Todas las parejas')}
+        <div class="ge-sec">Excel</div>
+        ${herr('crc-a-excel', ICO_C.bajar, 'Trazabilidad por día', 'Instalaciones del día que elijas')}
+        ${herr('crc-a-excel-ret', ICO_C.bajar, 'Excel de retiros', 'Todos los retiros con su estado')}
+      </div>
+    </div>`;
+  el.querySelectorAll('[data-ge-tipo]').forEach(b => b.onclick = () => { geTipo_ = b.dataset.geTipo; renderGestionCrc(); });
+  el.querySelectorAll('[data-herr]').forEach(b => b.onclick = () => container_.querySelector('#' + b.dataset.herr)?.click());
+  const cuerpo = el.querySelector('.ge-conf');
+  const contar = () => {
+    const n = cuerpo.querySelectorAll('.ge-chk:checked').length;
+    const t = cuerpo.querySelector('#ge-n'); if (t) t.textContent = n;
+    const b = cuerpo.querySelector('#ge-btn-conf'); if (b) b.disabled = !n;
+    cuerpo.querySelectorAll('.ge-chk-dia').forEach(d => {
+      const hijos = [...cuerpo.querySelectorAll(`.ge-chk[data-g="${d.dataset.g}"]`)];
+      const m = hijos.filter(h => h.checked).length;
+      d.checked = m === hijos.length; d.indeterminate = m > 0 && m < hijos.length;
+    });
+  };
+  cuerpo.addEventListener('change', e => {
+    if (e.target.classList.contains('ge-chk-dia')) cuerpo.querySelectorAll(`.ge-chk[data-g="${e.target.dataset.g}"]`).forEach(h => { h.checked = e.target.checked; });
+    contar();
+  });
+  const btn = cuerpo.querySelector('#ge-btn-conf');
+  if (btn) btn.onclick = async () => {
+    const ids = new Set([...cuerpo.querySelectorAll('.ge-chk:checked')].map(c => c.value));
+    const sel = lista.filter(x => ids.has(x.id));
+    if (!sel.length) return;
+    if (!confirm(esRet ? `¿Marcar como revisados ${sel.length} retiro${sel.length > 1 ? 's' : ''}? Saldrán del mapa.` : `¿Marcar como listas ${sel.length} instalaci${sel.length > 1 ? 'ones' : 'ón'}?`)) return;
+    btn.disabled = true;
+    await confirmarLoteCrc(null, sel, esRet);
+  };
+}
+
 // i: índice del día (-1 = todos) en la hoja abierta; o una lista directa de retiros
-async function confirmarLoteCrc(i, directa = null) {
-  const esRet = directa ? true : confTipo_ === 'r';
+async function confirmarLoteCrc(i, directa = null, retForzado = null) {
+  const esRet = directa ? (retForzado ?? true) : confTipo_ === 'r';
   const lista = directa || (i === -1 ? confGruposCrc_.flatMap(g => g.items) : (confGruposCrc_[i]?.items || []));
   if (!lista.length) return;
   if (!directa) {

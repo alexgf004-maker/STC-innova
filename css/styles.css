@@ -556,14 +556,9 @@ body {
   border: 1px solid rgba(130,165,225,.12);
   box-shadow: 0 20px 44px -14px rgba(0,0,0,.95);
 }
-/* Color de acento por área (--nav-acc) y su tinte (--nav-tint) */
-.nav-item          { --nav-acc: var(--cm-light);  --nav-tint: rgba(45,212,191,.16); }
-.nav-item.otc      { --nav-acc: var(--otc-light); --nav-tint: rgba(96,165,250,.16); }
-.nav-item.cr       { --nav-acc: var(--cr-light);  --nav-tint: rgba(239,68,68,.16); }
-.nav-item.am       { --nav-acc: var(--am-light);  --nav-tint: rgba(139,92,246,.18); }
-.nav-item.fb       { --nav-acc: var(--fb-light);  --nav-tint: rgba(236,72,153,.16); }
-.nav-item.rc       { --nav-acc: var(--rc-light);  --nav-tint: rgba(251,191,36,.16); }
-.nav-item.bod      { --nav-acc: var(--bod-light); --nav-tint: rgba(139,92,246,.16); }
+/* Acento del menú (rediseño): un solo color por pantalla, el del tema
+   (azul en la oficina, el del área en el técnico), no uno por botón. */
+.nav-item { --nav-acc: var(--tema-acento); --nav-tint: color-mix(in srgb, var(--tema-acento) 16%, transparent); }
 .nav-item {
   flex: 1; min-width: 0; height: 56px;
   border-radius: 16px;
@@ -2841,7 +2836,6 @@ body[data-area="fb"] {           /* Factibilidades: rosa */
 
 /* ── Mantenimiento no eléctrico (mn, terracota): mismos usos que fb ── */
 :root { --mn-light: #fb8c5a; --mn-glass: rgba(234,108,58,.12); --mn-border: rgba(234,108,58,.34); --mn-osc: #7c2d12; }
-.nav-item.mn       { --nav-acc: var(--mn-light);  --nav-tint: rgba(234,108,58,.16); }
 .welcome-card.mn   { background: var(--mn-glass);  border-color: var(--mn-border);  color: var(--mn-light); }
 .stat-chip.mn-accent     { border-color: var(--mn-border); background: var(--mn-glass); }
 .stat-chip.mn-accent .val { color: var(--mn-light); }
@@ -3860,7 +3854,10 @@ body.con-credencial .btn-login { background: var(--marca); box-shadow: var(--mar
 .pa-kpi small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
 .pa-kpi b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin-top: 6px; color: var(--text); }
 .pa-kpi b span { font-size: 15px; font-weight: 500; color: var(--text-3); letter-spacing: 0; }
-.pa-kpi.warn b { color: var(--warn-light); }
+.pa-kpi.warn b { color: var(--text); }
+/* El estado va en un punto pequeño junto a la etiqueta, no en el número grande */
+.pa-kpi.warn small::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn-light); margin-left: 6px; vertical-align: middle; }
+.pa-par-acc .fb-modo { margin: 0; }
 .pa-kpi-s { display: block; font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
 .pa-kpi-bar { height: 5px; border-radius: 99px; background: rgba(var(--w),.08); margin-top: 8px; overflow: hidden; }
 .pa-kpi-bar i { display: block; height: 100%; border-radius: 99px; background: var(--tema-acento); }

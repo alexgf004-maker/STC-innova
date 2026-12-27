@@ -279,8 +279,6 @@ function resumenTecnicos() {
 
 function renderPanel(cont) {
   const sinAsignar = ordenes_.filter(o => !o.asignadoUid);
-  const n = { verde: 0, amarillo: 0, rojo: 0 };
-  ordenes_.forEach(o => { const c = sem(o).color; if (c) n[c]++; });
   // Prioridad: por cada vencimiento, cuántas tiene cada técnico
   const nv = { hoy: 0, manana: 0, vencida: 0 }, porTec = { hoy: new Map(), manana: new Map(), vencida: new Map() };
   ordenes_.forEach(o => {
@@ -293,13 +291,13 @@ function renderPanel(cont) {
     m.get(k).n++;
   });
   const prioridad = ['hoy', 'manana', 'vencida'].filter(k => nv[k]).map(k => `
-    <div class="cm-fila" style="flex-wrap:wrap;row-gap:8px;cursor:default;box-shadow:inset 3px 0 0 ${VENCE[k].color}">
+    <div class="cm-fila" style="flex-wrap:wrap;row-gap:8px;cursor:default">
       <div style="flex:1;min-width:0;cursor:pointer" data-ir="${k}">
-        <div class="cm-fila-t" style="color:${VENCE[k].color}">${nv[k]} ${tituloVence(k, nv[k] === 1).toLowerCase()}</div>
+        <div class="cm-fila-t"><span class="cm-pill ${VENCE[k].pill}" style="margin-right:6px">${nv[k]}</span>${tituloVence(k, nv[k] === 1)}</div>
         <div class="cm-fila-s">${VENCE[k].sub}</div>
       </div>
       <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px">
-        ${[...porTec[k].values()].sort((a, b) => b.n - a.n).map(t => `<button class="filter-chip" data-ir="${k}" data-tecir="${esc(t.uid || 'sin')}" style="margin:0;${t.uid ? '' : 'color:#fbbf24'}">${esc(t.nombre)} · ${t.n}</button>`).join('')}
+        ${[...porTec[k].values()].sort((a, b) => b.n - a.n).map(t => `<button class="filter-chip" data-ir="${k}" data-tecir="${esc(t.uid || 'sin')}" style="margin:0">${esc(t.nombre)} · ${t.n}</button>`).join('')}
       </div>
     </div>`).join('');
   const proximos = cfg_.festivos.filter(f => f >= claveDia(new Date()));
@@ -310,17 +308,11 @@ function renderPanel(cont) {
   const prom = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1) : '—';
 
   cont.innerHTML = `
-    <div class="ds-pcard fb" style="margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div class="ds-pcard-lbl">Vencidas · más de 5 días hábiles</div>
-        <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
-      </div>
-      <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${n.rojo}<span style="font-size:18px;color:rgba(255,255,255,.7)"> de ${ordenes_.length} pendientes</span></div>
-      <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:8px">${hoyTotal} cerrada${hoyTotal !== 1 ? 's' : ''} hoy${sinAsignar.length ? ` · ${sinAsignar.length} sin asignar` : ''}</div>
-    </div>
-    <div class="ds-mini" style="margin-bottom:${prioridad ? 14 : 22}px">
+    <!-- Panel C (rediseño): 4 números + una tarjeta por técnico -->
+    <div class="pa-kpis">
+      <div class="pa-kpi"><small>Cerradas hoy</small><b>${hoyTotal}${filas.length ? `<span> / ${filas.length * meta}</span>` : ''}</b><div class="pa-kpi-bar"><i style="width:${filas.length ? Math.min(100, Math.round(hoyTotal / (filas.length * meta) * 100)) : 0}%"></i></div></div>
       ${['hoy', 'manana', 'vencida'].map(k => `
-        <div class="ds-m" data-ir="${k}" style="cursor:pointer"><div class="ds-num-md" style="color:${nv[k] ? VENCE[k].color : 'var(--text-4)'}">${nv[k]}</div><div class="ds-lbl-sm" style="margin-top:6px">${tituloVence(k)}</div></div>`).join('')}
+        <div class="pa-kpi ${nv[k] && k === 'vencida' ? 'warn' : ''}" data-ir="${k}"><small>${tituloVence(k)}</small><b>${nv[k]}</b><span class="pa-kpi-s">${k === 'vencida' ? `de ${ordenes_.length} pendientes` : VENCE[k].sub}</span></div>`).join('')}
     </div>
     ${prioridad ? `<div class="ds-sec" style="margin-top:0">Prioridad</div><div class="cm-lista" style="margin-bottom:22px">${prioridad}</div>` : ''}
 
@@ -347,35 +339,25 @@ function renderPanel(cont) {
       <span style="margin-left:auto;font-size:11px;font-weight:600;color:var(--text-3);text-transform:none;letter-spacing:0">Meta ${meta} al día</span>
     </div>
     ${filas.length ? `
-    <div class="cm-lista" style="margin-bottom:22px">
-      ${filas.map(f => `
-        <div class="cm-fila" data-tec="${esc(f.uid)}" style="flex-wrap:wrap;row-gap:0">
-          <div class="user-avatar fb" style="width:36px;height:36px;font-size:12px;flex-shrink:0">${esc(iniciales(f.nombre))}</div>
-          <div style="flex:1;min-width:0">
-            <div class="cm-fila-t">${esc(f.nombre)}</div>
-            <div class="cm-fila-s">${f.pend} pendiente${f.pend !== 1 ? 's' : ''} · prom. ${prom(f.dias)} días</div>
+    <div class="pa-parejas">
+      ${filas.map(f => { const pc = meta ? Math.min(100, Math.round(f.hoy / meta * 100)) : 0; return `
+        <div class="pa-par">
+          <div class="pa-par-cab">
+            <div class="pa-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="md-trk" cx="50" cy="50" r="42" pathLength="100"/><circle class="md-prg" cx="50" cy="50" r="42" pathLength="100" style="--p:${pc}"/></svg><b>${f.hoy}<small>/${meta}</small></b></div>
+            <div style="min-width:0;flex:1">
+              <div class="pa-par-t">${esc(f.nombre)}</div>
+              <div class="pa-par-s">${f.pend} pendiente${f.pend !== 1 ? 's' : ''} · prom. ${prom(f.dias)} días</div>
+              <div class="pa-par-pills">${['vencida', 'hoy', 'manana'].filter(k => f.vence[k]).map(k => `<span class="cm-pill ${VENCE[k].pill} fb-sem" data-tec="${esc(f.uid)}" data-color="${k}" style="cursor:pointer">${f.vence[k]} ${tituloVence(k, f.vence[k] === 1).toLowerCase()}</span>`).join('') || '<span class="cm-pill muted">Nada por vencer</span>'}</div>
+            </div>
           </div>
-          <div style="width:74px;flex-shrink:0;text-align:right">
-            <div style="font-size:15px;font-weight:700;color:${f.hoy >= meta ? '#22c55e' : 'var(--text)'}">${f.hoy}<span style="font-size:11px;font-weight:500;color:var(--text-3)"> / ${meta}</span></div>
-            ${barra(f.hoy, meta, f.hoy >= meta ? '#22c55e' : 'var(--fb-light)')}
-          </div>
-          <div style="flex-basis:100%;padding-left:48px;margin-top:8px">
+          ${f.pend ? `<div class="ds-bar" style="height:5px;margin:2px 0 12px;display:flex;overflow:hidden">${['verde', 'amarillo', 'rojo'].map(c => f[c] ? `<i style="width:${(f[c] / f.pend * 100).toFixed(1)}%;background:${SEMAFORO[c].color}"></i>` : '').join('')}</div>` : ''}
+          <div class="pa-par-acc">
+            <button class="cm-btn" data-tec-ver="${esc(f.uid)}">Ver sus órdenes</button>
             <button class="fb-modo ${cfg_.modoAtrasadas[f.uid] ? 'on' : ''}" data-modo="${esc(f.uid)}" title="Que solo vea sus atrasadas y las cercanas a ellas">
-              <span class="fb-modo-sw"></span>Solo atrasadas${cfg_.modoAtrasadas[f.uid] ? ' · activo' : ''}
+              <span class="fb-modo-sw"></span>Solo atrasadas
             </button>
           </div>
-          ${f.pend ? `
-          <div style="flex-basis:100%;padding-left:48px">
-            <div class="ds-bar" style="height:5px;margin-top:9px;display:flex;overflow:hidden">${['verde', 'amarillo', 'rojo'].map(c => f[c] ? `<i style="width:${(f[c] / f.pend * 100).toFixed(1)}%;background:${SEMAFORO[c].color}"></i>` : '').join('')}</div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px">
-              ${['hoy', 'manana', 'vencida'].map(k => { const x = f.vence[k], col = VENCE[k].color; return `
-                <div class="fb-sem" data-tec="${esc(f.uid)}" data-color="${k}" style="cursor:pointer;text-align:center;padding:6px 4px;border-radius:10px;border:1px solid ${col}${x ? '55' : '22'};background:${col}${x ? '1a' : '06'}">
-                  <div style="font-size:17px;font-weight:700;line-height:1.1;color:${x ? col : 'var(--text-4)'}">${x}</div>
-                  <div style="font-size:10.5px;font-weight:600;color:${x ? 'var(--text-2)' : 'var(--text-4)'};margin-top:2px">${tituloVence(k)}</div>
-                </div>`; }).join('')}
-            </div>
-          </div>` : ''}
-        </div>`).join('')}
+        </div>`; }).join('')}
     </div>` : `<div class="ds-card" style="text-align:center;padding:18px;color:var(--text-3);font-size:13px;margin-bottom:22px">No hay técnicos asignados a Factibilidades hoy.</div>`}
     ${ordenes_.length ? '' : `<div class="dev-module" style="margin-bottom:22px"><div class="dev-title">Aún no hay órdenes</div><p>El importador del Excel de DELSUR se habilita cuando llegue el archivo real.</p></div>`}
 
@@ -402,7 +384,7 @@ function renderPanel(cont) {
     if (el.dataset.ir === 'sin') irALista('todas', 'sin');
     else irALista(el.dataset.ir, el.dataset.tecir || 'todos');
   });
-  cont.querySelectorAll('.cm-fila[data-tec]').forEach(el => el.onclick = () => irALista('todas', el.dataset.tec));
+  cont.querySelectorAll('[data-tec-ver]').forEach(el => el.onclick = () => irALista('todas', el.dataset.tecVer));
   // Tocar "2 vencen hoy" de un técnico abre su lista ya filtrada
   cont.querySelectorAll('.fb-sem').forEach(el => el.onclick = e => { e.stopPropagation(); irALista(el.dataset.color, el.dataset.tec); });
   cont.querySelectorAll('.fb-modo').forEach(b => b.onclick = e => { e.stopPropagation(); cambiarModoAtrasadas(b.dataset.modo); });
