@@ -658,6 +658,14 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 - `.form-error` no pinta nada: al ponerle texto y `display='block'` su animación avisa y sale la pastilla (luego se vuelve a ocultar sola para poder repetir). `.form-error.fijo` es la excepción, para un aviso que debe quedarse dentro de una lista.
 - En la entrada no hay botón "Ingresar": entra la flecha del teclado (`#btn-login`).
 
+### App en mantenimiento (`js/pausa.js`)
+Es la app completa cerrada por el admin (`config/app { maintenance: true }`), NO el área Mantenimiento de subestaciones (esa usa `mnt-*`; esto usa `pau-*`).
+- `revisarPausa(session, cerrarSesion)`: al abrir. Si está cerrada, todos menos el admin ven la pantalla de los íconos con el color de su área; se abre sola.
+- `vigilarPausa(session)`: con la app abierta. A quien está adentro le sale un aviso arriba con 2 minutos para guardar (completo, luego pastilla, completo al final) y después la pantalla ENCIMA de lo que tenía: si no se publicó versión nueva, al abrir sigue donde estaba; si se publicó, se recarga.
+- Admin: `abrirHojaPausa()` desde el menú de cuenta y tarjeta fija `.pau-adm` con "Abrir la app".
+- Sin señal nunca se bloquea: solo cuenta lo confirmado por el servidor (`fromCache` se ignora).
+- El texto no lleva hora ni motivo, por decisión de la coordinación. `--lado`/`--sep` del CSS deben sumar el `lado` de `muro()`.
+
 ### Nueva salida de bodega (el vale)
 - `js/salida_vale.js` dibuja la pantalla y llena `hdr` y `sel`; validar stock, series y guardar sigue en `handleDespacho` (js/views/bodega.js). CAMBIOS, AMI, Caracterización y Reclamos van a `despachos_pendientes` (el técnico acepta); lo demás descuenta inventario de una vez.
 - Se entrega a CUALQUIER técnico activo, no solo a las parejas de hoy (son un atajo). Quien recibe debe estar en la app (le llega el aviso); el acompañante se puede escribir a mano.

@@ -15,6 +15,7 @@ import { iniciarAvisoVencimientos } from './aviso_vencimientos.js';
 import { iniciarNovedades, abrirNovedades } from './novedades.js';
 import { iniciarAvisoConexion } from './conexion.js';
 import { iniciarAvisoVersion } from './version.js';
+import { revisarPausa, vigilarPausa, abrirHojaPausa } from './pausa.js';
 import { cargarMetas } from './metas.js';
 import { cargarXLSX } from './libs.js';
 import { modoActual, ponerModo } from './modo.js';
@@ -168,141 +169,6 @@ function abrirPadrones() {
   });
 }
 
-// ── Modo mantenimiento ────────────────────────────
-// Lee config/app { maintenance: true|false, maintenanceMsg: "..." }
-// Si está activo y el usuario NO es admin, bloquea la app.
-let mantenimientoActivo_ = false;
-
-async function estaEnMantenimiento() {
-  try {
-    const doc = await db.collection('config').doc('app').get();
-    if (!doc.exists) return { activo: false, msg: '' };
-    const d = doc.data();
-    return { activo: d.maintenance === true, msg: d.maintenanceMsg || '' };
-  } catch (err) {
-    // Si no se puede leer, NO bloquear (mejor dejar pasar que trancar a todos)
-    console.warn('[app] No se pudo leer config de mantenimiento:', err);
-    return { activo: false, msg: '' };
-  }
-}
-
-// Enciende/apaga el mantenimiento (solo admin)
-async function toggleMantenimiento() {
-  const encender = !mantenimientoActivo_;
-  const texto = encender
-    ? 'Activar modo mantenimiento?\n\nLos técnicos y asistentes no podrán usar la app hasta que lo apagues.'
-    : 'Desactivar modo mantenimiento?\n\nTodos podrán volver a usar la app.';
-  if (!window.confirm(texto)) return;
-
-  try {
-    await db.collection('config').doc('app').set({ maintenance: encender }, { merge: true });
-    mantenimientoActivo_ = encender;
-    pintarEstadoMantenimiento();
-  } catch (err) {
-    console.error('[app] Error cambiando mantenimiento:', err);
-    __appToast('No se pudo cambiar: ' + err.message, 'error');
-  }
-}
-
-// Refresca el estado en el menú de cuenta, el punto del avatar y la franja de aviso
-function pintarEstadoMantenimiento() {
-  const est = document.getElementById('menu-mant-estado');
-  if (est) {
-    est.textContent = mantenimientoActivo_ ? 'Activo' : 'Apagado';
-    est.className = 'estado-badge ' + (mantenimientoActivo_ ? 'warn' : 'muted');
-  }
-  document.getElementById('btn-cuenta')?.classList.toggle('alerta', mantenimientoActivo_);
-
-  document.getElementById('aviso-mant')?.remove();
-  if (mantenimientoActivo_) {
-    const aviso = document.createElement('div');
-    aviso.id = 'aviso-mant';
-    aviso.className = 'aviso-mant';   // flota arriba de la barra de navegación
-    aviso.textContent = 'Modo mantenimiento activo — solo tú puedes entrar. Toca para apagar.';
-    aviso.addEventListener('click', toggleMantenimiento);
-    document.body.appendChild(aviso);
-  }
-}
-
-// Pantalla para técnicos y asistentes mientras el admin tiene la app en
-// mantenimiento. Revisa sola cada 30 s y entra en cuanto se apaga.
-function mostrarPantallaMantenimiento(msg) {
-  const SEG = 30;
-  const nombre = String(session?.displayName || '').trim().split(/\s+/)[0] || '';
-  const ov = document.createElement('div');
-  ov.className = 'mnt-pantalla';
-  ov.innerHTML = `
-    <div class="mnt-marca">
-      <div class="topbar-logo" style="width:30px;height:30px;border-radius:9px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-      </div>
-      <span>INNOVA STC</span>
-    </div>
-
-    <div class="mnt-centro">
-      <div class="mnt-ilus">
-        <span class="mnt-onda"></span><span class="mnt-onda d2"></span>
-        <div class="mnt-icono">
-          <svg class="mnt-engrane" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="34" height="34">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-          </svg>
-        </div>
-      </div>
-
-      <div class="mnt-titulo">${nombre ? 'Un momento, <span id="mnt-nombre"></span>' : 'Un momento'}</div>
-      <div class="mnt-sub">Ando haciéndole unas cosillas a la app</div>
-      <div class="mnt-msg" id="mnt-msg"></div>
-
-      <div class="ds-card mnt-estado">
-        <div style="display:flex;align-items:center;gap:10px">
-          <span class="mnt-punto"></span>
-          <div style="flex:1;min-width:0;text-align:left">
-            <div style="font-size:13px;font-weight:600">Te dejo entrar en cuanto termine</div>
-            <div style="font-size:12px;color:var(--text-3);margin-top:2px" id="mnt-cuenta">Revisando…</div>
-          </div>
-        </div>
-        <div class="ds-bar" style="margin-top:12px;height:4px"><i id="mnt-barra" style="width:0%;background:#fbbf24;transition:width 1s linear"></i></div>
-      </div>
-    </div>
-
-    <div class="mnt-pie">
-      <button class="mnt-btn" id="mnt-reintentar">Revisar ahora</button>
-      <button class="mnt-btn-link" id="mnt-salir">Cerrar sesión</button>
-      <div class="mnt-nota">Lo que ya guardaste no se pierde. Si es urgente, escríbeme.</div>
-    </div>`;
-  document.body.appendChild(ov);
-  if (nombre) ov.querySelector('#mnt-nombre').textContent = nombre;
-  ov.querySelector('#mnt-msg').textContent = msg || 'Ya casi queda, dame unos minutitos.';
-
-  // Cuenta regresiva + revisión automática del estado
-  let falta = SEG, revisando = false;
-  const cuenta = ov.querySelector('#mnt-cuenta');
-  const barra = ov.querySelector('#mnt-barra');
-  const pintar = () => {
-    cuenta.textContent = revisando ? 'Revisando…' : `Vuelvo a revisar en ${falta} s`;
-    barra.style.width = `${((SEG - falta) / SEG) * 100}%`;
-  };
-  const revisar = async () => {
-    if (revisando) return;
-    revisando = true; pintar();
-    const m = await estaEnMantenimiento();
-    if (!m.activo) { cuenta.textContent = 'Listo, entrando…'; location.reload(); return; }
-    if (m.msg) ov.querySelector('#mnt-msg').textContent = m.msg;
-    revisando = false; falta = SEG; pintar();
-  };
-  const timer = setInterval(() => { if (revisando) return; falta--; if (falta <= 0) revisar(); else pintar(); }, 1000);
-  pintar();
-
-  ov.querySelector('#mnt-reintentar').addEventListener('click', revisar);
-  ov.querySelector('#mnt-salir').addEventListener('click', async () => {
-    clearInterval(timer);
-    try { await auth.signOut(); } catch {}
-    localStorage.removeItem(SESSION_KEY);
-    window.location.replace(LOGIN_PATH);
-  });
-}
-
 // ── Configurar topbar ─────────────────────────────
 function setupTopbar(session) {
   const { displayName, role, asignacionActual } = session;
@@ -366,7 +232,7 @@ function setupTopbar(session) {
     document.addEventListener('click', e => { if (!menu.contains(e.target)) cerrar(); });
     menu.querySelector('#menu-pin').addEventListener('click', () => { cerrar(); abrirCambioPin(false); });
     menu.querySelector('#menu-novedades').addEventListener('click', () => { cerrar(); abrirNovedades(session); });
-    menu.querySelector('#menu-mant')?.addEventListener('click', () => { cerrar(); toggleMantenimiento(); });
+    menu.querySelector('#menu-mant')?.addEventListener('click', () => { cerrar(); abrirHojaPausa(); });
     menu.querySelector('#menu-padrones')?.addEventListener('click', () => { cerrar(); abrirPadrones(); });
     menu.querySelector('#menu-salir').addEventListener('click', () => { cerrar(); salir.click(); });
     menu.querySelector('#menu-cerrar').addEventListener('click', e => { e.stopPropagation(); cerrar(); });
@@ -508,22 +374,19 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   splash.classList.add('hidden');
 
-  // ── Muro de mantenimiento (todos menos admin) ──
-  const mnt = await estaEnMantenimiento();
-  mantenimientoActivo_ = mnt.activo;
-
-  if (mnt.activo && session.role !== 'admin') {
+  // ── App en mantenimiento (todos menos admin) ── js/pausa.js
+  aplicarTemaArea('home', session);   // el color de su área, antes de que arranque el router
+  if (await revisarPausa(session, cerrarSesion)) {
     splash.remove();
-    mostrarPantallaMantenimiento(mnt.msg);
     return;   // no se monta la app
   }
 
   appEl.style.display = 'flex';
   setupTopbar(session);
+  vigilarPausa(session);
 
   // ── PIN obligatorio: bloquea hasta que defina uno propio ──
   if (debeCambiarPin) {
-    aplicarTemaArea('home', session);   // el color de su área, antes de que arranque el router
     await abrirCambioPin(true, motivoPin);
     setupTopbar(session);
   }
@@ -552,9 +415,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (session.role === 'admin' || session.role === 'asistente') {
     iniciarAvisoSolicitudes(session);
   }
-
-  // Pinta el botón y la franja según el estado (solo relevante para admin)
-  if (session.role === 'admin') pintarEstadoMantenimiento();
 
   setTimeout(() => splash.remove(), 400);
 });

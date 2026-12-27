@@ -59,6 +59,13 @@ async function revisar() {
   timer_ = setTimeout(revisar, CADA_MS);
 }
 
+/** ¿Se publicó una versión desde que se abrió la app? (al terminar un mantenimiento) */
+export async function hayVersionNueva() {
+  if (inicial_ == null) return false;
+  const v = await leerVersion();
+  return !!v && v !== inicial_;
+}
+
 /** Lo llama app.js al entrar. */
 export function iniciarAvisoVersion() {
   document.addEventListener('visibilitychange', () => {
