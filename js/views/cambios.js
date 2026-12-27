@@ -509,7 +509,7 @@ function renderShell() {
   });
   document.getElementById('btn-confirmar-urgente')?.addEventListener('click', confirmarNuevaUrgente);
 
-  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar };
+  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar, navegarOrden };
 }
 
 // ── Cargar datos ──────────────────────────────────
@@ -533,6 +533,7 @@ let offOrdenes_ = null, claveOrdenes_ = null, repintarTm_ = null;
 export function cleanup() {
   if (offOrdenes_) { try { offOrdenes_(); } catch {} offOrdenes_ = null; claveOrdenes_ = null; }
   clearTimeout(repintarTm_);
+  posTec_ = null;   // al volver a Órdenes se toma la posición de nuevo
 }
 
 // Repinta la pestaña sin cerrar las parejas que estaban desplegadas
@@ -1151,6 +1152,36 @@ function gruposOrdenes(lista) {
   return g;
 }
 
+// ── Distancia a las órdenes (rediseño "Tarjetas") ──
+// Una sola lectura del GPS al abrir Órdenes (con caché de 2 min); si el
+// técnico no da permiso, la lista queda en su orden de siempre.
+let posTec_ = null, pidiendoPos_ = false;
+function pedirPosicionTec() {
+  if (posTec_ || pidiendoPos_ || !navigator.geolocation) return;
+  pidiendoPos_ = true;
+  navigator.geolocation.getCurrentPosition(p => {
+    posTec_ = { lat: p.coords.latitude, lng: p.coords.longitude }; pidiendoPos_ = false;
+    if (activeTab === 'ordenes' && document.getElementById('cm-ord-cuerpo')) renderOrdenes();
+  }, () => { pidiendoPos_ = false; }, { maximumAge: 120000, timeout: 15000, enableHighAccuracy: false });
+}
+function coordsOrden(o) {
+  const lat = parseFloat(o.latitud), lng = parseFloat(o.longitud);
+  return (lat > 12 && lat < 16 && lng > -92 && lng < -87) ? { lat, lng } : null;
+}
+function metrosA(o) {
+  const c = posTec_ && coordsOrden(o);
+  if (!c) return null;
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(c.lat - posTec_.lat), dLng = rad(c.lng - posTec_.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(posTec_.lat)) * Math.cos(rad(c.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+const txtDist = m => m == null ? '' : m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+function navegarOrden(id) {
+  const o = ordenes.find(x => x.id === id); const c = o && coordsOrden(o);
+  if (c) window.open(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`, '_blank');
+}
+
 function renderOrdenes() {
   const content = document.getElementById('cambios-content');
   if (!content) return; // navegó a otra vista mientras cargaban
@@ -1165,6 +1196,15 @@ function renderOrdenes() {
   let mostrar = q
     ? lista.filter(o => [o.wo, o.nc, o.cliente, o.direccion].some(v => v && String(v).toLowerCase().includes(q)))
     : grupo.arr;
+  // Técnico en Pendientes: la más cercana va destacada arriba ("Siguiente")
+  // y el resto se ordena por distancia (las urgentes siempre primero).
+  let siguiente = null;
+  if (isTecnico && !q && filtroOrd_ === 'pendientes') {
+    pedirPosicionTec();
+    if (posTec_) mostrar = [...mostrar].sort((a, b) => ((b.urgente ? 1 : 0) - (a.urgente ? 1 : 0)) || ((metrosA(a) ?? 1e9) - (metrosA(b) ?? 1e9)));
+    siguiente = mostrar[0] || null;
+    if (siguiente) mostrar = mostrar.slice(1);
+  }
   const visibles = mostrar.slice(0, limiteOrd_);
 
   // El encabezado y el buscador se crean una sola vez y solo se repintan los
@@ -1225,13 +1265,27 @@ function renderOrdenes() {
         ${svgCm(ICO_CM.check, 16)} Confirmar por día o todas
       </button>` : ''}
 
+      ${siguiente ? `
+      <div class="cm-sig" onclick="window.__cambios.verOrden('${siguiente.id}')">
+        <div class="cm-sig-lbl">${siguiente.urgente ? 'Urgente' : 'Siguiente'}${metrosA(siguiente) != null ? ` · ${txtDist(metrosA(siguiente))}` : ''}</div>
+        <div class="cm-sig-wo"><b>${esc(etiquetaOrden(siguiente))}</b>${siguiente.nc ? `<span>NC ${esc(siguiente.nc)}</span>` : ''}</div>
+        ${siguiente.especial || esTelegestionado(siguiente) ? `<div style="display:flex;gap:6px;margin-top:6px">${siguiente.especial ? `<span class="cm-pill esp">${esc(textoEspecial(siguiente))}</span>` : ''}${esTelegestionado(siguiente) ? '<span class="cm-pill tele">Telegestionado</span>' : ''}</div>` : ''}
+        <div class="cm-sig-cli">${esc(siguiente.cliente || '—')}</div>
+        <div class="cm-sig-dir">${esc(siguiente.direccion || '')}</div>
+        <div class="cm-sig-acc">
+          <button class="cm-btn" onclick="event.stopPropagation();window.__cambios.verOrden('${siguiente.id}')">Detalle</button>
+          ${coordsOrden(siguiente) ? `<button class="cm-btn marca" onclick="event.stopPropagation();window.__cambios.navegarOrden('${siguiente.id}')">${svgCm('<polygon points="3 11 22 2 13 21 11 13 3 11"/>', 15)} Navegar</button>` : ''}
+        </div>
+      </div>
+      ${visibles.length ? `<div class="ds-sec" style="margin:18px 2px 8px">Después${posTec_ ? ' · por cercanía' : ''}</div>` : ''}` : ''}
+
       ${visibles.length ? `
       <div class="flex-col gap-8">
         ${visibles.map(o => tarjetaOrden(o, { mostrarEstado: !!q || filtroOrd_ === 'realizadas' })).join('')}
       </div>
       ${mostrar.length > visibles.length ? `
       <button class="cm-btn" style="width:100%;height:44px;margin-top:10px" onclick="window.__cambios.verMasOrd()">Ver ${Math.min(40, mostrar.length - visibles.length)} más (${mostrar.length - visibles.length} restantes)</button>` : ''}
-      ` : `
+      ` : siguiente ? '' : `
       <div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">
         ${q ? 'Ninguna orden coincide con la búsqueda.' : `No hay órdenes en "${grupo.t}".`}
       </div>`}
@@ -1278,6 +1332,7 @@ function tarjetaOrden(o, { mostrarEstado = false, compacta = false } = {}) {
                ${compacta ? '' : `<div class="cm-meta">${esc(o.direccion || '')}</div>`}`}
           ${(realizada || o.estadoCampo === 'visita') && fechaTxt ? `<div class="cm-meta">${fechaTxt}${o.estadoCampo === 'visita' && o.motivoVisita ? ' · ' + esc(o.motivoVisita) : ''}${realizada && o.hechaPor ? ' · ' + esc(o.hechaPor) : ''}</div>` : ''}
         </div>
+        ${isTecnico && !o.estadoCampo && metrosA(o) != null ? `<span class="cm-dist">${txtDist(metrosA(o))}</span>` : ''}
         ${!isTecnico && o.pareja ? `<span class="cm-pareja" style="color:${c.accent};border-color:${c.border};background:${c.glass}">${esc(o.pareja.replace('Pareja ', 'P'))}</span>` : ''}
       </div>
       ${!isTecnico && o.estadoCampo === 'hecha' && !compacta ? `
