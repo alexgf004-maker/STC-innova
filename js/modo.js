@@ -18,10 +18,14 @@ export function ponerModo(modo) {
   if (claro) document.documentElement.dataset.modo = 'claro';
   else delete document.documentElement.dataset.modo;
   try { localStorage.setItem(CLAVE, claro ? 'claro' : 'oscuro'); } catch (e) { /* sin espacio: solo esta vez */ }
+  // La franja de abajo de Android (la de la rayita) la pinta el teléfono con el
+  // color del manifest de la app instalada, no la página: hay uno por modo.
+  // Chrome actualiza la app instalada por su cuenta, puede tardar 1 o 2 días.
+  document.querySelector('link[rel="manifest"]')?.setAttribute('href', claro ? 'manifest-claro.json' : 'manifest.json');
   // La barra del teléfono toma el fondo nuevo cuando termina la transición.
   setTimeout(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--tema-base').trim() || (claro ? '#f3f5f9' : '#0a1628'));
+    if (meta) meta.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--tema-base').trim() || (claro ? '#f3f5f9' : '#060912'));
   }, 650);
   window.dispatchEvent(new CustomEvent('modo-cambiado', { detail: { modo: claro ? 'claro' : 'oscuro' } }));
 }

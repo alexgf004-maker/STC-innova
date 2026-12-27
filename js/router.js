@@ -275,7 +275,7 @@ function aplicarTemaArea(tabId) {
   // Los colores pasan suavemente (~0.6 s); la barra del teléfono toma el final.
   clearTimeout(aplicarTemaArea._t);
   aplicarTemaArea._t = setTimeout(() => {
-    if (meta) meta.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--tema-base').trim() || '#0a1628');
+    if (meta) meta.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--tema-base').trim() || '#060912');
   }, 650);
 }
 

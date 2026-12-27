@@ -1,0 +1,15 @@
+{
+  "name": "INNOVA STC",
+  "short_name": "INNOVA STC",
+  "description": "Servicios Técnicos y Comerciales — DELSUR",
+  "id": "/STC-innova/",
+  "start_url": "/STC-innova/",
+  "display": "standalone",
+  "background_color": "#f3f5f9",
+  "theme_color": "#f3f5f9",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

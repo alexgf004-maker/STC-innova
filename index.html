@@ -3,12 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
-<meta name="theme-color" content="#0a1628"/>
+<meta name="theme-color" content="#060912"/>
 <script>try{if(localStorage.getItem('innova_modo')==='claro'){document.documentElement.dataset.modo='claro';document.querySelector('meta[name="theme-color"]').setAttribute('content','#f3f5f9');}}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <title>INNOVA STC</title>
 <link rel="manifest" href="manifest.json"/>
+<script>if(document.documentElement.dataset.modo==='claro')document.querySelector('link[rel="manifest"]').setAttribute('href','manifest-claro.json');</script>
 <link rel="stylesheet" href="css/styles.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous"/>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
