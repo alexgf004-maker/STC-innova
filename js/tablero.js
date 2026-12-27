@@ -124,7 +124,8 @@ export function crearTablero(container, o = {}) {
       caja.onclick = d.total ? d.ir : null;
       if (mapa_) { mapa_.remove(); mapa_ = null; }
       if (!conMapa) return;
-      const color = getComputedStyle(container).getPropertyValue('--tema-acento').trim() || '#38bdf8';
+      const leerColor = () => getComputedStyle(container).getPropertyValue('--tema-acento').trim() || '#38bdf8';
+      const color = leerColor(), delArea = [];
       const map = mapa_ = L.map($('.tb-mapa'), { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false,
         doubleClickZoom: false, boxZoom: false, keyboard: false, zoomAnimation: false, fadeAnimation: false, preferCanvas: true });
       const ver = l => map.fitBounds(L.latLngBounds(l.map(p => [p.lat, p.lng])), { paddingTopLeft: [26, 26], paddingBottomRight: [26, 88], maxZoom: 16, animate: false });
@@ -133,7 +134,12 @@ export function crearTablero(container, o = {}) {
       const lienzo = L.canvas({ padding: 0.1 });
       const punto = (p, r, c, borde = 2) => L.circleMarker([p.lat, p.lng], { renderer: lienzo, radius: r, color: '#fff', weight: borde, fillColor: c, fillOpacity: 1, interactive: false }).addTo(map);
       const aro = (p, r, c) => L.circleMarker([p.lat, p.lng], { renderer: lienzo, radius: r, stroke: false, fillColor: c, fillOpacity: .24, interactive: false }).addTo(map);
-      pts.filter(p => !p.urge).forEach(p => punto(p, 6, p.color || color));
+      pts.filter(p => !p.urge).forEach(p => { const m = punto(p, 6, p.color || color); if (!p.color) delArea.push(m); });
+      // El color del área entra con una transición de .6 s (@property): al terminar, y al cambiar de modo, se repintan
+      const repintar = () => setTimeout(() => { if (mapa_ === map) { const c = leerColor(); delArea.forEach(m => m.setStyle({ fillColor: c })); } }, 700);
+      repintar();
+      window.addEventListener('modo-cambiado', repintar);
+      map.on('unload', () => window.removeEventListener('modo-cambiado', repintar));
       pts.filter(p => p.urge).forEach(p => { aro(p, 12, '#ef4444'); punto(p, 6.5, '#ef4444'); });
       const pos = await posicion();
       if (!pos || !vivo() || map !== mapa_) return;
