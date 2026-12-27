@@ -4460,3 +4460,19 @@ html[data-modo="claro"] .tab-pildora { background: #fff !important; box-shadow: 
 /* Oficina · Revisiones: el interruptor y su tarjeta en la tinta de la pantalla */
 .rv-activa, .rv-activa.on { background: var(--glass) !important; border-color: var(--border) !important; }
 .rv-switch.on { background: var(--tema-acento) !important; box-shadow: none !important; }
+
+/* ═══ Rediseño · Entrada "Credencial" como el diseño ═══
+   Con la credencial guardada: el teclado va suelto (sin tarjeta alrededor),
+   "TU PIN" centrado, y la flecha del teclado entra (el botón Ingresar solo
+   aparece mientras entra, para mostrar que está cargando). */
+body.con-credencial .login-card { background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.con-credencial .cred-pin-cab { justify-content: center; position: relative; }
+body.con-credencial .cred-pin-cab .login-field-label { font-size: 12.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+body.con-credencial .cred-pin-cab .login-ver-pin { position: absolute; right: 0; }
+body.con-credencial .remember-label { display: none !important; }
+body.con-credencial .btn-login:not(:has(.spinner)) { display: none !important; }
+body.con-credencial .cred-teclado button { background: rgba(255,255,255,.06); border: 1px solid var(--border); }
+html[data-modo="claro"] body.con-credencial .cred-teclado button { background: #fff; }
+body.con-credencial .cred-teclado button.ok { background: var(--tema-acento) !important; color: var(--marca-tx) !important; border-color: transparent; }
+body.con-credencial .cred-aviso { background: rgba(255,255,255,.06); border: 1px solid var(--border); }
