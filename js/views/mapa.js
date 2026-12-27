@@ -8,6 +8,7 @@
  *   admin/asistente → todas las parejas, asignación por zona
  */
 
+import { crearCapaBase, botonCapa } from '../capa_mapa.js';
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { suscribir, leer } from '../vivo.js';
@@ -431,16 +432,10 @@ function initMap() {
     ...(conRotacion ? { rotate: true, touchRotate: true, rotateControl: false } : {}),
   });
 
-  // Google Maps Hybrid tiles
-  const tileLayer_ = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
-    maxZoom: 20,
-    attribution: '© Google',
-    errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', // tile transparente en error
-    keepBuffer: 4, // mantener más tiles en buffer
-  }).addTo(map_);
-
-  // Si falla un tile, no hacer nada — marcadores y GPS siguen visibles
-  tileLayer_.on('tileerror', () => {});
+  // Capa base: calle (sigue el modo, como el diseño) o satélite; botón de capas junto a "Mi ubicación"
+  const capas = { crearCapaBase, botonCapa };
+  const tileLayer_ = capas.crearCapaBase(map_);
+  { const gps = document.getElementById('btn-mi-ubicacion'); capas.botonCapa(tileLayer_, gps?.parentElement, gps); }
 
   // Cuando se recupera la señal, recargar tiles sin tocar marcadores
   window.addEventListener('online', () => {

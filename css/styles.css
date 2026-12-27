@@ -4353,3 +4353,56 @@ html[data-modo="claro"] :is(.ds-card, .md-hero, .md-tl-caja, .pa-kpi, .pa-par, .
    la ventana para aceptar sigue saliendo sola. */
 body.es-tec .am-franja { display: none !important; }
 body.es-tec .topbar-campana { display: flex; position: relative; width: 40px; height: 40px; border-radius: 14px; color: var(--text); font: inherit; }
+
+/* ═══ Rediseño · Mapas: calle oscura en modo oscuro (como el diseño) ═══ */
+html:not([data-modo="claro"]) .capa-calle .capa-base {
+  filter: invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.45);
+}
+html:not([data-modo="claro"]) .capa-calle { background: #0c1220; }
+html[data-modo="claro"] .capa-calle { background: #e9edf2; }
+/* Botones del mapa: vidrio neutro, sin el color de cada área */
+.mapa-btn-icon {
+  background: rgba(16,20,32,.78) !important; border: 1px solid var(--border) !important; color: var(--text) !important;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+html[data-modo="claro"] .mapa-btn-icon { background: rgba(255,255,255,.9) !important; }
+
+/* ═══ Rediseño · Barra de arriba del técnico fuera del Inicio ═══
+   Como en el diseño: cada pantalla trae su título grande; arriba solo quedan
+   "regresar" (cuando hay a dónde), la campana y el avatar. */
+body.es-tec:not([data-tab="home"]) .topbar-title { visibility: hidden; }
+body.es-tec .topbar-logo:not([title="Regresar"]) { display: none; }
+body.es-tec .topbar-logo[title="Regresar"] {
+  width: 40px; height: 40px; border-radius: 14px; background: var(--glass) !important;
+  border: 1px solid var(--border); box-shadow: none !important;
+}
+body.es-tec .topbar-logo svg { stroke: var(--text); }
+body.es-tec .topbar { border-bottom-color: transparent; padding-bottom: 6px; }
+body.es-tec .topbar-avatar { width: 40px; height: 40px; font-size: 13.5px; border: none;
+  background: color-mix(in srgb, var(--tema-acento) 18%, transparent); color: var(--tema-acento); }
+
+/* ═══ Rediseño · Botones y pestañas como el diseño ═══
+   Botón principal: color sólido del área con letra oscura (modo oscuro) o el
+   tono oscuro del área con letra blanca (modo claro). Sin degradados. */
+body { --marca: var(--tema-acento) !important; --marca-tx: #06121a; --marca-sh: none !important; }
+html[data-modo="claro"] body { --marca-tx: #fff; }
+:is(.btn-marca, .btn-action.marca, .cm-btn.marca, .us-btn-main, .bod-btn-main, .md-seguir, .btn-primary.bod,
+  .mapa-btn, .listo-btn.principal, .btn-action.cm, .ar-btn.principal, body.con-credencial .btn-login,
+  #rc-guardar, #rc-nueva, .am-franja b, .pp-av, .ds-pcard.neutro .pd-avatar) {
+  background: var(--tema-acento) !important; color: var(--marca-tx) !important; box-shadow: none !important; border-color: transparent !important;
+}
+:is(.btn-marca, .btn-action.marca, .cm-btn.marca, .us-btn-main, .bod-btn-main, .md-seguir, .btn-primary.bod,
+  .mapa-btn, .listo-btn.principal, .btn-action.cm, .ar-btn.principal, #rc-guardar, #rc-nueva) svg { stroke: currentColor !important; }
+.mapa-btn[style] { background: var(--tema-acento) !important; }
+/* Pestañas: la activa es vidrio neutro (no el color del área) */
+.tab-pildora { background: rgba(255,255,255,.10) !important; box-shadow: none !important; }
+html[data-modo="claro"] .tab-pildora { background: #fff !important; box-shadow: 0 1px 3px rgba(15,23,42,.12) !important; }
+.tabs-anim .cambios-tab.active, .tabs-anim .area-tab.active { color: var(--text) !important; }
+/* Filtros (Pendientes, Hechas…): el activo es una pastilla suave del área */
+.cm-est.active, .crc-scope .cm-est.active, .ami-scope .cm-est.active, .fb-scope .cm-est.active, #bod-content .cm-est.active {
+  background: color-mix(in srgb, var(--tema-acento) 18%, transparent) !important; color: var(--tema-acento) !important;
+  border-color: transparent !important; box-shadow: none !important;
+}
+.cm-est.active span, .crc-scope .cm-est.active span, .ami-scope .cm-est.active span, .fb-scope .cm-est.active span, #bod-content .cm-est.active span {
+  background: color-mix(in srgb, var(--tema-acento) 22%, transparent) !important; color: inherit !important;
+}

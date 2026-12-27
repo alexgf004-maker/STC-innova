@@ -11,6 +11,7 @@
  *   admin/asistente -> todas las órdenes abiertas
  */
 
+import { crearCapaBase, botonCapa } from '../capa_mapa.js';
 import { db } from '../firebase.js';
 import { tecnicosActivos } from '../vivo.js';
 import { suscribirAbiertas, suscribirConfig, META_DEFECTO, AREA, aplicarModoAtrasadas } from '../factibilidades_comun.js';
@@ -243,12 +244,10 @@ function initMap() {
     zoomControl: false, attributionControl: false,
     ...(conRotacion ? { rotate: true, touchRotate: true, rotateControl: false } : {}),
   });
-  const capa = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
-    maxZoom: 20,
-    errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-    keepBuffer: 4,
-  }).addTo(map_);
-  capa.on('tileerror', () => {});
+  // Capa base: calle (sigue el modo, como el diseño) o satélite
+  const capas = { crearCapaBase, botonCapa };
+  const capa = capas.crearCapaBase(map_);
+  { const gps = document.getElementById('fbm-mi-ubicacion'); capas.botonCapa(capa, gps?.parentElement, gps); }
   L.control.zoom({ position: 'bottomright' }).addTo(map_);
 
   map_.on('click', e => (dibujando_ ? agregarPuntoZona(e.latlng) : cerrarPanel()));

@@ -11,6 +11,7 @@
  * Reutiliza el patrón de Cambios: Leaflet + Google tiles + GPS.
  */
 
+import { crearCapaBase, botonCapa } from '../capa_mapa.js';
 import { db } from '../firebase.js';
 import { suscribir as suscribirVivo, tecnicosActivos } from '../vivo.js';
 import { esConsultaTransformadores, DESTINO_CONSULTA } from '../transformadores.js';
@@ -320,10 +321,9 @@ function initMap() {
   });
   L.control.zoom({ position: 'bottomright' }).addTo(map_);
 
-  L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
-    maxZoom: 20, attribution: '© Google', keepBuffer: 4,
-    errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-  }).addTo(map_).on('tileerror', () => {});
+  // Capa base: calle (sigue el modo, como el diseño) o satélite
+  const capas = { crearCapaBase, botonCapa };
+  { const capa = capas.crearCapaBase(map_); const gps = document.getElementById('crc-gps'); capas.botonCapa(capa, gps?.parentElement, gps); }
 
   // Al acercar o mover, las gotas encimadas se abren (o se cierran) en abanico
   map_.on('zoomend moveend', programarAbanico);
