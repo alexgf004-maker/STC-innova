@@ -22,10 +22,78 @@ const ICO = {
 const fmtDist = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
 
 let cont_ = null, idx_ = null, pos_ = null, map_ = null, tmBuscar_ = null, gpsId_ = null, vista_ = 'buscar';
+// Guíame (rediseño): rumbo del teléfono (brújula) y el transformador al que se va
+let rumbo_ = null, guiaT_ = null, offBrujula_ = null;
+
+// Rumbo de A a B en grados (0 = norte, 90 = este)
+function rumboA(a, b) {
+  const r = Math.PI / 180, f1 = a.lat * r, f2 = b.lat * r, dl = (b.lng - a.lng) * r;
+  const y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+const PUNTOS_CARD = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'];
+const haciaTxt = g => PUNTOS_CARD[Math.round(g / 45) % 8];
+
+function pararBrujula() { if (offBrujula_) { offBrujula_(); offBrujula_ = null; } rumbo_ = null; }
+// La brújula: iPhone pide permiso (se llama desde un toque); sin sensor queda en null
+async function iniciarBrujula() {
+  pararBrujula();
+  const D = window.DeviceOrientationEvent;
+  if (!D) return false;
+  try { if (typeof D.requestPermission === 'function' && (await D.requestPermission()) !== 'granted') return false; } catch { return false; }
+  const al = e => {
+    let h = null;
+    if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+    else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+    if (h == null) return;
+    rumbo_ = h; actualizarGuia();
+  };
+  const ev = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  window.addEventListener(ev, al);
+  offBrujula_ = () => window.removeEventListener(ev, al);
+  return true;
+}
+
+function actualizarGuia() {
+  const el = cont_?.querySelector('#tr-guia');
+  if (!el || !guiaT_) return;
+  if (!pos_) { el.querySelector('.tr-guia-m').textContent = 'Buscando tu ubicación…'; return; }
+  const d = distanciaM(pos_, guiaT_), b = rumboA(pos_, guiaT_);
+  const giro = rumbo_ == null ? b : (b - rumbo_ + 360) % 360;
+  el.querySelector('.tr-guia-flecha').style.transform = `rotate(${giro}deg)`;
+  el.querySelector('.tr-guia-m').textContent = d < 15 ? '¡Llegaste! Está aquí cerca' : `${fmtDist(d)} hacia el ${haciaTxt(b)}`;
+  el.querySelector('.tr-guia-s').textContent = rumbo_ == null
+    ? 'Sin brújula: la flecha apunta respecto al norte (arriba = norte).'
+    : `Sigue la flecha · precisión del GPS ±${Math.round(pos_.precision || 0)} m`;
+  el.classList.toggle('llegaste', d < 15);
+}
+
+// Radar: los cercanos alrededor tuyo (arriba = norte), a escala del más lejano
+function radarHtml(lista) {
+  if (!pos_ || !lista.length) return '';
+  const top = lista.slice(0, 8), max = Math.max(...top.map(t => t.distancia ?? distanciaM(pos_, t)), 50);
+  const R = 120;
+  const puntos = top.map((t, i) => {
+    const d = t.distancia ?? distanciaM(pos_, t), b = rumboA(pos_, t) * Math.PI / 180, r = 14 + (R - 22) * (d / max);
+    const x = R + r * Math.sin(b), y = R - r * Math.cos(b);
+    return `<g class="tr-radar-p" data-cod="${esc(t.codigo)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${i ? 7 : 9}"/><text y="-12" text-anchor="middle">${esc(t.codigo)}</text></g>`;
+  }).join('');
+  return `<div class="tr-radar">
+    <svg viewBox="0 0 ${R * 2} ${R * 2}" role="img" aria-label="Radar de transformadores cercanos">
+      <circle class="tr-radar-a" cx="${R}" cy="${R}" r="${R - 2}"/><circle class="tr-radar-a" cx="${R}" cy="${R}" r="${(R - 2) * 2 / 3}"/><circle class="tr-radar-a" cx="${R}" cy="${R}" r="${(R - 2) / 3}"/>
+      <line class="tr-radar-a" x1="${R}" y1="4" x2="${R}" y2="${R * 2 - 4}"/><line class="tr-radar-a" x1="4" y1="${R}" x2="${R * 2 - 4}" y2="${R}"/>
+      <text class="tr-radar-n" x="${R}" y="16" text-anchor="middle">N</text>
+      ${puntos}
+      <circle class="tr-radar-yo" cx="${R}" cy="${R}" r="7"/>
+    </svg>
+    <div class="tr-radar-esc">Borde: ${fmtDist(max)}</div>
+  </div>`;
+}
 
 export function cleanup() {
   clearTimeout(tmBuscar_);
   pararGps();
+  pararBrujula(); guiaT_ = null;
   if (map_) { try { map_.remove(); } catch {} map_ = null; }
   cont_ = null;
 }
@@ -96,15 +164,16 @@ function tarjeta(t) {
   </button>`;
 }
 
-function pintarLista(titulo, lista, vacio) {
+function pintarLista(titulo, lista, vacio, conRadar = false) {
   vista_ = 'buscar';
+  pararBrujula(); guiaT_ = null;
   if (map_) { try { map_.remove(); } catch {} map_ = null; }
   const res = cont_?.querySelector('#tr-res');
   if (!res) return;
   res.innerHTML = lista.length
-    ? `${titulo ? `<div class="tr-titulo">${titulo}</div>` : ''}<div class="flex-col gap-6">${lista.map(tarjeta).join('')}</div>`
+    ? `${titulo ? `<div class="tr-titulo">${titulo}</div>` : ''}${conRadar ? radarHtml(lista) : ''}<div class="flex-col gap-6">${lista.map(tarjeta).join('')}</div>`
     : (vacio ? `<div class="tr-vacio">${vacio}</div>` : '');
-  res.querySelectorAll('.tr-item').forEach(b => b.onclick = () => verDetalle(idx_.porCodigo.get(b.dataset.cod)));
+  res.querySelectorAll('.tr-item, .tr-radar-p').forEach(b => b.addEventListener('click', () => verDetalle(idx_.porCodigo.get(b.dataset.cod))));
 }
 
 function pintarBusqueda(texto) {
@@ -124,6 +193,7 @@ function pedirPosicion() {
     pararGps();
     gpsId_ = navigator.geolocation.watchPosition(p => {
       pos_ = { lat: p.coords.latitude, lng: p.coords.longitude, precision: p.coords.accuracy };
+      actualizarGuia();
       if (primero) { primero = false; ok(pos_); }
     }, e => { if (primero) { primero = false; mal(new Error(e.code === 1 ? 'Permite el acceso a la ubicación para esta app.' : 'El GPS no responde. Sal a cielo abierto e intenta de nuevo.')); } },
     { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
@@ -140,7 +210,7 @@ async function buscarCercanos() {
     const p = await pedirPosicion();
     if (!cont_) return;
     cont_.querySelector('#tr-q').value = '';
-    pintarLista(`Los más cercanos a ti (precisión ±${Math.round(p.precision)} m)`, cercanos(idx_, p, 15), 'No hay transformadores en el padrón.');
+    pintarLista(`Los más cercanos a ti (precisión ±${Math.round(p.precision)} m)`, cercanos(idx_, p, 15), 'No hay transformadores en el padrón.', true);
   } catch (err) {
     toast(err.message, 'warn', 5000);
   } finally {
@@ -166,13 +236,26 @@ function verDetalle(t) {
         ${t.desc ? `<div class="tr-sub" style="font-size:13px;margin-top:2px">${esc(t.desc)}</div>` : ''}
         ${t.extra ? `<div style="font-size:12.5px;color:var(--text-2);margin-top:8px;line-height:1.5">${esc(t.extra)}</div>` : ''}
         <div style="font-size:12px;color:var(--text-3);margin-top:8px;font-family:monospace">${coords}</div>
-        <div style="display:flex;gap:8px;margin-top:14px">
-          <button class="btn-primary" id="tr-navegar" style="flex:1">${svg(ICO.nav, 15)} Navegar</button>
-          <button class="btn-action outline" id="tr-copiar" style="flex:1;width:auto" title="Copiar coordenadas">${svg(ICO.copiar, 15)} Copiar</button>
+        <div class="tr-guia" id="tr-guia">
+          <div class="tr-guia-rosa"><svg class="tr-guia-flecha" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 6 L44 46 L30 38 L16 46 Z"/></svg></div>
+          <div style="min-width:0"><div class="tr-guia-m">Toca Guíame para que la flecha te lleve</div><div class="tr-guia-s">Usa el GPS y la brújula del teléfono.</div></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="btn-action outline" id="tr-guiame" style="flex:1;width:auto">${svg(ICO.gps, 15)} Guíame</button>
+          <button class="btn-primary" id="tr-navegar" style="flex:1">${svg(ICO.nav, 15)} Google Maps</button>
+          <button class="btn-action outline" id="tr-copiar" style="flex:0 0 48px;width:48px;padding:0" title="Copiar coordenadas" aria-label="Copiar coordenadas">${svg(ICO.copiar, 16)}</button>
         </div>
       </div>
     </div>`;
   res.querySelector('#tr-volver').onclick = () => pintarBusqueda(cont_.querySelector('#tr-q').value);
+  guiaT_ = t;
+  if (pos_) actualizarGuia();
+  res.querySelector('#tr-guiame').onclick = async () => {
+    const hay = await iniciarBrujula();   // dentro del toque: el iPhone pide permiso aquí
+    if (!pos_ || gpsId_ == null) { try { await pedirPosicion(); } catch (err) { toast(err.message, 'warn', 5000); } }
+    actualizarGuia();
+    if (!hay) toast('Este teléfono no da la brújula: la flecha apunta respecto al norte.', 'warn', 5000);
+  };
   res.querySelector('#tr-navegar').onclick = () => window.open(`https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`, '_blank');
   res.querySelector('#tr-copiar').onclick = async () => {
     try { await navigator.clipboard.writeText(coords); toast('Coordenadas copiadas', 'ok'); }

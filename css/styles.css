@@ -4165,3 +4165,23 @@ body:has(.ad-chip.sel) .ad-zona:hover { border-color: var(--tema-acento); }
 .crc-dato small { display: block; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-4); margin-bottom: 3px; }
 .crc-dato b { font-size: 14px; color: var(--text); }
 .crc-cas-cab b { min-width: 0; overflow-wrap: anywhere; }
+
+/* ── Transformadores: Radar + Guíame (rediseño) ── */
+.tr-radar { position: relative; padding: 12px; margin-bottom: 12px; border-radius: 22px; background: var(--glass); border: 1px solid var(--border); }
+.tr-radar svg { display: block; width: 100%; max-width: 300px; margin: 0 auto; overflow: visible; }
+.tr-radar-a { fill: none; stroke: var(--border-md); stroke-width: 1; }
+.tr-radar-n { fill: var(--text-3); font-size: 11px; font-weight: 800; }
+.tr-radar-yo { fill: #3b82f6; stroke: #fff; stroke-width: 2.5; }
+.tr-radar-p { cursor: pointer; }
+.tr-radar-p circle { fill: var(--tema-acento); stroke: var(--sheet-bg, #0b1220); stroke-width: 2; }
+.tr-radar-p text { fill: var(--text-2); font-size: 9.5px; font-weight: 700; }
+.tr-radar-p:first-of-type circle { fill: var(--warn-light); }
+.tr-radar-esc { position: absolute; right: 14px; bottom: 10px; font-size: 11px; color: var(--text-4); }
+.tr-guia { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 12px; border-radius: 18px; background: var(--glass-in); border: 1px solid var(--border); }
+.tr-guia-rosa { width: 72px; height: 72px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--border-md); display: flex; align-items: center; justify-content: center; position: relative; }
+.tr-guia-rosa::before { content: 'N'; position: absolute; top: 2px; font-size: 9px; font-weight: 800; color: var(--text-4); }
+.tr-guia-flecha { width: 46px; height: 46px; transition: transform .25s ease-out; }
+.tr-guia-flecha path { fill: var(--tema-acento); }
+.tr-guia.llegaste .tr-guia-flecha path { fill: var(--ok); }
+.tr-guia-m { font-size: 16px; font-weight: 700; color: var(--text); }
+.tr-guia-s { font-size: 12px; color: var(--text-3); margin-top: 2px; }
