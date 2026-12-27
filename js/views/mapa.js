@@ -18,6 +18,7 @@ import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { etiquetaOrden, textoEspecial, iconoEspecial, esTelegestionado, iconoTelegestionado } from '../especiales.js';
 import { xlsxListo } from '../libs.js';
 import { mostrarListo } from '../listo.js';
+import { pintarMotivos, anotarUso } from '../motivos.js';
 import { metas, cargarMetas } from '../metas.js';
 
 const PAREJA_COLORS = {
@@ -341,7 +342,6 @@ function renderShell(container) {
 
   // Select chips
   setupSelectChips('zona-pareja-row');
-  setupSelectChips('visita-motivo-row');
   setupSelectChips('indiv-pareja-row');
 
   // Cerrar sheets al tocar backdrop
@@ -1047,22 +1047,27 @@ function marcarVisita(id) {
   closePanel();           // limpia panel pero también pone selectedOrden_ = null
   selectedOrden_ = o;     // restaurar después de closePanel
 
-  document.querySelectorAll('#visita-motivo-row .select-chip').forEach(c => c.classList.remove('active'));
   document.getElementById('visita-obs').value = '';
   document.getElementById('visita-error').style.display = 'none';
+  // Motivos de la oficina (js/motivos.js): los que más usa este técnico primero
+  motivoElegido_ = () => null;
+  pintarMotivos(document.getElementById('visita-motivo-row'), 'CAMBIOS', {
+    alElegir: () => { document.getElementById('visita-error').style.display = 'none'; },
+  }).then(fn => { motivoElegido_ = fn; });
 
   openSheet('sheet-visita');
 }
+let motivoElegido_ = () => null;
 
 async function confirmarVisita() {
   if (!selectedOrden_) return;
 
-  const motivo = getSelectedChip('visita-motivo-row');
+  const motivo = motivoElegido_();
   const obs    = document.getElementById('visita-obs').value.trim();
   const errEl  = document.getElementById('visita-error');
 
   if (!motivo) {
-    errEl.textContent = 'Selecciona un motivo de visita.';
+    errEl.textContent = 'Selecciona un motivo de visita (o escribe uno en "Otro").';
     errEl.style.display = 'block';
     return;
   }
@@ -1079,6 +1084,7 @@ async function confirmarVisita() {
       motivoVisita:      motivo,
       observacionVisita: obs || null,
     }));
+    anotarUso('CAMBIOS', motivo);
 
     const o = ordenes_.find(x => x.id === id);
     if (o) {
@@ -1821,12 +1827,7 @@ function sheetsMapaHTML() {
         <div class="sheet-title">Motivo de visita</div>
         <div class="sheet-body">
           <div class="form-label" style="margin-bottom:8px">Motivo principal</div>
-          <div class="select-row flex-wrap" id="visita-motivo-row" style="margin-bottom:16px">
-            <div class="select-chip" data-val="Medidor interno">Medidor interno</div>
-            <div class="select-chip" data-val="Medidor sobre techo">Medidor sobre techo</div>
-            <div class="select-chip" data-val="Panal de abejas cerca">Panal de abejas</div>
-            <div class="select-chip" data-val="Cliente ausente">Cliente ausente</div>
-          </div>
+          <div id="visita-motivo-row" class="mv-caja" style="margin-bottom:16px"></div>
           <div class="form-label" style="margin-bottom:8px">Observación adicional (opcional)</div>
           <input class="form-input" id="visita-obs" type="text" placeholder="Describe la situación…" style="margin-bottom:16px"/>
           <div id="visita-error" class="form-error"></div>

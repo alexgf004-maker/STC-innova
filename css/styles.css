@@ -3830,3 +3830,24 @@ html[data-modo="claro"] .login-card { background: #fff; box-shadow: 0 20px 50px 
 .cred-aviso[hidden], .cred-carne[hidden], .cred-otro[hidden], .login-field[hidden], .login-head[hidden] { display: none !important; }
 body.con-credencial .btn-login { background: var(--marca); box-shadow: var(--marca-sh); }
 .btn-login.anim-up:disabled { animation: none; opacity: .4; }   /* la animación de entrada dejaba opacidad 1 y no se notaba deshabilitado */
+
+/* ── Motivos de visita (lista de la oficina) ── */
+.mv-sub { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-4); margin: 2px 0 8px; }
+.mv-buscar { margin-bottom: 10px; }
+.mv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mv-chip { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--glass-in); color: var(--text-2); font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.mv-chip.usado { border-color: var(--border-md); }
+.mv-chip.active { color: var(--tema-acento); border-color: color-mix(in srgb, var(--tema-acento) 55%, transparent); background: color-mix(in srgb, var(--tema-acento) 12%, transparent); }
+.mv-chip.otro { border-style: dashed; }
+.mv-chip[hidden] { display: none; }
+.mv-otro { margin-top: 10px; }
+.mv-ayuda { font-size: 12.5px; color: var(--text-3); line-height: 1.5; margin-bottom: 12px; }
+.mv-ed-lista { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
+.mv-ed-fila { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--glass-in); border: 1px solid var(--border); }
+.mv-ed-fila span { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.mv-ed-fila button { width: 34px; height: 34px; border-radius: 10px; border: none; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.mv-ed-fila button:disabled { opacity: .3; cursor: default; }
+.mv-ed-fila button.rojo { color: #f87171; }
+.mv-ed-nuevo { display: flex; gap: 8px; margin-top: 12px; }
+.mv-ed-nuevo .form-input { flex: 1; }
+.mv-ed-nuevo .btn-action { flex-shrink: 0; width: auto; padding: 0 16px; }

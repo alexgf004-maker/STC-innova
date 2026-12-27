@@ -16,6 +16,7 @@ import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { etiquetaOrden, textoEspecial, esTelegestionado } from '../especiales.js';
 import { xlsxListo } from '../libs.js';
 import { metas, cargarMetas } from '../metas.js';
+import { abrirEditorMotivos } from '../motivos.js';
 
 // ── Caché ─────────────────────────────────────────
 const cache = {
@@ -405,6 +406,7 @@ function renderShell() {
             ${accionCm('openUrgentesImport', ICO_CM.subir, 'Órdenes urgentes', 'Varias WO desde Excel', 'danger')}
             <div class="cm-acc-sep">Calendario de lecturas</div>
             ${accionCm('openGestionarLecturas', ICO_CM.cal, 'Gestionar calendario', 'Fechas de lectura por MRU')}
+            ${accionCm('editarMotivos', ICO_CM.check, 'Motivos de visita', 'La lista que eligen los técnicos')}
             ${accionCm('openImportLecturas', ICO_CM.subir, 'Importar calendario', 'Excel con MRU y fecha')}
             <div class="cm-acc-sep">Reportes</div>
             ${accionCm('descargarHoy', ICO_CM.bajar, 'Reporte de hoy', 'Excel con lo realizado hoy')}
@@ -509,7 +511,7 @@ function renderShell() {
   });
   document.getElementById('btn-confirmar-urgente')?.addEventListener('click', confirmarNuevaUrgente);
 
-  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar, navegarOrden };
+  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar, navegarOrden, editarMotivos: () => abrirEditorMotivos('CAMBIOS', 'Motivos de visita · Cambios') };
 }
 
 // ── Cargar datos ──────────────────────────────────
