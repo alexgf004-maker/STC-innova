@@ -4053,3 +4053,25 @@ body:has(.ad-chip.sel) .ad-zona:hover { border-color: var(--tema-acento); }
 .bo-t-acc { text-align: right; white-space: nowrap; }
 .bo-t-acc .cm-btn { height: 32px; padding: 0 10px; font-size: 12px; }
 .bo-tabla td:first-child { min-width: 200px; } .bo-t-num small { display: inline-block; max-width: 70px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+
+/* ── Bodega técnico A (rediseño): por recibir arriba + recibido antes compacto ── */
+.bt-recibir { padding: 16px; border-radius: 20px; background: var(--glass); border: 1px solid color-mix(in srgb, var(--warn-light) 35%, var(--border)); box-shadow: var(--sh-card); margin-bottom: 10px; }
+.bt-recibir-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.bt-recibir-ic { width: 42px; height: 42px; border-radius: 13px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--warn-light); background: color-mix(in srgb, var(--warn-light) 14%, transparent); }
+.bt-recibir-cab b { display: block; font-size: 16px; color: var(--text); }
+.bt-recibir-cab small { display: block; font-size: 12px; color: var(--text-3); }
+.bt-recibir-item { display: flex; justify-content: space-between; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--border); font-size: 14px; color: var(--text-2); }
+.bt-recibir-item b { color: var(--text); white-space: nowrap; }
+.bt-recibir-btn { margin-top: 10px; height: 48px; }
+.bt-hist { border-radius: 18px; background: var(--glass); border: 1px solid var(--border); overflow: hidden; }
+.bt-hist-fila + .bt-hist-fila { border-top: 1px solid var(--border); }
+.bt-hist-fila summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
+.bt-hist-fila summary::-webkit-details-marker { display: none; }
+.bt-hist-ic { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--glass-in); color: var(--text-2); }
+.bt-hist-tx { flex: 1; min-width: 0; }
+.bt-hist-tx b { display: block; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-hist-tx small { display: block; font-size: 12px; color: var(--text-3); }
+.bt-hist-ok { width: 30px; height: 22px; border-radius: 99px; display: flex; align-items: center; justify-content: center; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); flex-shrink: 0; }
+.bt-hist-det { padding: 0 14px 12px 64px; }
+.bt-hist-fila[open] summary { padding-bottom: 6px; }
+.bt-recibir-item span { min-width: 0; overflow-wrap: anywhere; }

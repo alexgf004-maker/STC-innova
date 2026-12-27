@@ -7,6 +7,7 @@
 import { db } from '../firebase.js';
 import { toast, escapeHtml, hoyLocal, guardarConEspera } from '../ui.js';
 import { xlsxListo } from '../libs.js';
+import { materialPendiente, abrirMaterialPendiente } from '../aviso_material.js';
 
 // ── Constantes (iguales al original) ─────────────
 const PLACAS = ['CPT-154','CPT-156','AU-250','AU-200','CNR-163','P568DA','P38DA6','SG-295','SG-297','AEC-240'];
@@ -123,6 +124,11 @@ let activeTab_   = 'inventario';
 let areaFiltro_  = 'CAMBIOS';
 
 // ── Entry point ───────────────────────────────────
+// Cuando cambia lo pendiente de aceptar (aviso_material.js), Recibido se repinta
+window.addEventListener('material-pendiente', () => {
+  if (activeTab_ === 'recibido' && role_ === 'tecnico' && document.getElementById('bod-content')) renderRecibido();
+});
+
 export async function init(container, session) {
   container_ = container;
   session_   = session;
@@ -167,8 +173,8 @@ function renderShell() {
   const isTecnico = role_==='tecnico';
   const tabs = isTecnico
     ? (area_
-        ? [{id:'recibido',label:'Material recibido'},{id:'solicitar',label:'Solicitar'},{id:'mis-solic',label:'Pedidos'}]
-        : [{id:'solicitar',label:'Solicitar'},{id:'recibido',label:'Material recibido'},{id:'mis-solic',label:'Pedidos'}])
+        ? [{id:'recibido',label:'Recibido'},{id:'solicitar',label:'Solicitar'},{id:'mis-solic',label:'Pedidos'}]
+        : [{id:'solicitar',label:'Solicitar'},{id:'recibido',label:'Recibido'},{id:'mis-solic',label:'Pedidos'}])
     : [{id:'inventario',label:'Inventario'},{id:'historial',label:'Historial'},{id:'solicitudes',label:'Solicitudes'}];
 
   container_.innerHTML = `
@@ -410,25 +416,35 @@ function renderRecibido() {
     .filter(Boolean)
     .sort((a,b)=>(b.s.fecha?.seconds||0)-(a.s.fecha?.seconds||0));
 
+  // Rediseño A: lo que falta aceptar va arriba, en su tarjeta
+  const porRecibir = materialPendiente();
+  const resumen = items => (items||[]).slice(0,2).map(m=>`${safeNum(m.cantidad)} ${tcH(m.nombre||m.name||'')}`.trim()).join(' · ') + ((items||[]).length>2?` y ${(items||[]).length-2} más`:'');
   content.innerHTML=`
     <div class="anim-up">
-      ${secConContador('Material recibido', misEntradas.length)}
+      ${porRecibir.map(p=>`
+      <div class="bt-recibir">
+        <div class="bt-recibir-cab"><span class="bt-recibir-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+          <div><b>Material por recibir</b><small>Te lo entrega ${safeH(p.entregadoPor,'bodega')}${p.fecha?` · ${fmtDate(p.fecha)}`:''}</small></div></div>
+        ${(p.items||[]).map(m=>`<div class="bt-recibir-item"><span>${tcH(m.nombre||m.name||'—')}</span><b>${safeNum(m.cantidad)} ${safeH(m.unit,'')}</b></div>`).join('')}
+        <button class="btn-action marca bt-recibir-btn" data-recibir="1">Revisar y aceptar</button>
+      </div>`).join('')}
+      ${porRecibir.length?'<div class="ds-sec" style="margin-top:18px">Recibido antes</div>':secConContador('Material recibido', misEntradas.length)}
       ${!misEntradas.length?`<div class="dev-module"><div class="dev-title">Sin entregas</div><p>Aquí aparecerá el material que bodega les despache, a ti o a tu pareja.</p></div>`:`
-      <div class="flex-col gap-8">
+      <div class="bt-hist">
         ${misEntradas.map(({s,firmo})=>{
           const camp = s.area || 'CAMBIOS';
           const cc = CAMPANA_COLORS[camp] || CAMPANA_COLORS['CAMBIOS'];
           const totalItems = (s.items||[]).reduce((a,i)=>a+safeNum(i.cantidad),0);
           const quienFirmo = safeStr(s.usuarioResponsable||s.tecnicoNombre,'—');
           const laPareja   = safeStr(s.parejaAcompanante,'');
-          return `<div class="ds-card">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-              <div style="min-width:0">
-                <div style="font-size:14px;font-weight:600">${fmtDate(s.fecha)}</div>
-                <div style="font-size:11px;color:var(--text-4);margin-top:2px">${totalItems} unidades · entregó ${safeH(s.registradoPorNombre||s.entregadoPor,'—')}</div>
-              </div>
-              <span class="estado-badge" style="flex-shrink:0;color:${cc.color};border-color:${cc.border};background:${cc.bg}">${cc.short||cc.label}</span>
-            </div>
+          return `<details class="bt-hist-fila">
+            <summary>
+              <span class="bt-hist-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/></svg></span>
+              <span class="bt-hist-tx"><b>${resumen(s.items)||`${totalItems} unidades`}</b><small>${fmtDate(s.fecha)} · ${escapeHtml(cc.short||cc.label)}</small></span>
+              <span class="bt-hist-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg></span>
+            </summary>
+            <div class="bt-hist-det">
+            <div style="font-size:11px;color:var(--text-4)">${totalItems} unidades · entregó ${safeH(s.registradoPorNombre||s.entregadoPor,'—')}</div>
             <div style="font-size:12px;color:${firmo?'var(--ok)':'var(--text-3)'};font-weight:500;margin:10px 0 6px">
               ${firmo
                 ? `Lo recibiste tú${laPareja?` · con ${laPareja}`:''}`
@@ -449,10 +465,12 @@ function renderRecibido() {
                 </div>`;
               }).join('')}
             </div>
-          </div>`;
+            </div>
+          </details>`;
         }).join('')}
       </div>`}
     </div>`;
+  content.querySelectorAll('[data-recibir]').forEach(b=>b.onclick=()=>abrirMaterialPendiente());
 }
 
 // ── Consumo (técnico registra lo que usó en una OT) ─

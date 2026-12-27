@@ -74,7 +74,13 @@ function llamarAtencion(nuevos) {
   }
 }
 
+/** Lo pendiente de aceptar (para mostrarlo también dentro de Bodega). */
+export function materialPendiente() { return pendientes_; }
+/** Abre la ventana de aceptar/rechazar aunque se haya pospuesto. */
+export function abrirMaterialPendiente() { if (pendientes_.length) abrirVentana(); }
+
 function pintar() {
+  window.dispatchEvent(new CustomEvent('material-pendiente'));
   if (!pendientes_.length) {
     document.getElementById(ID_VENTANA)?.remove();
     document.getElementById(ID_FRANJA)?.remove();
