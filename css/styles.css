@@ -3851,3 +3851,40 @@ body.con-credencial .btn-login { background: var(--marca); box-shadow: var(--mar
 .mv-ed-nuevo { display: flex; gap: 8px; margin-top: 12px; }
 .mv-ed-nuevo .form-input { flex: 1; }
 .mv-ed-nuevo .btn-action { flex-shrink: 0; width: auto; padding: 0 16px; }
+
+/* ── Panel de área C (rediseño): 4 números + tarjeta por pareja.
+      En el celular las parejas se deslizan de lado. ── */
+.pa-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
+@media (min-width: 900px) { .pa-kpis { grid-template-columns: repeat(4, 1fr); gap: 14px; } }
+.pa-kpi { padding: 14px 16px; border-radius: 18px; background: var(--glass); border: 1px solid var(--border); box-shadow: var(--sh-card); cursor: pointer; min-width: 0; }
+.pa-kpi small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+.pa-kpi b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin-top: 6px; color: var(--text); }
+.pa-kpi b span { font-size: 15px; font-weight: 500; color: var(--text-3); letter-spacing: 0; }
+.pa-kpi.warn b { color: var(--warn-light); }
+.pa-kpi-s { display: block; font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
+.pa-kpi-bar { height: 5px; border-radius: 99px; background: rgba(var(--w),.08); margin-top: 8px; overflow: hidden; }
+.pa-kpi-bar i { display: block; height: 100%; border-radius: 99px; background: var(--tema-acento); }
+.pa-parejas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 24px; }
+@media (max-width: 767px) {
+  .pa-parejas { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin: 0 -16px 24px; padding: 2px 16px 6px; scrollbar-width: none; }
+  .pa-parejas::-webkit-scrollbar { display: none; }
+  .pa-par { flex: 0 0 86%; scroll-snap-align: start; }
+}
+.pa-par { padding: 16px; border-radius: 20px; background: var(--glass); border: 1px solid var(--border); box-shadow: var(--sh-card); display: flex; flex-direction: column; min-width: 0; }
+.pa-par-cab { display: flex; align-items: center; gap: 14px; }
+.pa-ring { position: relative; width: 74px; height: 74px; flex-shrink: 0; }
+.pa-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.pa-ring .md-trk, .pa-ring .md-prg { stroke-width: 10; }
+.pa-ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: var(--text); }
+.pa-ring b small { font-size: 11px; color: var(--text-3); font-weight: 500; }
+.pa-par-t { font-size: 15.5px; font-weight: 700; color: var(--text); }
+.pa-par-s { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-par-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.pa-ult { margin-top: 12px; border-top: 1px solid var(--border); }
+.pa-ult > div { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--border); font-size: 12.5px; cursor: pointer; }
+.pa-ult > div > span:first-child { font-weight: 700; color: var(--text); flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-ult-c { flex: 1; min-width: 0; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-ult-h { color: var(--text-4); font-size: 11.5px; flex-shrink: 0; }
+.pa-ult-vacio { color: var(--text-4); cursor: default !important; }
+.pa-par-acc { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
+.pa-par-acc .cm-btn { flex: 1; height: 40px; justify-content: center; }

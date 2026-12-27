@@ -511,7 +511,7 @@ function renderShell() {
   });
   document.getElementById('btn-confirmar-urgente')?.addEventListener('click', confirmarNuevaUrgente);
 
-  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar, navegarOrden, editarMotivos: () => abrirEditorMotivos('CAMBIOS', 'Motivos de visita · Cambios') };
+  window.__cambios = { verOrden, verOrdenDesdeBuscar, marcarHecha, marcarVisita, actualizadaDelsur, aprobar, aprobarYaCambiado, rechazar, revertirYaCambiado, openCampo, openImport, openImportEspecial, ubicarSinCoordenadas, openImportLecturas, openGestionarLecturas, openBuscar, openYaCambiadas, openMalUbicadas, corregirCoordenadas, revertirMalUbicado, openNuevaUrgente, openUrgentesImport, marcarUrgente, eliminarOrden, filtrarSinActualizar, buscarSinActualizar, toggleAcordeon, descargarHoy, descargarMensual, descargarEspecial, toggleMenuAcciones, irAOrdenes, setFiltroOrd, setParejaOrd, verMasOrd, abrirConfirmar, confirmarLote, verDesdeConfirmar, navegarOrden, verOrdenesPareja, editarMotivos: () => abrirEditorMotivos('CAMBIOS', 'Motivos de visita · Cambios') };
 }
 
 // ── Cargar datos ──────────────────────────────────
@@ -766,31 +766,47 @@ function renderPanel() {
         <button class="cm-ico-btn" onclick="window.__cambios.toggleMenuAcciones()" title="Acciones">${svgCm(ICO_CM.dots, 18)}</button>
       </div>
 
-      <div class="ds-pcard cm" style="margin-bottom:22px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div class="ds-pcard-lbl">Cambios hechos hoy</div>
-          <div class="ds-pcard-badge">${new Date().toLocaleDateString('es-SV', { day: 'numeric', month: 'short' })}</div>
-        </div>
-        <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${totalHoy}${metaHoy ? `<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${metaHoy}</span>` : ''}</div>
-        <div style="font-size:12px;color:rgba(255,255,255,.8);margin-top:8px">${enCampo.length ? `${enCampo.length} pareja${enCampo.length > 1 ? 's' : ''} en campo · meta ${metas().cambios} por pareja` : 'No hay parejas asignadas a Cambios hoy'}</div>
-        ${enCampo.length ? `
-        <div style="height:1px;background:rgba(255,255,255,.18);margin:14px 0 12px"></div>
-        <div class="flex-col" style="gap:12px">
-          ${enCampo.map(p => {
-            const n = hechasHoyDe(p);
-            return `
-            <div>
-              <div style="display:flex;align-items:baseline;gap:8px">
-                <span style="font-size:13px;font-weight:600;color:#fff">${esc(p)}</span>
-                <span style="font-size:11.5px;color:rgba(255,255,255,.7);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((asignaciones_[p] || []).join(' · '))}</span>
-                <span style="font-size:14px;font-weight:700;color:#fff">${n}<span style="font-size:11px;font-weight:500;color:rgba(255,255,255,.7)"> / 15</span></span>
-              </div>
-              <div class="ds-bar on-grad" style="margin-top:6px;height:5px"><i style="width:${Math.min(100, Math.round(n / 15 * 100))}%;background:#fff"></i></div>
-            </div>`;
-          }).join('')}
-        </div>` : `
-        <div style="margin-top:12px"><span class="ds-pcard-badge" style="cursor:pointer" onclick="window.__router?.navigateTo('usuarios')">Asignar técnicos</span></div>`}
+      <!-- Panel C (rediseño): 4 números + una tarjeta por pareja en campo -->
+      <div class="pa-kpis">
+        <div class="pa-kpi"><small>Hechas hoy</small><b>${totalHoy}${metaHoy ? `<span> / ${metaHoy}</span>` : ''}</b><div class="pa-kpi-bar"><i style="width:${metaHoy ? Math.min(100, Math.round(totalHoy / metaHoy * 100)) : 0}%"></i></div></div>
+        <div class="pa-kpi ${porConfirmar.length ? 'warn' : ''}" onclick="window.__cambios.abrirConfirmar()"><small>Por confirmar</small><b>${porConfirmar.length}</b><span class="pa-kpi-s">${porConfirmar.length ? 'Toca para confirmar' : 'Al día'}</span></div>
+        <div class="pa-kpi" onclick="window.__cambios.irAOrdenes('pendientes')"><small>Pendientes</small><b>${pendientes.length - bloqueadas.length}</b><span class="pa-kpi-s">${bloqueadas.length ? `${bloqueadas.length} bloqueadas por lectura` : 'Sin bloqueos'}</span></div>
+        <div class="pa-kpi" onclick="window.__cambios.irAOrdenes('visitas')"><small>Visitas</small><b>${visitas.length}</b><span class="pa-kpi-s">Para volver a pasar</span></div>
       </div>
+
+      <div class="ds-sec" style="display:flex;align-items:center">Parejas en campo
+        <span style="margin-left:auto;font-size:11px;font-weight:600;color:var(--text-3);text-transform:none;letter-spacing:0">Meta ${metas().cambios} por pareja</span>
+      </div>
+      ${enCampo.length ? `<div class="pa-parejas">
+        ${enCampo.map(p => {
+          const n = hechasHoyDe(p), meta = metas().cambios || 0;
+          const pc = meta ? Math.min(100, Math.round(n / meta * 100)) : 0;
+          const suyas = ordenes.filter(o => o.pareja === p);
+          const porConf = suyas.filter(o => o.estadoCampo === 'hecha').length;
+          const pend = suyas.filter(o => !o.estadoCampo && !isBlocked(o)).length;
+          const ult = suyas.filter(o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada')
+            .sort((a, b) => (b.fechaHecha?.seconds || 0) - (a.fechaHecha?.seconds || 0)).slice(0, 3);
+          const hora = ts => ts?.toDate ? ts.toDate().toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' }) : '';
+          return `
+          <div class="pa-par">
+            <div class="pa-par-cab">
+              <div class="pa-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="md-trk" cx="50" cy="50" r="42" pathLength="100"/><circle class="md-prg" cx="50" cy="50" r="42" pathLength="100" style="--p:${pc}"/></svg><b>${n}<small>/${meta}</small></b></div>
+              <div style="min-width:0;flex:1">
+                <div class="pa-par-t">${esc(p)}</div>
+                <div class="pa-par-s">${esc((asignaciones_[p] || []).join(' · ') || 'Sin técnicos')}</div>
+                <div class="pa-par-pills">${porConf ? `<span class="cm-pill warn">${porConf} por confirmar</span>` : ''}<span class="cm-pill muted">${pend} pendientes</span></div>
+              </div>
+            </div>
+            <div class="pa-ult">
+              ${ult.length ? ult.map(o => `<div onclick="window.__cambios.verOrden('${o.id}')"><span>${esc(etiquetaOrden(o))}</span><span class="pa-ult-c">${esc(o.cliente || '')}</span><span class="pa-ult-h">${hora(o.fechaHecha)}</span></div>`).join('') : '<div class="pa-ult-vacio">Sin órdenes realizadas todavía</div>'}
+            </div>
+            <div class="pa-par-acc">
+              ${porConf ? `<button class="cm-btn marca" onclick="window.__cambios.abrirConfirmar('${esc(p)}')">Confirmar ${porConf}</button>` : ''}
+              <button class="cm-btn" onclick="window.__cambios.verOrdenesPareja('${esc(p)}')">Ver órdenes</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>` : `<div class="ds-card" style="margin-bottom:22px;font-size:13px;color:var(--text-3)">No hay parejas asignadas a Cambios hoy. <span style="color:var(--tema-acento);font-weight:600;cursor:pointer" onclick="window.__router?.navigateTo('usuarios')">Asignar técnicos</span></div>`}
 
       <div class="ds-sec">Para revisar</div>
       <div class="cm-lista" style="margin-bottom:22px">
@@ -816,7 +832,7 @@ function renderPanel() {
         </div>
       </div>
 
-      <div class="ds-sec">Por pareja</div>
+      <div class="ds-sec">Órdenes por pareja</div>
       <div class="flex-col gap-8" id="acordeon-parejas">
         ${PAREJAS.map(p => renderAcordeonPareja(p)).join('')}
       </div>
@@ -1294,6 +1310,7 @@ function renderOrdenes() {
   `;
 }
 
+function verOrdenesPareja(p) { parejaFiltro_ = p; irAOrdenes('pendientes'); }
 function setFiltroOrd(id)  { filtroOrd_ = id; limiteOrd_ = 40; renderOrdenes(); }
 function setParejaOrd(p)   { parejaFiltro_ = p; limiteOrd_ = 40; renderOrdenes(); }
 function verMasOrd()       { limiteOrd_ += 40; renderOrdenes(); }
