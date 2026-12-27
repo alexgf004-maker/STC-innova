@@ -3558,6 +3558,7 @@ html[data-modo="claro"] .cm-pill.violet { color: #6d28d9; }
 html[data-modo="claro"] .cm-pill.esp { color: #a21caf; }
 html[data-modo="claro"] .cm-pill.tele { color: #0e7490; }
 html[data-modo="claro"] .estado-badge.info { color: #0369a1; }
+.estado-badge.area { color: var(--tema-acento); border-color: transparent; background: color-mix(in srgb, var(--tema-acento) 13%, transparent); }
 
 /* ── Mapa: tarjeta "Deslizable" (rediseño). Corta al tocar un punto; al
       deslizar arriba (o con la flecha) muestra todo y las demás acciones. ── */

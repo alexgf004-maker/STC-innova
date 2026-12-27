@@ -637,7 +637,7 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 
 ### Mantenimiento en la oficina ("Línea de tiempo")
 - Pestaña Trabajos: 14 días en teléfono, 21 en PC; una fila por subestación. Punteado = en curso sin jornadas nuevas; a los 3 días (`DIAS_SIN_JORNADA`) sale el aviso para marcarlo terminado. "Por atender" = terminados sin formato.
-- Jornadas, Vehículos y Ajustes usan las mismas tarjetas (`.tb-c`, `.mo-`). Oficina siempre en azul: el naranja del área es del técnico.
+- Jornadas, Vehículos y Ajustes usan las mismas tarjetas (`.tb-c`, `.mo-`). La oficina ve cada área con el color de esa área (fondo, botones y barras; `AREA_PANTALLA` en `js/router.js`); Inicio, Áreas, Bodega, Metas, Usuarios y Revisiones van en azul.
 
 ### Prioridad de Factibilidades ("Tabla")
 - Técnico por Vencidas / Hoy / Mañana, más oscuro donde hay más. Tocar un número abre esa lista; "Reasignar" (solo PC) la abre con la selección encendida. No volver a poner los cuatro números sueltos arriba: repetían la tabla.

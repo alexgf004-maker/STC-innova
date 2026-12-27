@@ -225,7 +225,7 @@ function pintarTrabajos() {
     if (abierto(x) && b >= a) h += `<i class="v" style="grid-column:${a + 1}/span ${b - a + 1}"></i>`;
     return h;
   };
-  const estado = x => (abierto(x) ? '<span class="estado-badge info">En curso</span>' : x.t.formato ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge warn">Falta formato</span>');
+  const estado = x => (abierto(x) ? '<span class="estado-badge area">En curso</span>' : x.t.formato ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge warn">Falta formato</span>');
   const corto = x => (pc ? x.t.subestacion : sinSE(x.t.subestacion)) || 'Sin subestación';
   const fechas = x => (x.dias.length > 1 ? `${partes(x.dias[0]).m === partes(ult(x)).m ? partes(x.dias[0]).d : corta(x.dias[0])} al ${corta(ult(x))}` : corta(x.dias[0]));
 
@@ -304,7 +304,7 @@ async function abrirTrabajo(t, repintar) {
           <div>${esc(t.subestacion)}</div>
           <div style="font-size:12px;font-weight:500;color:var(--text-3);margin-top:2px">${esc(rango(t))} · ${nDias(t)} día${nDias(t) !== 1 ? 's' : ''}</div>
         </div>
-        ${t.estado === 'terminado' ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge info">En curso</span>'}
+        ${t.estado === 'terminado' ? '<span class="estado-badge ok">Terminado</span>' : '<span class="estado-badge area">En curso</span>'}
         <button class="mn-icono" id="mnt-x" aria-label="Cerrar">${svg(ICO.cerrar, 18)}</button>
       </div>
       <div class="sheet-body">

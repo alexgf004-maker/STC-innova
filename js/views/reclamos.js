@@ -180,7 +180,7 @@ function renderLista() {
           <div style="font-size:11px;color:var(--text-4)">${fmtFecha(r.fecha)}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px">
-          ${r.concept ? `<span class="estado-badge" style="color:#93c5fd;border-color:rgba(59,130,246,.25);background:rgba(59,130,246,.1)">${escapar(r.concept)}</span>` : ''}
+          ${r.concept ? `<span class="estado-badge muted">${escapar(r.concept)}</span>` : ''}
           ${r.censoCarga ? `<span class="estado-badge ok">Censo${r.censoWo ? ' · WO ' + escapar(r.censoWo) : ''}</span>` : ''}
           ${r.serie ? `<span style="font-size:11px;color:var(--text-4)">Serie ${escapar(r.serie)}</span>` : ''}
           ${r.tecnicoNombre ? `<span style="font-size:11px;color:var(--text-4);margin-left:auto;display:flex;align-items:center;gap:4px">
