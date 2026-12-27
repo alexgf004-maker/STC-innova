@@ -2567,12 +2567,12 @@ textarea.form-input {
     var(--tema-base);
 }
 .bod-flow-head {
-  background: linear-gradient(180deg, #11141c, #0c0f17);
-  border-bottom-color: rgba(96,165,250,.14);
+  background: var(--sheet-bg);
+  border-bottom-color: var(--border);
 }
 .bod-flow-foot {
-  background: linear-gradient(180deg, #11141c, #0a0d14);
-  border-top-color: rgba(96,165,250,.16);
+  background: var(--sheet-bg);
+  border-top-color: var(--border);
 }
 .bod-btn-ico { box-shadow: var(--sh-card); }
 .bod-stat.sel { box-shadow: 0 0 0 1px var(--bod-border), var(--sh-card); }
