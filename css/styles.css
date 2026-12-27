@@ -4960,3 +4960,17 @@ html:not([data-modo="claro"]) :is(input[type="date"], input[type="time"], input[
 .nv-p { display: flex; align-items: center; gap: 14px; }
 .nv-p > div { flex: 1; min-width: 0; } .nv-p .tb-t, .nv-p .tb-s { display: block; margin: 0; } .nv-p .tb-s { margin-top: 3px; font-size: 13.5px; line-height: 1.42; }
 .nv-modo { margin: -4px 0 4px; padding: 0; }
+.nv-donde { display: flex; align-items: center; gap: 12px; margin-top: -6px; padding: 11px 14px; border-radius: 16px; background: rgba(var(--w),.05); font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
+.nv-donde b { color: var(--text); font-weight: 700; }
+.nv-ini { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 20%, transparent); box-shadow: 0 0 0 2px var(--tema-acento); }
+.nv-sw { flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--border-md); font-size: 12.5px; font-weight: 600; color: var(--text); }
+.nv-sw svg { color: var(--tema-acento); }
+.nv-sw i { width: 28px; height: 17px; border-radius: 9px; background: var(--tema-acento); position: relative; } .nv-sw i::after { content: ''; position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; }
+.nv-guia { position: fixed; inset: 0; z-index: 1500; pointer-events: none; animation: fadeIn .25s ease; }
+.nv-aro { position: absolute; border: 2.5px solid var(--tema-acento); animation: nv-late 1.4s ease-out infinite; }
+@keyframes nv-late { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tema-acento) 55%, transparent); } to { box-shadow: 0 0 0 16px transparent; } }
+@media (prefers-reduced-motion: reduce) { .nv-aro { animation: none; } }
+.nv-globo { position: absolute; box-sizing: border-box; padding: 13px 16px; border-radius: 18px; background: var(--tema-acento); color: var(--marca-tx, #fff); box-shadow: 0 14px 34px rgba(0,0,0,.35); }
+.nv-globo b { display: block; font-size: 15px; font-weight: 700; } .nv-globo span { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.4; }
+.nv-globo::before { content: ''; position: absolute; top: -6px; left: var(--pico); width: 14px; height: 14px; margin-left: -7px; border-radius: 3px; background: inherit; transform: rotate(45deg); }
+.nv-globo.arriba::before { top: auto; bottom: -6px; }

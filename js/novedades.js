@@ -17,6 +17,7 @@ import { abrirHoja, cerrarHoja } from './hoja.js';
 import { modoActual, ponerModo } from './modo.js';
 
 const ID = 'novedades-hoja';
+let abierta_ = false;   // ya se cerró la ventana pero sigue el globo
 const DIAS_VIGENTE = 30;
 const ICO = {
   modo:    '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -31,9 +32,9 @@ const svg = (d, n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 
 const NOVEDADES = [
   {
-    id: '2026-12-27',
+    id: '2026-12-27.2',
     puntos: [
-      { para: 'todos', modo: true, ico: 'modo', t: 'Modo claro', s: 'Se ve mejor bajo el sol. Pruébalo aquí; después lo cambias tocando tus iniciales.' },
+      { para: 'todos', modo: true, ico: 'modo', t: 'Modo claro', s: 'Se ve mejor bajo el sol. Tú decides cuál usar: tócalo para probarlo.' },
       { para: ['CAMBIOS', 'Caracterizacion', 'Factibilidades'], ico: 'inicio', t: 'Inicio nuevo', s: 'Tu meta de hoy, con quién vas y un mapa con lo que te toca.' },
       { para: ['Factibilidades'], ico: 'listo', t: 'Poner resultado', s: 'Ahora son tres botones grandes: Factible, No factible y Sin acceso.' },
       { para: 'oficina', ico: 'color', t: 'Cada área con su color', s: 'Al entrar a un área, el fondo y los botones toman su color.' },
@@ -76,20 +77,66 @@ export function abrirNovedades(session) {
 
 /** Ejecuta fn cuando la ventana no esté abierta (para que otro aviso no se encime). */
 export function trasNovedades(fn) {
-  if (document.getElementById(ID)) window.addEventListener('novedades-cerrada', () => setTimeout(fn, 350), { once: true });
+  if (abierta_ || document.getElementById(ID)) window.addEventListener('novedades-cerrada', () => setTimeout(fn, 350), { once: true });
   else fn();
 }
 
+// Dónde se cambia el modo: en PC, el interruptor del menú de la izquierda; en el
+// teléfono, las iniciales de arriba (abren el menú con Oscuro / Claro).
+const seVe = el => !!el && el.getClientRects().length > 0;
+const botonModo = () => [document.querySelector('.nav-modo'), document.getElementById('btn-cuenta')].find(seVe) || null;
+
+/** Globo que apunta al botón real. No bloquea: se va al tocar cualquier parte o solo a los 9 s. */
+function senalarModo(alTerminar) {
+  const b = botonModo();
+  if (!b) { alTerminar(); return; }
+  const pc = b.classList.contains('nav-modo');
+  const g = document.createElement('div');
+  g.className = 'nv-guia'; g.setAttribute('role', 'status');
+  g.innerHTML = `<i class="nv-aro"></i><div class="nv-globo"><b>Aquí cambias el modo</b><span>${pc ? 'Con este interruptor pasas de oscuro a claro.' : 'Toca tus iniciales y elige Oscuro o Claro, cuando quieras.'}</span></div>`;
+  document.body.appendChild(g);
+  const aro = g.firstElementChild, globo = g.lastElementChild;
+  const ubicar = () => {
+    const c = b.getBoundingClientRect(), m = 5, an = Math.min(270, innerWidth - 24);
+    Object.assign(aro.style, { left: `${c.left - m}px`, top: `${c.top - m}px`, width: `${c.width + m * 2}px`, height: `${c.height + m * 2}px`, borderRadius: pc ? '19px' : '50%' });
+    const x = Math.max(12, Math.min(c.left + c.width / 2 - an / 2, innerWidth - an - 12));
+    Object.assign(globo.style, { width: `${an}px`, left: `${x}px`, top: pc ? '' : `${c.bottom + 18}px`, bottom: pc ? `${innerHeight - c.top + 18}px` : '' });
+    globo.classList.toggle('arriba', pc);
+    globo.style.setProperty('--pico', `${c.left + c.width / 2 - x}px`);
+  };
+  const fin = () => {
+    clearTimeout(tm); window.removeEventListener('resize', ubicar); document.removeEventListener('pointerdown', fin, true);
+    g.remove(); alTerminar();
+  };
+  const tm = setTimeout(fin, 9000);
+  ubicar();
+  window.addEventListener('resize', ubicar);
+  document.addEventListener('pointerdown', fin, true);
+}
+
 function mostrar(session, puntos) {
-  const cerrar = () => { marcarVista(session.uid); cerrarHoja(ID); window.dispatchEvent(new CustomEvent('novedades-cerrada')); };
+  let cerrada = false;
+  const cerrar = () => {
+    if (cerrada) return;
+    cerrada = true; abierta_ = true;
+    marcarVista(session.uid); cerrarHoja(ID);
+    const fin = () => { abierta_ = false; window.dispatchEvent(new CustomEvent('novedades-cerrada')); };
+    if (puntos.some(p => p.modo)) setTimeout(() => senalarModo(fin), 300); else fin();
+  };
+  const b = botonModo();
+  const donde = b?.classList.contains('nav-modo')
+    ? `<div class="nv-donde"><span class="nv-sw">${svg(ICO.modo, 15)}Modo claro<i></i></span><span>Para cambiarlo después, está <b>abajo en el menú de la izquierda</b>.</span></div>`
+    : `<div class="nv-donde"><span class="nv-ini"></span><span>Para cambiarlo después, <b>toca tus iniciales</b> arriba en la pantalla.</span></div>`;
   const mini = (m, ico, t) => `<button type="button" class="cuenta-mini" data-modo="${m}"><span class="cuenta-tel ${m}"><i></i><i></i><i></i><i></i></span><span class="cuenta-mini-t">${svg(ico, 17)}${t}</span></button>`;
   const sh = abrirHoja(ID, {
     etiqueta: 'Novedades', titulo: 'Lo nuevo en la app', alCerrar: cerrar,
     cuerpo: `<div class="nv-lista">${puntos.map(p => `
       <div class="nv-p"><span class="hj-ic" style="--c:var(--tema-acento)">${svg(ICO[p.ico], 21)}</span><div><b class="tb-t">${p.t}</b><span class="tb-s">${p.s}</span></div></div>
-      ${p.modo ? `<div class="cuenta-prev nv-modo">${mini('oscuro', ICO.luna, 'Oscuro')}${mini('claro', ICO.modo, 'Claro')}</div>` : ''}`).join('')}</div>`,
+      ${p.modo ? `<div class="cuenta-prev nv-modo">${mini('oscuro', ICO.luna, 'Oscuro')}${mini('claro', ICO.modo, 'Claro')}</div>${donde}` : ''}`).join('')}</div>`,
     pie: '<button type="button" class="hj-btn" data-cerrar>Entendido</button>',
   });
+  const ini = sh.querySelector('.nv-ini');
+  if (ini) ini.textContent = document.getElementById('btn-cuenta')?.textContent || '';
   const minis = [...sh.querySelectorAll('.nv-modo .cuenta-mini')];
   const pintar = () => minis.forEach(b => { b.classList.toggle('on', b.dataset.modo === modoActual()); b.setAttribute('aria-pressed', b.dataset.modo === modoActual()); });
   minis.forEach(b => { b.onclick = () => { ponerModo(b.dataset.modo); pintar(); }; });

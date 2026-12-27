@@ -77,7 +77,8 @@ El técnico no puede cambiar `pareja` de una orden (AMI/Caracterización/retiros
 **Novedades (`js/novedades.js`)**: pedido de la coordinación: los cambios importantes SE AVISAN. Al publicar algo que
 la gente nota o tiene que aprender (una pantalla rediseñada, una función nueva), agregar una entrada al inicio de
 `NOVEDADES` con pocos puntos, frases cortas y solo para quien le toca. Los arreglos no se avisan. Sale una vez por
-persona, solo en el Inicio y sin otra ventana abierta; queda en el menú de cuenta. El aviso de vencimientos espera a que se cierre.
+persona, solo en el Inicio y sin otra ventana abierta; queda en el menú de cuenta. El aviso de vencimientos espera a que se cierre. El punto con `modo: true` además señala con un globo
+dónde se cambia claro/oscuro (iniciales en el teléfono, interruptor del menú en PC).
 
 **Versión nueva (`version.json`)**: AL PUBLICAR cambia su texto (fecha.número). La app abierta
 lo revisa cada 10 min (js/version.js) y, si cambió, muestra la franja "Versión nueva de la app"
