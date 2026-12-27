@@ -2475,7 +2475,7 @@ async function analizarImport(filas) {
         if (nuevo === '' || nuevo == null) return;            // un vacío no borra lo que había
         if (String(nuevo) !== String(ex[k] ?? '')) cambios[k] = nuevo;
       });
-      if (Object.keys(cambios).length) plan.actualizar.push({ id: ex.id, cambios });
+      if (Object.keys(cambios).length) plan.actualizar.push({ id: ex.id, cambios, antes: coordsOrden(ex) });
       else plan.sinCambios++;
       continue;
     }
@@ -2504,8 +2504,24 @@ function pintarPlanImport() {
       <div style="min-width:46px;text-align:right;font-size:18px;font-weight:600;color:${color}">${n.toLocaleString('es-SV')}</div>
       <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">${txt}</div>${sub ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${sub}</div>` : ''}</div>
     </div>`;
+  // Rediseño C "Vista en el mapa": las nuevas en verde, las que se quitan en rojo y
+  // las que se mueven con una línea; y lo que conviene revisar antes de subir.
+  const mueven = reemplazar ? p.actualizar.map(u => {
+    const nueva = coordsOrden({ latitud: u.cambios.latitud ?? u.antes?.lat, longitud: u.cambios.longitud ?? u.antes?.lng });
+    return u.antes && nueva && (u.cambios.latitud != null || u.cambios.longitud != null) ? { de: u.antes, a: nueva, m: distM(u.antes, nueva) } : null;
+  }).filter(Boolean) : [];
+  const lejos = mueven.filter(x => x.m > 1000);
+  const maxKm = lejos.length ? Math.max(...lejos.map(x => x.m)) / 1000 : 0;
+  const revisar = [
+    p.sinCoord ? `<li class="warn"><b>${p.sinCoord}</b> nueva${p.sinCoord > 1 ? 's' : ''} sin coordenadas${p.hayClave ? ' (se ubican por dirección)' : ''}</li>` : '',
+    lejos.length ? `<li class="warn"><b>${lejos.length}</b> se moverían más de 1 km (hasta ${maxKm.toFixed(1)} km)</li>` : '',
+    reemplazar && p.quitar.filter(o => o.pareja).length ? `<li><b>${p.quitar.filter(o => o.pareja).length}</b> de las que se quitan estaban asignadas</li>` : '',
+  ].filter(Boolean).join('');
   document.getElementById('import-info').innerHTML = `
     <div style="font-size:11px;color:var(--text-4);margin-bottom:8px">${escapeHtml(importArchivo_)} · ${importData.length.toLocaleString('es-SV')} filas</div>
+    <div class="imp-mapa-caja"><div id="imp-mapa"></div>
+      <div class="imp-ley"><span><i style="background:#22c55e"></i>Nuevas</span>${reemplazar ? '<span><i style="background:#ef4444"></i>Se quitan</span><span><i style="background:#60a5fa"></i>Se mueven</span>' : ''}</div></div>
+    <div class="imp-rev ${revisar ? '' : 'ok'}"><b>Revisar antes de subir</b>${revisar ? `<ul>${revisar}</ul>` : '<div>Todo en orden: nada raro en el archivo.</div>'}</div>
     <div class="cm-seg-modo" style="display:flex;gap:6px;margin-bottom:10px">
       <button class="cm-est ${reemplazar ? 'active' : ''}" data-modo="reemplazar" style="flex:1">Reemplazar mapa</button>
       <button class="cm-est ${reemplazar ? '' : 'active'}" data-modo="agregar" style="flex:1">Solo agregar nuevas</button>
@@ -2521,6 +2537,7 @@ function pintarPlanImport() {
       : 'Sin clave de Google no se pueden ubicar: entran sin punto en el mapa. <a href="#" id="imp-clave" style="color:#60a5fa">Poner clave</a>', '#fbbf24') : ''}
     ${p.repetidas ? `<div style="font-size:11px;color:var(--text-4);margin-top:8px">${p.repetidas} WO repetidas en el archivo (se toma la primera).</div>` : ''}`;
   document.querySelectorAll('#import-info [data-modo]').forEach(b => b.onclick = () => { importModo_ = b.dataset.modo; pintarPlanImport(); });
+  pintarMapaImport(p, reemplazar, mueven);
   const lnk = document.getElementById('imp-clave');
   if (lnk) lnk.onclick = async e => {
     e.preventDefault();
@@ -2531,6 +2548,32 @@ function pintarPlanImport() {
   btn.disabled = !hayAlgo;
   document.getElementById('btn-import-label').textContent = !hayAlgo ? 'Nada que cambiar'
     : reemplazar ? 'Reemplazar mapa' : !p.nuevas.length ? 'Marcar telegestionados' : `Agregar ${p.nuevas.length} nueva${p.nuevas.length > 1 ? 's' : ''}`;
+}
+
+function distM(a, b) {
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+let impMapa_ = null;
+function pintarMapaImport(p, reemplazar, mueven) {
+  if (impMapa_) { try { impMapa_.remove(); } catch {} impMapa_ = null; }
+  const el = document.getElementById('imp-mapa');
+  if (!el || typeof L === 'undefined') { el?.closest('.imp-mapa-caja')?.remove(); return; }
+  impMapa_ = L.map(el, { zoomControl: false, attributionControl: false, preferCanvas: true });
+  L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20, errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }).addTo(impMapa_).on('tileerror', () => {});
+  const pts = [];
+  const punto = (c, color) => { L.circleMarker([c.lat, c.lng], { radius: 4, weight: 1, color: '#0b1220', fillColor: color, fillOpacity: .95 }).addTo(impMapa_); pts.push([c.lat, c.lng]); };
+  p.nuevas.slice(0, 4000).forEach(o => { const c = coordsOrden(o); if (c) punto(c, '#22c55e'); });
+  if (reemplazar) {
+    p.quitar.slice(0, 4000).forEach(o => { const c = coordsOrden(o); if (c) punto(c, '#ef4444'); });
+    mueven.slice(0, 1500).forEach(x => { L.polyline([[x.de.lat, x.de.lng], [x.a.lat, x.a.lng]], { color: '#60a5fa', weight: 2, opacity: .8 }).addTo(impMapa_); punto(x.a, '#60a5fa'); });
+  }
+  if (pts.length) impMapa_.fitBounds(pts, { padding: [16, 16], maxZoom: 15 });
+  else impMapa_.setView([13.7, -89.2], 9);
+  setTimeout(() => impMapa_?.invalidateSize(), 80);
 }
 
 // Dirección para Google: solo calle/colonia/población, nunca el nombre.
