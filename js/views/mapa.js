@@ -830,39 +830,39 @@ function verOrden(id) {
       </div>` : ''}
       ${o.nc ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">NC</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.nc)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.nc)}</div>
       </div>` : ''}
       ${o.marca ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Marca</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.marca)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.marca)}</div>
       </div>` : ''}
       ${o.dsct ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DSCT</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.dsct)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.dsct)}</div>
       </div>` : ''}
       ${o.unidadLectura ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">MRU</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.unidadLectura)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.unidadLectura)}</div>
       </div>` : ''}
       ${o.tarifa ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Tarifa</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.tarifa)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.tarifa)}</div>
       </div>` : ''}
       ${o.woClass ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Tipo</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.woClass)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.woClass)}</div>
       </div>` : ''}
       ${o.referencia ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Referencia</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(textoReferencia(o.referencia))}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(textoReferencia(o.referencia))}</div>
       </div>` : ''}
       ${o.concepto ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Concepto</div>
-        <div style="font-size:13px;font-weight:600;color:#fff">${escapeHtml(o.concepto)}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtml(o.concepto)}</div>
       </div>` : ''}
       ${o.motivoVisita ? `<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#fbbf24;margin-bottom:3px">Motivo visita</div>
-        <div style="font-size:13px;font-weight:600;color:#fff">${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}</div>
       </div>` : ''}
     </div>
 

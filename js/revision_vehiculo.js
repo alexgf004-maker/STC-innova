@@ -345,7 +345,7 @@ export function pantallaPendiente(container, session, onListo) {
         : { tit: 'Esperando la otra firma', txt: `Falta la firma de ${esc(nombres(faltan))} desde su teléfono. Cuando firme, se abren tus órdenes solas.`, btn: 'Ver la revisión', id: 'rv-ver', pie: 'firman los dos de la pareja' };
     caja.innerHTML = `
       <div style="width:64px;height:64px;border-radius:20px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;color:#fbbf24;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35)">${svg(moto ? ICO_MOTO : ICO_CAMION, 30)}</div>
-      <div class="dev-title" style="font-size:17px;color:#fff">${t.tit}</div>
+      <div class="dev-title" style="font-size:17px;color:var(--text)">${t.tit}</div>
       <p style="font-size:13px">${t.txt}</p>
       <button class="${est === 'esperar' ? 'btn-action outline' : 'btn-primary full'}" id="${t.id}" style="margin-top:16px">${t.btn}</button>
       <div style="font-size:11px;color:var(--text-4);margin-top:10px">${esc(AREAS_REVISION[area]?.nombre || '')} · ${t.pie}</div>`;
@@ -387,7 +387,7 @@ export async function avisoInicio(container, session) {
       el.className = 'mn-revision-card ok';
       el.style.marginBottom = '12px';
       el.innerHTML = `<span style="color:#86efac">${svg(moto ? ICO_MOTO : ICO_CAMION, 22)}</span>
-        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">${que} de hoy lista</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:var(--text)">${que} de hoy lista</div>
           <div style="font-size:12px;color:var(--text-3)">${esc(r.revisadoPorNombre || '')}${r.vehiculo ? ` · ${esc(r.vehiculo)}` : ''}. Toca para ver el formato.</div></div>
         <span class="estado-badge ok">Ver</span>`;
       el.onclick = () => verHoy(session, r, nueva => { r = nueva; pintar(); });
@@ -401,7 +401,7 @@ export async function avisoInicio(container, session) {
       el.id = 'rv-aviso';
       el.className = 'mn-revision-card pend';
       el.innerHTML = `<span style="color:#fbbf24">${svg(moto ? ICO_MOTO : ICO_CAMION, 22)}</span>
-        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">${tx.tit}</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:var(--text)">${tx.tit}</div>
           <div style="font-size:12px;color:var(--text-3)">${tx.sub}</div></div>
         <span class="estado-badge warn">${tx.badge}</span>`;
       el.onclick = () => est === 'sin'

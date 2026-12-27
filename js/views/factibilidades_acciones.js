@@ -20,7 +20,7 @@ const ID_REASIGNAR = 'fb-sheet-reasignar';
 
 export const RESULTADOS = {
   factible:    { texto: 'Factible',    pill: 'ok',   cierra: true,  obsObligatoria: false },
-  no_factible: { texto: 'No factible', pill: 'crit', cierra: true,  obsObligatoria: true },
+  no_factible: { texto: 'No factible', pill: 'crit', cierra: true,  obsObligatoria: false },
   sin_acceso:  { texto: 'Sin acceso',  pill: 'warn', cierra: false, obsObligatoria: true },
 };
 
@@ -82,7 +82,7 @@ export function abrirResultado(o, session, alGuardar) {
   let elegido = null;
   const ayuda = {
     factible:    'La orden se cierra como factible.',
-    no_factible: 'La orden se cierra. Explica por qué no es factible.',
+    no_factible: 'La orden se cierra como no factible. Si quieres, anota por qué.',
     sin_acceso:  'La orden sigue abierta y sigue contando días. Queda registrada la visita.',
   };
   sh.querySelectorAll('#fbr-opciones .select-chip').forEach(c => c.onclick = () => {
@@ -212,7 +212,7 @@ export function corregirUbicacion(o, session, alGuardar, fuenteGps = gpsPropio) 
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
         </div>
         <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:700;color:#fff">Precisión: ±${Math.round(pos.precision)} m</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text)">Precisión: ±${Math.round(pos.precision)} m</div>
           <div style="font-size:12px;color:${color};margin-top:2px">${buena ? 'Buena señal' : usable ? 'Señal regular: si puedes, espera unos segundos a cielo abierto' : 'Señal muy débil: espera a cielo abierto, se actualiza sola'}</div>
           ${dist != null ? `<div style="font-size:12px;color:var(--text-3);margin-top:2px">El punto se moverá ${fmtDist(dist)}</div>` : ''}
         </div>`;

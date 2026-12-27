@@ -16,6 +16,7 @@ import { iniciarAvisoConexion } from './conexion.js';
 import { iniciarAvisoVersion } from './version.js';
 import { cargarMetas } from './metas.js';
 import { cargarXLSX } from './libs.js';
+import { modoActual, ponerModo } from './modo.js';
 
 const SESSION_KEY = 'innova_session';
 const LOGIN_PATH  = '/STC-innova/login.html';
@@ -444,7 +445,15 @@ function setupTopbar(session) {
           <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="menu-nombre"></div>
           <div style="font-size:11px;color:var(--text-3);margin-top:2px" id="menu-rol"></div>
         </div>
+        <button class="cuenta-cerrar" id="menu-cerrar" aria-label="Cerrar">${icono('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>')}</button>
       </div>
+      <div class="cuenta-lbl">Apariencia</div>
+      <div class="cuenta-prev">
+        <button class="cuenta-mini" data-modo="oscuro"><span class="cuenta-tel oscuro"><i></i><i></i><i></i><i></i></span><span class="cuenta-mini-t">${icono('<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>')}Oscuro</span></button>
+        <button class="cuenta-mini" data-modo="claro"><span class="cuenta-tel claro"><i></i><i></i><i></i><i></i></span><span class="cuenta-mini-t">${icono('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>')}Claro</span></button>
+      </div>
+      <div class="cuenta-switch-fila" id="menu-modo" role="switch" tabindex="0"><b>Modo claro</b><span class="cuenta-sub">Mejor bajo el sol</span><span class="cuenta-switch"><i></i></span></div>
+      <div class="cuenta-lbl">Cuenta</div>
       <div class="topbar-menu-item" id="menu-pin">${icono('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>')}<span>Cambiar PIN</span></div>
       ${role === 'admin' ? `<div class="topbar-menu-item" id="menu-mant">${icono('<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>')}<span>Modo mantenimiento</span><span class="estado-badge muted" id="menu-mant-estado" style="margin-left:auto">Apagado</span></div>` : ''}
       ${role === 'admin' ? `<div class="topbar-menu-item" id="menu-padrones">${icono('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>')}<span>Padrones de clientes</span></div>` : ''}
@@ -458,6 +467,18 @@ function setupTopbar(session) {
     menu.querySelector('#menu-mant')?.addEventListener('click', () => { cerrar(); toggleMantenimiento(); });
     menu.querySelector('#menu-padrones')?.addEventListener('click', () => { cerrar(); abrirPadrones(); });
     menu.querySelector('#menu-salir').addEventListener('click', () => { cerrar(); salir.click(); });
+    menu.querySelector('#menu-cerrar').addEventListener('click', e => { e.stopPropagation(); cerrar(); });
+    // Interruptor de modo claro: las miniaturas y el interruptor hacen lo mismo
+    const pintarModo = () => {
+      const claro = modoActual() === 'claro';
+      menu.querySelector('#menu-modo').setAttribute('aria-checked', claro ? 'true' : 'false');
+      menu.querySelectorAll('.cuenta-mini').forEach(b => b.classList.toggle('on', b.dataset.modo === (claro ? 'claro' : 'oscuro')));
+    };
+    menu.querySelectorAll('.cuenta-mini').forEach(b => b.addEventListener('click', () => { ponerModo(b.dataset.modo); pintarModo(); }));
+    const alternar = () => { ponerModo(modoActual() === 'claro' ? 'oscuro' : 'claro'); pintarModo(); };
+    menu.querySelector('#menu-modo').addEventListener('click', alternar);
+    menu.querySelector('#menu-modo').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });
+    pintarModo();
   }
   // Datos del menú (se actualizan si la sesión se refrescó)
   const nom = document.getElementById('menu-nombre');

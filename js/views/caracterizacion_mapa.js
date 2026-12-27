@@ -587,7 +587,7 @@ function abrirDetalleRetiro(retiroId) {
       </div>` : ''}
       ${r.ds ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DS</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(r.ds)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(r.ds)}</div>
       </div>` : ''}
     </div>
     </div><!-- fin panel-scroll-info -->
@@ -860,11 +860,11 @@ function abrirDetalle(ordenId, nivel) {
       </div>` : ''}
       ${p.ds ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DS</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(p.ds)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(p.ds)}</div>
       </div>` : ''}
       ${o.tarifa ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Tarifa</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.tarifa)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.tarifa)}</div>
       </div>` : ''}
     </div>
 

@@ -170,7 +170,7 @@ function renderTecnico(container, session, esInicio) {
     if (!revisiones.length) {
       el.innerHTML = `<div class="mn-revision-card pend" id="mnt-rev-ir">
         <span style="color:#fbbf24">${svg(ICO.camion, 22)}</span>
-        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">Revisión del vehículo pendiente</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:var(--text)">Revisión del vehículo pendiente</div>
           <div style="font-size:12px;color:var(--text-3)">Antes de salir. Sin ella no se puede iniciar la jornada.</div></div>
         <span class="estado-badge warn">Revisar</span></div>`;
       el.querySelector('#mnt-rev-ir').onclick = revisar;
@@ -180,7 +180,7 @@ function renderTecnico(container, session, esInicio) {
       const f = fallasRevision(r).length, faltan = faltanFirmas(r), yoFalto = faltan.some(p => p.uid === session.uid);
       return `<div class="mn-revision-card ${faltan.length ? 'pend' : 'ok'}" data-rev="${esc(r.id)}" style="margin-bottom:8px">
         <span style="color:${faltan.length ? '#fbbf24' : '#86efac'}">${svg(ICO.camion, 22)}</span>
-        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#fff">Vehículo ${esc(r.vehiculo)} revisado</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:var(--text)">Vehículo ${esc(r.vehiculo)} revisado</div>
           <div style="font-size:12px;color:var(--text-3)">${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}${f ? ` · <span style="color:#fca5a5">${f} en "No"</span>` : ''}${faltan.length && !yoFalto ? ` · falta: ${faltan.map(p => esc(p.nombre)).join(', ')}` : ''}</div></div>
         <span class="estado-badge ${faltan.length ? 'warn' : 'ok'}">${yoFalto ? 'Firmar' : faltan.length ? 'Faltan firmas' : 'Ver'}</span>
       </div>`;
@@ -209,7 +209,7 @@ function renderTecnico(container, session, esInicio) {
       <div class="mn-pend-firma" data-formato="${esc(t.id)}">
         <span style="color:#fbbf24">${svg(ICO.doc, 20)}</span>
         <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:700;color:#fff">${esc(t.subestacion || 'Subestación')}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(t.subestacion || 'Subestación')}</div>
           <div style="font-size:12px;color:var(--text-3)">Trabajo terminado${t.fin ? ' el ' + esc(fechaTexto(t.fin)) : ''}. Falta el formato.</div>
         </div>
         <span class="estado-badge warn">Llenar</span>
@@ -239,7 +239,7 @@ function renderTecnico(container, session, esInicio) {
       <div class="mn-pend-firma" data-firmar-j="${esc(j.id)}">
         <span style="color:#fbbf24">${svg(ICO.firma, 20)}</span>
         <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:700;color:#fff">${esc(j.subestacion || 'Jornada')}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(j.subestacion || 'Jornada')}</div>
           <div style="font-size:12px;color:var(--text-3)">${esc(fechaTexto(j.fecha))} · registró ${esc(j.creadaPorNombre || '')}</div>
         </div>
         <span class="estado-badge warn">Firmar</span>
@@ -293,7 +293,7 @@ function tarjeta(j) {
   const pres = (j.personal || []).length;
   return `<div class="orden-card" data-j="${esc(j.id)}" style="align-items:center">
     <div style="flex:1;min-width:0">
-      <div style="font-size:14px;font-weight:700;color:#fff">${esc(j.subestacion || 'Sin subestación')}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(j.subestacion || 'Sin subestación')}</div>
       <div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(fechaTexto(j.fecha))}${j.llegada ? ` · ${esc(j.llegada)}${j.salida ? '–' + esc(j.salida) : ''}` : ''}</div>
       <div style="font-size:11.5px;color:var(--text-4);margin-top:3px">${textoDia(j) ? `<b style="color:var(--mn-light);font-weight:600">${esc(textoDia(j))}</b> · ` : ''}${acts} actividad${acts !== 1 ? 'es' : ''} · ${n} foto${n !== 1 ? 's' : ''} · ${pres} persona${pres !== 1 ? 's' : ''}</div>
     </div>

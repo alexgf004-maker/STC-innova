@@ -1105,11 +1105,11 @@ function verOrden(id) {
       </div>` : ''}
       ${o.nc ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">NC</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.nc)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.nc)}</div>
       </div>` : ''}
       ${(o.ds || o.dsct) ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DS</div>
-        <div style="font-size:14px;font-weight:700;color:#fff">${escapeHtml(o.ds || o.dsct)}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.ds || o.dsct)}</div>
       </div>` : ''}
       ${o.motivoVisita ? `<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
         <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#fbbf24;margin-bottom:3px">Motivo visita</div>

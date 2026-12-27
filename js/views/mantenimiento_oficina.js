@@ -151,7 +151,7 @@ function tarjeta(j) {
   const pres = (j.personal || []).length;
   return `<div class="orden-card" data-j="${esc(j.id)}" style="align-items:center">
     <div style="flex:1;min-width:0">
-      <div style="font-size:14px;font-weight:700;color:#fff">${esc(j.subestacion || 'Sin subestación')}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(j.subestacion || 'Sin subestación')}</div>
       <div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(fechaTexto(j.fecha))}${j.llegada ? ` · ${esc(j.llegada)}${j.salida ? '–' + esc(j.salida) : ''}` : ''} · ${esc(j.creadaPorNombre || '')}</div>
       <div style="font-size:11.5px;color:var(--text-4);margin-top:3px">${textoDia(j) ? `<b style="color:var(--mn-light);font-weight:600">${esc(textoDia(j))}</b> · ` : ''}${acts} actividad${acts !== 1 ? 'es' : ''} · ${n} foto${n !== 1 ? 's' : ''} · ${pres} persona${pres !== 1 ? 's' : ''}</div>
     </div>
@@ -188,7 +188,7 @@ function pintarTrabajos() {
       ${!trabajos_ ? '<div class="ds-lbl" style="text-align:center;padding:16px">Cargando…</div>'
         : lista.length ? lista.map(t => `<div class="orden-card" data-t="${esc(t.id)}" style="align-items:center">
             <div style="flex:1;min-width:0">
-              <div style="font-size:14px;font-weight:700;color:#fff">${esc(t.subestacion)}</div>
+              <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(t.subestacion)}</div>
               <div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(rango(t))}</div>
               <div style="font-size:11.5px;color:var(--mn-light);margin-top:3px;font-weight:600">${nDias(t)} día${nDias(t) !== 1 ? 's' : ''} de trabajo</div>
             </div>
@@ -309,7 +309,7 @@ function pintarRevisiones(error) {
           const f = r ? fallasRevision(r) : [];
           return `<div class="orden-card" ${r ? `data-rev="${esc(r.id)}"` : ''} style="align-items:center;${r ? '' : 'cursor:default'}">
             <div style="flex:1;min-width:0">
-              <div style="font-size:14px;font-weight:700;color:#fff">Equipo ${esc(nombre)}</div>
+              <div style="font-size:14px;font-weight:700;color:var(--text)">Equipo ${esc(nombre)}</div>
               <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? `${esc(r.revisadoPorNombre)} · ${esc(horaTexto(r.revisadaEn))}` : 'Nadie lo ha revisado este día'}</div>
               ${f.length ? `<div style="font-size:11.5px;color:#fca5a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No: ${f.map(esc).join(', ')}</div>` : ''}
             </div>
@@ -443,7 +443,7 @@ async function pintarDetalle(j, repintar) {
   if (p && (j.personal || []).length) p.innerHTML = (j.personal || []).map(x => {
     const fx = firmaDe(firmas, x);
     return `<div class="mn-persona on">
-      <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#fff">${esc(x.nombre)}</div>
+      <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:var(--text)">${esc(x.nombre)}</div>
         <div style="font-size:11px;color:${fx || !x.uid ? 'var(--text-4)' : '#fbbf24'}">${fx ? `Firmó${fx.firmadoEn ? ' ' + horaTexto(fx.firmadoEn) : ''}` : x.uid ? 'Falta su firma' : 'Sin usuario en la app'}</div></div>
       ${fx ? `<img class="mn-firma-mini" src="${fx.imagen}" alt="Firma de ${esc(x.nombre)}"/>` : ''}
     </div>`;
@@ -582,7 +582,7 @@ function pintarAjustes() {
       <div class="mn-nota" style="margin-top:-6px">En campo se eligen de esta lista. El encargado/a de la subestación lo elige la cuadrilla cada día entre los presentes.</div>
       <div class="flex-col gap-8" style="margin-bottom:10px">
         ${cfg_.subestaciones.map(s => `<div class="mn-persona on">
-          <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:#fff">${esc(s.nombre)}</div>
+          <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:var(--text)">${esc(s.nombre)}</div>
 </div>
           <button class="mn-icono" data-editar-sub="${esc(s.id)}" aria-label="Editar">${svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>', 16)}</button>
           <button class="mn-icono" data-quitar-sub="${esc(s.id)}" aria-label="Quitar">${svg(ICO.basura, 16)}</button>

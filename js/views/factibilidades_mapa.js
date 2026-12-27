@@ -485,7 +485,7 @@ function verOrden(id) {
       <div style="display:flex;align-items:center;gap:12px;border-radius:12px;padding:10px 12px;margin-bottom:11px;background:${s ? s.color + '1f' : 'var(--glass)'};border:1px solid ${s ? s.color + '66' : 'var(--border)'}">
         <div style="font-size:30px;font-weight:600;line-height:1;color:${s ? s.color : '#fff'}">${dias ?? '—'}</div>
         <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:700;color:#fff">${dias == null ? 'Sin fecha de liberación' : `día${dias !== 1 ? 's' : ''} hábil${dias !== 1 ? 'es' : ''} · ${s.texto}`}</div>
+          <div style="font-size:13px;font-weight:700;color:var(--text)">${dias == null ? 'Sin fecha de liberación' : `día${dias !== 1 ? 's' : ''} hábil${dias !== 1 ? 'es' : ''} · ${s.texto}`}</div>
           <div style="font-size:12px;color:rgba(255,255,255,.75);margin-top:2px">${lib ? 'Liberada el ' + lib.toLocaleDateString('es-SV', { weekday: 'short', day: 'numeric', month: 'short' }) : ''}</div>
           ${(() => { const v = vencimiento(o, cfg_.festivosSet); return v.estado ? `<div style="font-size:13px;font-weight:800;margin-top:4px;color:${v.estado === 'vencida' ? '#fca5a5' : v.estado === 'hoy' ? '#fdba74' : '#fde68a'}">${esc(textoVence(v, cfg_.festivosSet))}</div>` : ''; })()}
         </div>

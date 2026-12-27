@@ -172,7 +172,7 @@ function pintarInterruptor() {
   const que = x.tipo === 'moto' ? 'El checklist de moto' : 'La revisión de vehículo';
   el.innerHTML = `<div class="rv-activa ${on ? 'on' : ''}">
       <div style="flex:1;min-width:0">
-        <div style="font-size:14px;font-weight:700;color:#fff">${on ? 'Activada' : 'Desactivada'}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${on ? 'Activada' : 'Desactivada'}</div>
         <div style="font-size:12px;color:var(--text-3);margin-top:2px">${on
           ? `${que} se pide a los técnicos de ${esc(x.nombre)} antes de salir.`
           : `A los técnicos de ${esc(x.nombre)} no se les pide; trabajan sin ella.`}${admin ? '' : ' Solo el admin la cambia.'}</div>
@@ -257,7 +257,7 @@ function pintarDia() {
           const res = moto && r ? resultadoMoto(r.resultado) : null;
           return `<div class="orden-card" ${r ? `data-rev="${esc(r.id)}"` : ''} style="align-items:center;${r ? '' : 'cursor:default'}">
             <div style="flex:1;min-width:0">
-              <div style="font-size:14px;font-weight:700;color:#fff">${esc(titulo)}${equipo}</div>
+              <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(titulo)}${equipo}</div>
               <div style="font-size:12px;color:var(--text-3);margin-top:2px">${r ? [moto ? '' : r.revisadoPorNombre, kmFila(r), horaTexto(r.revisadaEn)].filter(Boolean).map(esc).join(' · ')
                 : esc(nombres.join(', ') || 'Sin revisión')}</div>
               ${f.length ? `<div style="font-size:11.5px;color:#fca5a5;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No: ${f.map(esc).join(', ')}</div>` : ''}
@@ -346,10 +346,10 @@ function pintarKm() {
         <div class="ds-card rv-km">
           <div style="display:flex;align-items:flex-start;gap:10px">
             <div style="flex:1;min-width:0">
-              <div style="font-size:15px;font-weight:700;color:#fff">${esc(v.nombre)}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}</div>
+              <div style="font-size:15px;font-weight:700;color:var(--text)">${esc(v.nombre)}${v.tipo === 'moto' ? ' <span class="rv-tipo">Moto</span>' : ''}</div>
               ${v.otrosNombres.length ? `<div style="font-size:11.5px;color:var(--text-4);margin-top:2px">También escrito como: ${esc(v.otrosNombres.join(', '))}</div>` : ''}
               ${v.enLista ? '' : '<div style="font-size:11.5px;color:#fbbf24;margin-top:2px">No está en la lista de vehículos (lo escribieron a mano)</div>'}
-              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${v.ult ? `Último: <b style="color:#fff">${esc(textoKm(v.ult.km))}</b> · ${esc((v.ult.fecha || '').split('-').reverse().join('/'))} · ${esc(v.ult.nombre || '')}${v.ult.corregidoPorNombre ? ` · corregido por ${esc(v.ult.corregidoPorNombre)}` : ''}` : 'Sin último kilometraje guardado'}</div>
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">${v.ult ? `Último: <b style="color:var(--text)">${esc(textoKm(v.ult.km))}</b> · ${esc((v.ult.fecha || '').split('-').reverse().join('/'))} · ${esc(v.ult.nombre || '')}${v.ult.corregidoPorNombre ? ` · corregido por ${esc(v.ult.corregidoPorNombre)}` : ''}` : 'Sin último kilometraje guardado'}</div>
             </div>
             ${v.ult ? `<button class="btn-action outline" data-corregir="${esc(v.id)}" style="width:auto;padding:0 12px;height:32px;font-size:11.5px;flex-shrink:0">Corregir</button>` : ''}
           </div>
