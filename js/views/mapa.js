@@ -9,6 +9,7 @@
  */
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
+import { engancharHoja, mostrarPunto, alternarHoja, PISTA } from '../hoja_mapa.js';
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { suscribir, leer } from '../vivo.js';
@@ -242,7 +243,6 @@ function renderShell(container) {
 
       <!-- Panel inferior (detalle orden) -->
       <div class="mapa-panel" id="mapa-panel">
-        <div class="mapa-panel-handle" onclick="document.getElementById('mapa-panel').classList.remove('open')"></div>
         <div id="mapa-panel-content"></div>
       </div>
 
@@ -319,20 +319,8 @@ function renderShell(container) {
   document.getElementById('mapa-panel')?.addEventListener('click', e => {
     if (e.target === document.getElementById('mapa-panel')) closePanel();
   });
-  // Deslizar la tarjeta: arriba la abre entera, abajo la achica o la cierra
-  (() => {
-    const pn = document.getElementById('mapa-panel');
-    if (!pn) return;
-    let y0 = null;
-    pn.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
-    pn.addEventListener('touchend', e => {
-      if (y0 == null || !pn.classList.contains('mp-desl')) return;
-      const dy = e.changedTouches[0].clientY - y0; y0 = null;
-      const sc = pn.querySelector('.panel-scroll-info');
-      if (dy < -40) pn.classList.add('mp-abierta');
-      else if (dy > 50 && (!sc || sc.scrollTop <= 0)) { if (pn.classList.contains('mp-abierta')) pn.classList.remove('mp-abierta'); else closePanel(); }
-    }, { passive: true });
-  })();
+  // X, deslizar abajo para volver al mapa y arriba para ver todo (js/hoja_mapa.js)
+  engancharHoja(document.getElementById('mapa-panel'), { cerrar: closePanel });
 
   // Eventos de sheets (ahora ya existen en el DOM)
   document.getElementById('btn-confirmar-zona')?.addEventListener('click', confirmarZona);
@@ -365,7 +353,7 @@ function renderShell(container) {
     });
   });
 
-  window.__mapa = { verOrden, marcarHecha, marcarVisita, abrirGoogleMaps, confirmarRealizada, confirmarVisita, asignarIndividual, confirmarIndividual, confirmarZona, cancelarZona, abrirYaCambiado, abrirPedirAyuda, abrirGenerarOrden, buscarContiguos, limpiarContiguos, eliminarOrden };
+  window.__mapa = { verTodo: () => alternarHoja(document.getElementById('mapa-panel')), verOrden, marcarHecha, marcarVisita, abrirGoogleMaps, confirmarRealizada, confirmarVisita, asignarIndividual, confirmarIndividual, confirmarZona, cancelarZona, abrirYaCambiado, abrirPedirAyuda, abrirGenerarOrden, buscarContiguos, limpiarContiguos, eliminarOrden };
 
   // onSnapshot ya maneja actualizaciones en tiempo real
   // Este listener es fallback para cambios desde cambios.js
@@ -836,6 +824,7 @@ function verOrden(id) {
 
   content.innerHTML = `
     <div class="panel-scroll-info">
+    <div class="hoja-corta" data-clave="${escapeHtml(o.id)}">
     <div class="mp-cab">
       <b>${escapeHtml(etiquetaOrden(o))}</b>${estado}
       ${dist ? `<span class="mp-dist">${svg(IC.pin, 12)}${dist}</span>` : ''}
@@ -854,7 +843,8 @@ function verOrden(id) {
       ${dato('NC', o.nc)}
     </div>
 
-    <div class="mp-mas">
+    </div><!-- fin hoja-corta -->
+    <div class="hoja-mas">
       ${o.ubicacionAprox ? `<div class="mp-aviso">${svg(IC.info, 15)}<span><b>Ubicación aproximada</b>: sacada de la dirección. Puede estar lejos de la casa; guíate por la dirección${o.referencia ? ' y la referencia' : ''}.</span></div>` : ''}
       <div class="mp-datos">
         ${dato('Marca', o.marca)}${dato('DSCT', o.dsct)}${dato('MRU', o.unidadLectura)}${dato('Tarifa', o.tarifa)}${dato('Tipo', o.woClass)}
@@ -875,16 +865,18 @@ function verOrden(id) {
     </div>
     </div><!-- fin panel-scroll-info -->
 
+    <div class="hoja-pie">
     <div class="panel-orden-actions panel-actions-fixed mp-acc">
       <button class="btn-action outline" onclick="window.__mapa.abrirGoogleMaps(${Number(o.latitud) || 0},${Number(o.longitud) || 0})">${svg(IC.nav)} Navegar</button>
       ${puedeCerrar ? `<button class="btn-action cm" onclick="window.__mapa.marcarHecha('${o.id}')">${svg(IC.check, 16, 2.6)} Realizada</button>` : ''}
-      <button class="icon-btn mp-vertodo" title="Ver todo" aria-label="Ver todo" onclick="document.getElementById('mapa-panel').classList.toggle('mp-abierta')">${svg(IC.arriba, 18)}</button>
+      <button class="icon-btn mp-vertodo" title="Ver todo" aria-label="Ver todo" onclick="window.__mapa.verTodo()">${svg(IC.arriba, 18)}</button>
     </div>
-    <div class="mp-pista">Desliza arriba para ver todo</div>
+    ${PISTA}
+    </div>
   `;
-  panel.classList.remove('mp-abierta');
   panel.classList.add('mp-desl');
   panel.classList.add('open');
+  if (o.latitud && o.longitud) mostrarPunto(map_, [parseFloat(o.latitud), parseFloat(o.longitud)], panel);
 }
 
 function closePanel() {

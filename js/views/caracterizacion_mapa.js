@@ -12,6 +12,7 @@
  */
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
+import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
 import { db } from '../firebase.js';
 import { suscribir as suscribirVivo, tecnicosActivos } from '../vivo.js';
 import { esConsultaTransformadores, DESTINO_CONSULTA } from '../transformadores.js';
@@ -58,8 +59,8 @@ export async function init(container, session) {
     st.id = 'crc-pulso-css';
     st.textContent = `
       @keyframes crc-pulso{0%{transform:scale(.8);opacity:.5}100%{transform:scale(1.8);opacity:0}}
-      .crc-hoja{position:fixed;left:0;right:0;bottom:0;z-index:1200;transform:translateY(calc(100% + 120px));transition:transform .25s ease;background:var(--sheet-bg);border-top:1px solid var(--border-md);border-radius:20px 20px 0 0;padding:18px 20px calc(var(--nav-espacio,0px) + 22px);max-height:85vh;overflow-y:auto}
-      .crc-hoja.abierta{transform:translateY(0)}
+      .crc-hoja{position:fixed;left:0;right:0;bottom:0;z-index:1200;transform:translateY(calc(100% + 120px));transition:transform .3s cubic-bezier(.16,1,.3,1);background:var(--sheet-bg);border-top:1px solid var(--border-md);border-radius:20px 20px 0 0;padding:0 20px calc(var(--nav-espacio,0px) + 22px);max-height:68vh;overflow-y:auto}
+      .crc-hoja.abierta{transform:translateY(var(--baja,0px))}
       #crc-leaflet .leaflet-top.leaflet-left{display:none}
       #crc-leaflet .leaflet-control-attribution{display:none}
       .crc-ley{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--text-3);line-height:1.2}
@@ -128,6 +129,7 @@ export async function init(container, session) {
 
   ajustarTamano();
   initMap();
+  ['#crc-sheet', '#crc-sheet-zona'].forEach(s => engancharHoja(container.querySelector(s), { cerrar: cerrarTodasLasHojas }));
   pintarLeyenda();
   if (esAdmin_) await cargarParejasActivas();
   suscribir();
@@ -402,7 +404,7 @@ function buscar(texto) {
 function cerrarTodasLasHojas() {
   const s1 = container_.querySelector('#crc-sheet');
   const s2 = container_.querySelector('#crc-sheet-zona');
-  if (s1) s1.classList.remove('abierta');
+  if (s1) s1.classList.remove('abierta', 'mp-abierta');
   if (s2) s2.classList.remove('abierta');
   selected_ = null;
   selectedRet_ = null;
@@ -577,7 +579,6 @@ function abrirDetalleRetiro(retiroId) {
 
   sheet.innerHTML = `
     <div class="panel-scroll-info">
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
     <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);border-radius:8px;padding:3px 10px;margin-bottom:10px">
       <div style="width:9px;height:9px;background:${RETIRO_COLOR};border-radius:2px"></div>
       <span style="font-size:11px;font-weight:800;letter-spacing:.04em;color:${RETIRO_COLOR}">RETIRO</span>
@@ -626,6 +627,7 @@ function abrirDetalleRetiro(retiroId) {
   `;
   sheet.classList.add('abierta');
   ligarNavegar(sheet);
+  if (r.lat != null) mostrarPunto(map_, [r.lat, r.lng], sheet);
 
   if (!hecho) {
     sheet.querySelector('#crc-ret-ok').onclick = () => marcarRetiro(retiroId, 'retirado');
@@ -644,7 +646,6 @@ function abrirDetalleRetiro(retiroId) {
 function pedirMotivoRetiro(retiroId) {
   const sheet = container_.querySelector('#crc-sheet');
   sheet.innerHTML = `
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
     <div style="font-size:15px;font-weight:800;margin-bottom:6px">No se pudo retirar</div>
     <div style="font-size:12px;color:var(--text-3);margin-bottom:12px">¿Por qué no se pudo? (breve)</div>
     <textarea id="crc-ret-motivo" rows="3" placeholder="Ej: portón cerrado, cliente ausente, dirección no existe…" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--glass);color:var(--text-2);font-size:14px;font-family:inherit;outline:none;resize:vertical;margin-bottom:12px"></textarea>
@@ -760,7 +761,6 @@ function abrirElegirPunto(lista) {
   if (!sheet) return;
   cerrarTodasLasHojas();
   sheet.innerHTML = `
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
     <div style="font-size:16px;font-weight:800;color:var(--text);margin-bottom:2px">${lista.length} puntos aquí</div>
     <div style="font-size:12px;color:var(--text-3);margin-bottom:12px">Están muy juntos. Elige cuál quieres abrir${map_.getZoom() < ZOOM_ABANICO ? ' (o acércate más y se separan)' : ''}.</div>
     <div style="display:flex;flex-direction:column;gap:8px">
@@ -843,10 +843,17 @@ function abrirDetalle(ordenId, nivel) {
   const siguiente = nivel === 'titular' ? 'suplente1' : nivel === 'suplente1' ? 'suplente2' : null;
   const haySiguiente = siguiente && o[siguiente];
   const visitas = Array.isArray(o.visitas) ? o.visitas : [];
+  const actual = o[nivel] ? nivel : 'titular';
+  // Medidor, DS y tarifa del punto en el que se está: van con él, antes de los suplentes
+  const datosPunto = [
+    p.medidor ? `<div class="crc-dato ancho"><small>Medidor</small><b class="mono">${escapeHtml(p.medidor)}</b></div>` : '',
+    p.ds ? `<div class="crc-dato"><small>DS</small><b>${escapeHtml(p.ds)}</b></div>` : '',
+    o.tarifa ? `<div class="crc-dato"><small>Tarifa</small><b>${escapeHtml(o.tarifa)}</b></div>` : '',
+  ].join('');
 
   sheet.innerHTML = `
     <div class="panel-scroll-info">
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
+    <div class="hoja-corta" data-clave="${escapeHtml(o.id)}-${nivel}">
     ${o.esUPR ? `<div style="display:flex;align-items:center;gap:7px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.45);border-radius:10px;padding:9px 12px;margin-bottom:12px">
       <span style="font-size:13px;font-weight:800;letter-spacing:.06em;color:${UPR_COLOR}">UPR</span>
       <span style="font-size:11px;color:var(--text-3)">${o.tarifa ? 'Tarifa ' + o.tarifa : 'Punto UPR'}</span>
@@ -855,30 +862,28 @@ function abrirDetalle(ordenId, nivel) {
     <div class="crc-cas-cab"><b>${o.esUPR ? 'UPR' : 'Instalación'} · NC ${escapeHtml(o.titular?.nc || p.nc || '')}</b>${o.pareja ? `<span class="cm-pill muted">${escapeHtml(o.pareja)}</span>` : ''}</div>
     <div class="crc-cas-sub">${NIVELES_CAS.filter(k => o[k]).length > 1 ? `${NIVELES_CAS.filter(k => o[k]).length} puntos en cascada` : 'Un solo punto'}</div>
     <div class="crc-cas">
-      ${NIVELES_CAS.filter(k => o[k]).map(k => {
+      ${NIVELES_CAS.filter(k => o[k]).map((k, i) => {
         const q = o[k];
         const ahora = k === nivel && !cerrada;
         const fallo = visitas.includes(k);
         const hecha = cerrada && o.logranoEn === k;
         const estado = ahora ? 'ahora' : fallo ? 'fallo' : hecha ? 'hecha' : NIVELES_CAS.indexOf(k) > NIVELES_CAS.indexOf(nivel) ? 'luego' : '';
-        return `<div class="crc-cas-p ${estado}">${distPunto(q) ? `<span class="crc-cas-m">${distPunto(q)}</span>` : ''}
+        return `<div class="crc-cas-p ${estado}${i ? ' une' : ''}">${distPunto(q) ? `<span class="crc-cas-m">${distPunto(q)}</span>` : ''}
           <span class="crc-cas-n">${k === 'titular' ? 'T' : NIVELES_CAS.indexOf(k)}</span>
           <div class="crc-cas-tx">
             <div class="crc-cas-et">${NIVEL_LABEL[k]}${ahora ? '<span class="cm-pill crit">Ahora</span>' : fallo ? '<span class="cm-pill muted">No se pudo</span>' : hecha ? '<span class="cm-pill ok">Se hizo aquí</span>' : ''}</div>
             <div class="crc-cas-nom">${escapeHtml(q.nombre || '—')}</div>
             <div class="crc-cas-dir">NC ${escapeHtml(q.nc || '')}${q.direccion ? ` · ${escapeHtml(q.direccion)}` : ''}</div>
+            ${k === actual && datosPunto ? `<div class="crc-datos">${datosPunto}</div>` : ''}
             ${ahora ? '<div class="crc-cas-acc" id="crc-cas-acc"></div>' : ''}
           </div>
-        </div>`;
+        </div>${k === actual ? '</div></div><div class="hoja-mas"><div class="crc-cas">' : ''}`;   // hasta el de ahora va en la corta
       }).join('')}
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px">
-      ${p.medidor ? `<div class="crc-dato" style="grid-column:1 / -1"><small>Medidor</small><b style="font-family:monospace">${escapeHtml(p.medidor)}</b></div>` : ''}
-      ${p.ds ? `<div class="crc-dato"><small>DS</small><b>${escapeHtml(p.ds)}</b></div>` : ''}
-      ${o.tarifa ? `<div class="crc-dato"><small>Tarifa</small><b>${escapeHtml(o.tarifa)}</b></div>` : ''}
-    </div>
+    </div><!-- fin hoja-mas -->
     </div><!-- fin panel-scroll-info -->
 
+    <div class="hoja-pie">
     <div class="panel-actions-fixed">
     ${!cerrada && p.lat != null && p.lng != null ? `<button class="btn-action outline crc-navegar crc-nav-nivel" data-lat="${p.lat}" data-lng="${p.lng}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
@@ -896,6 +901,8 @@ function abrirDetalle(ordenId, nivel) {
         : nivel==='suplente2' ? `<div style="font-size:10px;color:var(--text-4);text-align:center;margin-top:10px">Último punto. Si tampoco se pudo aquí, la orden queda sin lograr.</div>` : ''}
     `}
     </div>
+    ${PISTA}
+    </div>
   `;
 
   const acc = sheet.querySelector('#crc-cas-acc');
@@ -910,12 +917,15 @@ function abrirDetalle(ordenId, nivel) {
     if (btnAtras) btnAtras.onclick = () => retrocederCascada(ordenId, nivel);
   }
 
-  if (p.lat != null) map_.setView([p.lat, p.lng], Math.max(map_.getZoom(), 16));
+  if (p.lat != null) {
+    map_.setView([p.lat, p.lng], Math.max(map_.getZoom(), 16), { animate: false });
+    mostrarPunto(map_, [p.lat, p.lng], sheet);   // que la ventana no lo tape
+  }
 }
 
 function cerrarSheet() {
   const sheet = container_.querySelector('#crc-sheet');
-  if (sheet) sheet.classList.remove('abierta');
+  if (sheet) sheet.classList.remove('abierta', 'mp-abierta');
   selected_ = null;
 }
 
@@ -956,7 +966,6 @@ function retrocederCascada(ordenId, nivelActual) {
 
   const sheet = container_.querySelector('#crc-sheet');
   sheet.innerHTML = `
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
     <div style="font-size:16px;font-weight:800;margin-bottom:6px">Volver al ${NIVEL_LABEL[anterior]}</div>
     <div style="font-size:12px;color:var(--text-3);line-height:1.5;margin-bottom:16px">
       Regresarás al ${NIVEL_LABEL[anterior]} para intentarlo de nuevo.${teniaVisita ? ` Ya habías registrado una visita en ese punto.` : ''}
@@ -1145,7 +1154,6 @@ function abrirSheetZona(cuantas, cuantosRet) {
     ? `${cuantas} instalación${cuantas!==1?'es':''} y ${cuantosRet} retiro${cuantosRet!==1?'s':''} en esta zona`
     : `${cuantas} orden${cuantas!==1?'es':''} en esta zona (por titular)`;
   sheet.innerHTML = `
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
     <div style="font-size:16px;font-weight:800;margin-bottom:4px">Asignar zona</div>
     <div style="font-size:12px;color:var(--text-4);margin-bottom:16px">${detalle}</div>
     <div class="form-label" style="margin-bottom:8px">Pareja</div>
@@ -1233,7 +1241,6 @@ function abrirConfirmar(ordenId) {
   const visitas = Array.isArray(o.visitas) ? o.visitas : [];
   const sheet = container_.querySelector('#crc-sheet-zona');
   sheet.innerHTML = `
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
     <div style="font-size:15px;font-weight:800;margin-bottom:2px">${escapeHtml(t.nombre || o.ncTitular)}</div>
     <div style="font-size:11px;color:var(--text-4);margin-bottom:14px">NC ${o.ncTitular}${o.pareja ? ' · ' + o.pareja : ''}</div>
 
@@ -1291,7 +1298,6 @@ function abrirAsignarIndividual(ordenId) {
   const dato = (etq, val) => val ? `<div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;margin-bottom:3px"><span style="color:var(--text-4)">${etq}</span><span style="color:var(--text-2);text-align:right">${escapeHtml(val)}</span></div>` : '';
   const sheet = container_.querySelector('#crc-sheet-zona');
   sheet.innerHTML = `
-    <div style="width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px"></div>
     ${o.esUPR ? `<div style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;color:${UPR_COLOR};background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.45);border-radius:8px;padding:3px 9px;margin-bottom:8px">UPR${o.tarifa ? ' · ' + o.tarifa : ''}</div>` : ''}
     <div style="font-size:15px;font-weight:800;margin-bottom:2px">${escapeHtml(t.nombre || o.ncTitular)}</div>
     <div style="font-size:11px;color:var(--text-4);margin-bottom:12px">NC ${o.ncTitular} · ${o.pareja ? o.pareja : 'sin asignar'}</div>

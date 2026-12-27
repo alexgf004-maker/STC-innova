@@ -12,6 +12,7 @@
  */
 
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
+import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
 import { db } from '../firebase.js';
 import { tecnicosActivos } from '../vivo.js';
 import { suscribirAbiertas, suscribirConfig, META_DEFECTO, AREA, aplicarModoAtrasadas } from '../factibilidades_comun.js';
@@ -185,7 +186,6 @@ function renderShell(container) {
       </div>
 
       <div class="mapa-panel" id="mapa-panel">
-        <div class="mapa-panel-handle" onclick="document.getElementById('mapa-panel').classList.remove('open')"></div>
         <div id="mapa-panel-content"></div>
       </div>
     </div>`;
@@ -238,6 +238,7 @@ function renderShell(container) {
 
 // ── Mapa ──────────────────────────────────────────
 function initMap() {
+  engancharHoja(document.getElementById('mapa-panel'), { cerrar: cerrarPanel });
   const conRotacion = role_ === 'tecnico';
   map_ = L.map('leaflet-map', {
     center: [13.7942, -88.8965], zoom: 8,
@@ -436,15 +437,15 @@ function tocarPunto(id) {
   const content = document.getElementById('mapa-panel-content');
   content.innerHTML = `
     <div style="padding:4px 4px 10px">
-      <div style="font-size:14px;font-weight:800;margin-bottom:2px;color:#f1f5f9">${cercanas.length} órdenes aquí</div>
-      <div style="font-size:11px;color:#94a3b8;margin-bottom:12px">Están muy juntas. Elige cuál quieres abrir.</div>
+      <div style="font-size:14px;font-weight:800;margin-bottom:2px;color:var(--text)">${cercanas.length} órdenes aquí</div>
+      <div style="font-size:11px;color:var(--text-3);margin-bottom:12px">Están muy juntas. Elige cuál quieres abrir.</div>
       <div style="display:flex;flex-direction:column;gap:8px">
         ${cercanas.map(x => `
           <button class="fbm-encimada" data-id="${x.id}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--glass);cursor:pointer;font-family:inherit">
             <span style="width:10px;height:10px;border-radius:50%;background:${colorDe(x)};flex-shrink:0"></span>
             <div style="flex:1;min-width:0">
-              <div style="font-size:13px;font-weight:700;color:#f1f5f9">${esc(x.numeroOrden || '—')} <span style="font-weight:500;color:${colorDe(x)}">· ${textoDias(sem(x).dias)}</span></div>
-              <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.direccion || '')}</div>
+              <div style="font-size:13px;font-weight:700;color:var(--text)">${esc(x.numeroOrden || '—')} <span style="font-weight:500;color:${colorDe(x)}">· ${textoDias(sem(x).dias)}</span></div>
+              <div style="font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.direccion || '')}</div>
             </div>
           </button>`).join('')}
       </div>
@@ -456,45 +457,49 @@ function tocarPunto(id) {
 function verOrden(id) {
   const o = ordenes_.find(x => x.id === id);
   if (!o) return;
+  const nueva = abierta_ !== id;
   abierta_ = id;
   const [lat, lng] = latLngDe(o);
   const actua = puedeActuar(o, session_);
   const fmt = v => { const d = aFecha(v); return d ? d.toLocaleString('es-SV', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; };
   const visitas = (Array.isArray(o.visitas) ? o.visitas : []).slice().sort((a, b) => (aFecha(b.fecha) || 0) - (aFecha(a.fecha) || 0));
-  const fila = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:3px"><span style="color:#94a3b8">${k}</span><span style="color:#e2e8f0;text-align:right">${v}</span></div>`;
+  const fila = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:3px"><span style="color:var(--text-3)">${k}</span><span style="color:var(--text);text-align:right">${v}</span></div>`;
   const { dias, color } = sem(o);
   const s = color ? SEMAFORO[color] : null;
   const lib = aFecha(o.fechaLiberacion);
   document.getElementById('mapa-panel-content').innerHTML = `
     <div class="panel-scroll-info">
+      <div class="hoja-corta" data-clave="${esc(o.id)}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:11px">
         <div style="flex:1;min-width:0">
-          <div style="font-size:17px;font-weight:800;color:#fff;letter-spacing:-.01em">${esc(o.numeroOrden || '—')}</div>
-          ${o.cliente ? `<div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.85);margin-top:2px">${esc(o.cliente)}</div>` : ''}
+          <div style="font-size:17px;font-weight:800;color:var(--text);letter-spacing:-.01em">${esc(o.numeroOrden || '—')}</div>
+          ${o.cliente ? `<div style="font-size:13px;font-weight:500;color:var(--text-2);margin-top:2px">${esc(o.cliente)}</div>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
           ${o.estado === 'visita' ? '<div class="estado-badge warn">Sin acceso</div>' : ''}
           ${o.revision === 'devuelta' ? '<div class="estado-badge crit">Devuelta</div>' : ''}
-          ${foco_?.cercanasIds.has(o.id) ? '<div class="estado-badge" style="color:#c4b5fd;border-color:rgba(167,139,250,.45);background:rgba(139,92,246,.15)">Cercana</div>' : ''}
+          ${foco_?.cercanasIds.has(o.id) ? '<div class="estado-badge" style="color:#a78bfa;border-color:rgba(167,139,250,.45);background:rgba(139,92,246,.15)">Cercana</div>' : ''}
         </div>
       </div>
-      ${o.revision === 'devuelta' && o.motivoDevolucion ? `<div style="font-size:12px;line-height:1.45;color:#fecaca;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.4);border-radius:10px;padding:8px 10px;margin:-2px 0 11px"><b>Devuelta por ${esc(o.devueltaPor || 'la oficina')}:</b> ${esc(o.motivoDevolucion)}</div>` : ''}
-      ${foco_?.cercanasIds.has(o.id) ? `<div style="font-size:12px;color:#c4b5fd;margin:-4px 0 11px">Está cerca de una de tus ${foco_.nivel === 'rojo' ? 'atrasadas' : 'por vencer'}: aprovecha y hazla de paso.</div>` : ''}
+      ${o.revision === 'devuelta' && o.motivoDevolucion ? `<div style="font-size:12px;line-height:1.45;color:var(--crit-light);background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.4);border-radius:10px;padding:8px 10px;margin:-2px 0 11px"><b>Devuelta por ${esc(o.devueltaPor || 'la oficina')}:</b> ${esc(o.motivoDevolucion)}</div>` : ''}
+      ${foco_?.cercanasIds.has(o.id) ? `<div style="font-size:12px;color:#a78bfa;margin:-4px 0 11px">Está cerca de una de tus ${foco_.nivel === 'rojo' ? 'atrasadas' : 'por vencer'}: aprovecha y hazla de paso.</div>` : ''}
       <div style="display:flex;align-items:center;gap:12px;border-radius:12px;padding:10px 12px;margin-bottom:11px;background:${s ? s.color + '1f' : 'var(--glass)'};border:1px solid ${s ? s.color + '66' : 'var(--border)'}">
-        <div style="font-size:30px;font-weight:600;line-height:1;color:${s ? s.color : '#fff'}">${dias ?? '—'}</div>
+        <div style="font-size:30px;font-weight:600;line-height:1;color:${s ? s.color : 'var(--text)'}">${dias ?? '—'}</div>
         <div style="flex:1;min-width:0">
           <div style="font-size:13px;font-weight:700;color:var(--text)">${dias == null ? 'Sin fecha de liberación' : `día${dias !== 1 ? 's' : ''} hábil${dias !== 1 ? 'es' : ''} · ${s.texto}`}</div>
-          <div style="font-size:12px;color:rgba(255,255,255,.75);margin-top:2px">${lib ? 'Liberada el ' + lib.toLocaleDateString('es-SV', { weekday: 'short', day: 'numeric', month: 'short' }) : ''}</div>
-          ${(() => { const v = vencimiento(o, cfg_.festivosSet); return v.estado ? `<div style="font-size:13px;font-weight:800;margin-top:4px;color:${v.estado === 'vencida' ? '#fca5a5' : v.estado === 'hoy' ? '#fdba74' : '#fde68a'}">${esc(textoVence(v, cfg_.festivosSet))}</div>` : ''; })()}
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px">${lib ? 'Liberada el ' + lib.toLocaleDateString('es-SV', { weekday: 'short', day: 'numeric', month: 'short' }) : ''}</div>
+          ${(() => { const v = vencimiento(o, cfg_.festivosSet); return v.estado ? `<div style="font-size:13px;font-weight:800;margin-top:4px;color:${v.estado === 'vencida' ? 'var(--crit-light)' : v.estado === 'hoy' ? 'var(--warn-light)' : 'var(--warn-light)'}">${esc(textoVence(v, cfg_.festivosSet))}</div>` : ''; })()}
         </div>
       </div>
       ${o.direccion ? `
       <div class="ds-hilite" style="display:flex;align-items:flex-start;gap:8px;margin-bottom:11px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-        <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.95);line-height:1.4">${esc(o.direccion)}</div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <div style="font-size:13px;font-weight:500;color:var(--text);line-height:1.4">${esc(o.direccion)}</div>
       </div>` : ''}
+      </div>
+      <div class="hoja-mas">
       ${o.ubicacionAprox && !o.coordCorregida ? `
-      <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);border-radius:11px;padding:9px 12px;margin-bottom:11px;font-size:12px;color:#fde68a;line-height:1.4">
+      <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);border-radius:11px;padding:9px 12px;margin-bottom:11px;font-size:12px;color:var(--warn-light);line-height:1.4">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         <span>${o.ubicacionFuente === 'padron'
           ? `<b>Ubicación aproximada</b>: junto al ${esc(o.ubicacionNivel || 'punto de referencia')}. Guíate por la referencia; estando en el sitio, corrige la ubicación.`
@@ -504,13 +509,13 @@ function verOrden(id) {
       <div style="padding:10px 12px;background:var(--glass);border:1px solid var(--border);border-radius:10px;margin-bottom:11px">
         ${o.claseActividad ? fila('Tipo', esc(o.claseActividad)) : ''}
         ${o.referencia ? fila('Referencia', esc(textoReferencia(o.referencia))) : ''}
-        ${o.telefono ? fila('Teléfono', `<a href="tel:${esc(o.telefono)}" style="color:#60a5fa">${esc(o.telefono)}</a>`) : ''}
+        ${o.telefono ? fila('Teléfono', `<a href="tel:${esc(o.telefono)}" style="color:#3b82f6">${esc(o.telefono)}</a>`) : ''}
       </div>` : ''}
-      ${role_ !== 'tecnico' ? `<div style="font-size:12px;color:var(--text-3);margin-bottom:11px">Asignada a <b style="color:${o.asignadoNombre ? '#e2e8f0' : '#fbbf24'}">${esc(o.asignadoNombre || 'nadie')}</b>${o.asignacionManual ? ' · reasignada en la app' : ''}</div>` : ''}
+      ${role_ !== 'tecnico' ? `<div style="font-size:12px;color:var(--text-3);margin-bottom:11px">Asignada a <b style="color:${o.asignadoNombre ? 'var(--text)' : 'var(--warn-light)'}">${esc(o.asignadoNombre || 'nadie')}</b>${o.asignacionManual ? ' · reasignada en la app' : ''}</div>` : ''}
       ${visitas.length ? `
       <div style="padding:10px 12px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);border-radius:10px;margin-bottom:11px">
-        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#fbbf24;margin-bottom:6px">Visitas sin acceso (${visitas.length})</div>
-        ${visitas.map(v => `<div style="font-size:12px;color:#e2e8f0;margin-bottom:4px"><span style="color:#94a3b8">${fmt(v.fecha)} · ${esc(v.tecnico || '')}</span><br>${esc(v.observacion || '')}</div>`).join('')}
+        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--warn-light);margin-bottom:6px">Visitas sin acceso (${visitas.length})</div>
+        ${visitas.map(v => `<div style="font-size:12px;color:var(--text);margin-bottom:4px"><span style="color:var(--text-3)">${fmt(v.fecha)} · ${esc(v.tecnico || '')}</span><br>${esc(v.observacion || '')}</div>`).join('')}
       </div>` : ''}
       ${o.coordCorregida ? `
       <div style="padding:10px 12px;background:var(--glass);border:1px solid var(--border);border-radius:10px;margin-bottom:11px">
@@ -518,7 +523,9 @@ function verOrden(id) {
         ${fila('Por', esc(o.corregidaPor || ''))}
         ${o.fechaCorreccion ? fila('Cuándo', fmt(o.fechaCorreccion)) : ''}
       </div>` : ''}
+      </div>
     </div>
+    <div class="hoja-pie">
     <div class="panel-orden-actions panel-actions-fixed">
       ${actua ? `
       <button class="btn-action fb" onclick="window.__fbMapa.resultado('${o.id}')">
@@ -539,13 +546,17 @@ function verOrden(id) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
         Corregir ubicación con mi GPS
       </button>` : ''}
+    </div>
+    ${PISTA}
     </div>`;
-  document.getElementById('mapa-panel').classList.add('open');
+  const panel = document.getElementById('mapa-panel');
+  panel.classList.add('open');
+  if (nueva && coordValida(lat, lng)) mostrarPunto(map_, [lat, lng], panel);
 }
 
 function cerrarPanel() {
   abierta_ = null;
-  document.getElementById('mapa-panel')?.classList.remove('open');
+  document.getElementById('mapa-panel')?.classList.remove('open', 'mp-abierta');
 }
 
 function abrirGoogleMaps(lat, lng) {
