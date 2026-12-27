@@ -4,8 +4,8 @@
  * Verifica sesión, configura topbar, inicia router.
  */
 
-import { auth, db, llamar, mensajeServidor } from './firebase.js';
-import { initRouter, navigateTo, goBack, canGoBack } from './router.js';
+import { auth, db, llamar } from './firebase.js';
+import { initRouter, navigateTo, goBack, canGoBack, aplicarTemaArea } from './router.js';
 import { toast as __appToast, vigilarAvisos } from './ui.js';
 import { PADRONES, infoPadron, subirPadron } from './padrones.js';
 import { leerPadronUbicaciones, olvidarIndiceUbicaciones } from './ubicaciones.js';
@@ -18,6 +18,7 @@ import { iniciarAvisoVersion } from './version.js';
 import { cargarMetas } from './metas.js';
 import { cargarXLSX } from './libs.js';
 import { modoActual, ponerModo } from './modo.js';
+import { abrirCambioPin as pantallaPin } from './cambio_pin.js';
 
 const SESSION_KEY = 'innova_session';
 const LOGIN_PATH  = '/STC-innova/login.html';
@@ -46,119 +47,17 @@ async function cerrarSesion() {
   window.location.replace(LOGIN_PATH);
 }
 
-// ── Cambio de PIN ─────────────────────────────────
-const PINS_PROHIBIDOS = ['1234','0000','1111','2222','3333','4444','5555','6666','7777','8888','9999','4321','1212','123456','000000'];
-
-// 1234, 2345, 9876... (mismo criterio que functions/index.js)
-function esEscalera(pin) {
-  const paso = Number(pin[1]) - Number(pin[0]);
-  if (Math.abs(paso) !== 1) return false;
-  for (let i = 1; i < pin.length; i++) if (Number(pin[i]) - Number(pin[i - 1]) !== paso) return false;
-  return true;
-}
-
-function validarPinNuevo(pin, pinActual) {
-  if (!/^\d{4,8}$/.test(pin))        return 'El PIN debe tener entre 4 y 8 dígitos.';
-  if (PINS_PROHIBIDOS.includes(pin)) return 'Ese PIN es muy fácil de adivinar. Elige otro.';
-  if (/^(\d)\1+$/.test(pin))         return 'No uses todos los dígitos iguales.';
-  if (esEscalera(pin))               return 'Ese PIN es muy fácil de adivinar. Elige otro.';
-  if (pin === pinActual)             return 'El PIN nuevo debe ser distinto al actual.';
-  return null;
-}
-
-// obligatorio = true  -> pantalla bloqueante (primer ingreso)
-// obligatorio = false -> con botón cancelar (cambio voluntario)
-// Por qué se pide el PIN nuevo (users.pinMotivo, lo pone el servidor)
-const MOTIVO_PIN = {
-  facil:    ['Cambia tu PIN', 'Tu PIN es muy fácil de adivinar (como 1234 o 0000). Elige uno nuevo, que solo tú conozcas, para continuar.'],
-  temporal: ['Crea tu PIN personal', 'El PIN con que entraste te lo dio el administrador. Elige uno propio, que solo tú conozcas, para continuar.'],
-};
-
-function abrirCambioPin(obligatorio, motivo) {
-  const [tituloM, textoM] = MOTIVO_PIN[motivo] || [];
-  return new Promise((resolve) => {
-    const ov = document.createElement('div');
-    ov.style.cssText = 'position:fixed;inset:0;z-index:900;background:var(--tema-base,#060912);overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:24px';
-    ov.innerHTML = `
-      <div style="width:100%;max-width:400px">
-        <div style="text-align:center;margin-bottom:24px">
-          <div style="width:52px;height:52px;margin:0 auto 12px;border-radius:15px;background:var(--tema-acento);color:var(--marca-tx,#fff);display:flex;align-items:center;justify-content:center">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
-              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
-            </svg>
-          </div>
-          <div style="font-size:19px;font-weight:800">${obligatorio ? (tituloM || 'Crea tu PIN personal') : 'Cambiar PIN'}</div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.5">
-            ${obligatorio
-              ? (textoM || 'Tu PIN es tu firma dentro del sistema. Define uno propio, que solo tú conozcas, para continuar.')
-              : 'Elige un PIN nuevo. Solo tú debes conocerlo.'}
-          </div>
-        </div>
-
-        <div style="background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px">
-          <div class="form-field">
-            <div class="form-label">PIN actual</div>
-            <input class="form-input" id="pin-actual" type="password" inputmode="numeric" maxlength="8" placeholder="El que usas ahora" autocomplete="off"/>
-          </div>
-          <div class="form-field">
-            <div class="form-label">PIN nuevo</div>
-            <input class="form-input" id="pin-nuevo" type="password" inputmode="numeric" maxlength="8" placeholder="4 a 8 dígitos" autocomplete="off"/>
-          </div>
-          <div class="form-field">
-            <div class="form-label">Confirma el PIN nuevo</div>
-            <input class="form-input" id="pin-conf" type="password" inputmode="numeric" maxlength="8" placeholder="Repítelo" autocomplete="off"/>
-          </div>
-
-          <div id="pin-error" class="form-error" style="margin-bottom:10px"></div>
-          <button class="btn-primary full" id="pin-guardar"><span id="pin-guardar-lbl">Guardar PIN</span></button>
-
-          ${obligatorio
-            ? `<button id="pin-salir" style="width:100%;height:42px;margin-top:10px;border-radius:12px;border:none;background:transparent;color:var(--text-4);font-size:12px;font-weight:600;cursor:pointer;font-family:'Outfit',sans-serif">Cerrar sesión</button>`
-            : `<button id="pin-cancelar" style="width:100%;height:44px;margin-top:10px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--text-3);font-size:13px;font-weight:600;cursor:pointer;font-family:'Outfit',sans-serif">Cancelar</button>`}
-        </div>
-      </div>`;
-    document.body.appendChild(ov);
-
-    const errEl = ov.querySelector('#pin-error');
-    const btn   = ov.querySelector('#pin-guardar');
-    const lbl   = ov.querySelector('#pin-guardar-lbl');
-    const mostrarError = (msg) => { errEl.textContent = msg; errEl.style.display = 'block'; };
-
-    ov.querySelector('#pin-salir')?.addEventListener('click', cerrarSesion);
-    ov.querySelector('#pin-cancelar')?.addEventListener('click', () => { ov.remove(); resolve(false); });
-
-    btn.addEventListener('click', async () => {
-      errEl.style.display = 'none';
-      const actual = ov.querySelector('#pin-actual').value.trim();
-      const nuevo  = ov.querySelector('#pin-nuevo').value.trim();
-      const conf   = ov.querySelector('#pin-conf').value.trim();
-
-      if (!actual)        return mostrarError('Ingresa tu PIN actual.');
-      if (nuevo !== conf) return mostrarError('Los PIN nuevos no coinciden.');
-      const err = validarPinNuevo(nuevo, actual);
-      if (err) return mostrarError(err);
-
-      btn.disabled = true;
-      lbl.innerHTML = '<div class="spinner"></div>';
-
-      try {
-        // El servidor revisa el PIN actual y guarda el nuevo (ver functions/index.js)
-        await llamar('cambiarPin', { actual, nuevo });
-
-        session.pinChanged = true;
-        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-        ov.remove();
-        resolve(true);
-      } catch (e) {
-        console.error('[app] Error cambiando PIN:', e);
-        btn.disabled = false;
-        lbl.textContent = 'Guardar PIN';
-        mostrarError(mensajeServidor(e, 'No se pudo guardar. Intenta de nuevo.'));
-      }
-    });
-
-    setTimeout(() => ov.querySelector('#pin-actual')?.focus(), 120);
+// ── Cambio de PIN (js/cambio_pin.js) ──────────────
+// obligatorio = true  -> pantalla bloqueante (primer ingreso o PIN fácil)
+// obligatorio = false -> se puede cerrar (cambio voluntario)
+async function abrirCambioPin(obligatorio, motivo) {
+  const ok = await pantallaPin({
+    session, obligatorio, motivo, alSalir: cerrarSesion,
+    iniciales: iniciales(session.displayName),
+    puesto: session.role === 'admin' ? 'Coordinación' : getSubtitle(session.role, session.asignacionActual?.area),
   });
+  if (ok) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  return ok;
 }
 
 // ── Padrones de clientes (solo admin) ─────────────
@@ -624,6 +523,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // ── PIN obligatorio: bloquea hasta que defina uno propio ──
   if (debeCambiarPin) {
+    aplicarTemaArea('home', session);   // el color de su área, antes de que arranque el router
     await abrirCambioPin(true, motivoPin);
     setupTopbar(session);
   }

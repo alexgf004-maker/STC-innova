@@ -269,8 +269,8 @@ const AREA_PANTALLA = {
   factibilidades: 'fb', factibilidades_mapa: 'fb', mantenimiento: 'mn', ami: 'am', ami_mapa: 'am',
 };
 
-function aplicarTemaArea(tabId) {
-  const s = currentSession || {};
+export function aplicarTemaArea(tabId, ses) {
+  const s = ses || currentSession || {};
   const area = (s.role === 'tecnico' ? AREA_TECNICO[s.asignacionActual?.area] : AREA_PANTALLA[tabId]) || null;
   if (area) document.body.dataset.area = area;
   else delete document.body.dataset.area;

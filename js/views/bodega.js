@@ -473,7 +473,7 @@ function renderRecibido() {
     </div>`;
   content.querySelectorAll('[data-recibir]').forEach(b=>b.onclick=()=>abrirMaterialPendiente());
   // Devolver: antes era un acceso del Inicio; ahora vive aquí, junto a lo recibido
-  content.querySelector('[data-devolver]')?.addEventListener('click', () => import('./home.js').then(() => window.__abrirDevolucion?.()));
+  content.querySelector('[data-devolver]')?.addEventListener('click', () => import('../devolucion.js').then(m => m.abrirDevolucion()));
 }
 
 // ── Consumo (técnico registra lo que usó en una OT) ─

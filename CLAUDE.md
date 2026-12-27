@@ -653,6 +653,11 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 - Movimiento: `js/hoja_mapa.js`. Se abre corta y sigue al dedo; se vuelve al mapa con la X, deslizando abajo o tocando el mapa. Solo se mueve con `transform`: animar la altura se trababa en teléfonos.
 - En PC (820 px o más) sale a la derecha.
 
+### Cambiar PIN y Devolver material (pantallas completas `.aura-pant`)
+- `js/cambio_pin.js`: credencial + teclado, 3 pasos (actual, nuevo, repetir). `app.js` la abre desde el menú o como obligatoria (`users.pinChanged` falso; textos según `pinMotivo`). Si el servidor dice que el actual no es, vuelve al paso 1; sin señal no borra lo escrito.
+- `js/devolucion.js`: lista con más y menos; lo de serie abre una hoja (caja, rango, una por una). Entra con la campaña del área del técnico. Guarda en `devoluciones_pendientes` igual que siempre. AMI solo sale si no está oculta o si el técnico es de AMI.
+- El área del técnico está en `session.asignacionActual?.area`, no en `session.area`.
+
 ### Fondos: nunca un color fijo
 - Ventanas y paneles usan `var(--sheet-bg)`, pantallas completas `var(--tema-base)`, tarjetas `var(--glass)`. Un hex oscuro escrito en el JS se ve azul en modo oscuro y deja el texto ilegible en modo claro (pasó con Cambiar PIN y Devolver material).
 
