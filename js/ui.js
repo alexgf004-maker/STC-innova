@@ -16,18 +16,36 @@ document.addEventListener('DOMContentLoaded', () => {
  * @param {'ok'|'error'|'warn'} type
  * @param {number} duration ms
  */
-export function toast(msg, type = 'ok', duration = 3000) {
+// Aviso abajo (rediseño "Expresivo"): icono del estado, texto y una barra que
+// marca el tiempo que le queda. Con `accion` ({ texto, fn }) muestra un botón,
+// por ejemplo "Deshacer"; tocarlo ejecuta fn y cierra el aviso.
+const ICO_TOAST = {
+  ok: '<polyline points="20 6 9 17 4 12"/>',
+  error: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  warn: '<line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+};
+export function toast(msg, type = 'ok', duration = 3000, { accion = null } = {}) {
   if (!toastContainer) return;
   const el = document.createElement('div');
   el.className = `toast ${type}`;
-  el.innerHTML = `<div class="toast-dot"></div><span></span>`;
+  el.style.setProperty('--dur', `${duration}ms`);
+  el.innerHTML = `<div class="toast-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">${ICO_TOAST[type] || ICO_TOAST.ok}</svg></div><span></span><i class="toast-t"></i>`;
   el.querySelector('span').textContent = String(msg ?? '');
-  toastContainer.appendChild(el);
-  setTimeout(() => {
-    el.style.transition = 'opacity .3s ease';
-    el.style.opacity = '0';
+  let cerrado = false;
+  const cerrar = () => {
+    if (cerrado) return; cerrado = true;
+    el.style.transition = 'opacity .3s ease, transform .3s ease';
+    el.style.opacity = '0'; el.style.transform = 'translateY(8px)';
     setTimeout(() => el.remove(), 300);
-  }, duration);
+  };
+  if (accion?.texto) {
+    const b = document.createElement('button');
+    b.className = 'toast-acc'; b.textContent = accion.texto;
+    b.addEventListener('click', () => { try { accion.fn?.(); } finally { cerrar(); } });
+    el.insertBefore(b, el.querySelector('.toast-t'));
+  }
+  toastContainer.appendChild(el);
+  setTimeout(cerrar, duration);
 }
 
 // Escapa texto para insertarlo en innerHTML. Usar en todo texto que venga de

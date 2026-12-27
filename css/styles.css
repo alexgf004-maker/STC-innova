@@ -3769,3 +3769,19 @@ html[data-modo="claro"] .hm-pill.ok { color: #15803d; }
 .ar-acc { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; }
 .ar-btn { flex: 1; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .ar-btn.principal { background: var(--marca); border: none; color: #fff; box-shadow: var(--marca-sh); }
+
+/* ── Avisos "Expresivo" (rediseño): icono del estado + barra de tiempo ── */
+.toast { position: relative; overflow: hidden; padding: 12px 14px 14px; border-radius: 16px; gap: 12px; font-size: 13.5px; font-weight: 600; color: var(--text);
+  background: var(--sheet-bg); box-shadow: 0 18px 40px -14px rgba(0,0,0,.6); }
+html[data-modo="claro"] .toast { box-shadow: 0 16px 36px -14px rgba(15,23,42,.35); }
+.toast .toast-dot { display: none; }
+.toast-ic { width: 30px; height: 30px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.toast.ok .toast-ic { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.toast.error .toast-ic { color: var(--crit-light); background: color-mix(in srgb, var(--crit-light) 16%, transparent); }
+.toast.warn .toast-ic { color: var(--warn-light); background: color-mix(in srgb, var(--warn-light) 16%, transparent); }
+.toast > span { flex: 1; min-width: 0; line-height: 1.35; }
+.toast-acc { flex-shrink: 0; border: none; background: transparent; color: var(--tema-acento); font-family: inherit; font-size: 13.5px; font-weight: 800; padding: 6px 4px; cursor: pointer; }
+.toast-t { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left; animation: toast-tiempo var(--dur, 3s) linear forwards; }
+.toast.ok .toast-t { background: var(--ok); } .toast.error .toast-t { background: var(--crit-light); } .toast.warn .toast-t { background: var(--warn-light); }
+@keyframes toast-tiempo { to { transform: scaleX(0); } }
+@media (min-width: 768px) { #toast-container { left: auto; right: 24px; bottom: 24px; width: 380px; } }
