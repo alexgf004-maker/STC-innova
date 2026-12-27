@@ -460,22 +460,10 @@ async function cargarDatosTecnico(session, area, destino) {
         // Reemplazar SOLO la parte de meta (no la identidad ni cuadrilla)
         const metaInner = document.getElementById('meta-inner');
         if (metaInner) {
-          metaInner.innerHTML = `
-            <div class="ds-pcard-lbl" style="margin-bottom:12px">Meta del día</div>
-            <div style="margin-bottom:14px">
-              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
-                <span style="font-size:12px;color:rgba(255,255,255,.8);font-weight:500">Instalaciones</span>
-                <span style="font-size:15px;font-weight:700;color:#fff">${instHoy} / ${META_INST}</span>
-              </div>
-              <div class="ds-bar on-grad"><i style="width:${pctInst}%;background:#fff"></i></div>
-            </div>
-            <div>
-              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
-                <span style="font-size:12px;color:rgba(255,255,255,.8);font-weight:500">Retiros</span>
-                <span style="font-size:15px;font-weight:700;color:#fff">${retHoy} / ${META_RET}</span>
-              </div>
-              <div class="ds-bar on-grad"><i style="width:${pctRet}%;background:#fff"></i></div>
-            </div>`;
+          const anillo = (n, m, pc, t) => `<div class="md-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="md-trk" cx="50" cy="50" r="42" pathLength="100"/><circle class="md-prg" cx="50" cy="50" r="42" pathLength="100" style="--p:${pc}"/></svg><b>${n}<small>/${m}</small></b><span>${t}</span></div>`;
+          const faltan = [META_INST - instHoy > 0 ? `${META_INST - instHoy} instalaciones` : '', META_RET - retHoy > 0 ? `${META_RET - retHoy} retiros` : ''].filter(Boolean);
+          metaInner.innerHTML = `<div class="md-rings">${anillo(instHoy, META_INST, pctInst, 'Instalaciones')}${anillo(retHoy, META_RET, pctRet, 'Retiros')}</div>
+            <div class="md-sub">${faltan.length ? `Faltan ${faltan.join(' y ')}` : 'Meta alcanzada'}</div>`;
         }
       } else {
         let meta = 0, hechasHoy = 0;
@@ -496,6 +484,8 @@ async function cargarDatosTecnico(session, area, destino) {
           setTxt('meta-sub', hechasHoy >= meta ? 'Meta alcanzada' : `Faltan ${meta - hechasHoy} para la meta`);
           const mbar = document.getElementById('meta-bar');
           if (mbar) mbar.style.width = pctMeta + '%';
+          document.getElementById('md-gauge')?.style.setProperty('--p', pctMeta);
+          setTxt('meta-sub', hechasHoy >= meta ? 'Meta alcanzada' : `Vas al ${pctMeta}% · faltan ${meta - hechasHoy} para la meta`);
         } else {
           setTxt('meta-frac', `${hechasHoy}`);
           setTxt('meta-sub', 'Sin meta configurada · hechas hoy');
@@ -528,6 +518,7 @@ async function cargarDatosTecnico(session, area, destino) {
         ? `Con ${companeros.join(', ')}`
         : 'Sin compañero asignado hoy';
     }
+    pintarLineaDelDia(area, ordenes, retiros, pendientes);
   } catch(err) {
     console.warn('[home] Error cargando datos técnico:', err);
   }
@@ -679,6 +670,48 @@ function renderHomeConsulta(container, session) {
   container.querySelector('#home-ir-consulta').onclick = () => window.__router.navigateTo('caracterizacion');
 }
 
+// "Tu día" del inicio del técnico (rediseño Mi día): lo hecho hoy por hora y
+// lo que falta, con un botón para seguir la ruta en el mapa.
+function pintarLineaDelDia(area, ordenes, retiros, pendientes) {
+  const tl = document.getElementById('md-tl');
+  if (!tl) return;
+  const fecha = ts => { const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null); return d && !isNaN(d) ? d : null; };
+  const hoy = new Date().toDateString();
+  const horas = [];
+  if (area === 'Caracterizacion') {
+    ordenes.forEach(o => { const d = fecha(o.fechaHecha); if (d && d.toDateString() === hoy && instalacionLograda(o)) horas.push(d); });
+    retiros.forEach(r => { const d = fecha(r.fechaHecho); if (d && d.toDateString() === hoy && (r.estado === 'retirado' || r.estado === 'no_retirado')) horas.push(d); });
+  } else {
+    ordenes.forEach(o => { const d = fecha(o.fechaHecha); if (d && d.toDateString() === hoy && (o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada')) horas.push(d); });
+  }
+  horas.sort((a, b) => a - b);
+  const hm = d => d.toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' });
+  const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">${d}</svg>`;
+  const IC = { check: '<polyline points="20 6 9 17 4 12"/>', lista: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>', mapa: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>' };
+  const rutaMapa = area === 'Caracterizacion' ? 'caracterizacion_mapa' : area === 'AMI' ? 'ami_mapa' : 'mapa';
+  // Barras por hora, de 7 a. m. a 4 p. m.
+  let barras = '';
+  if (horas.length) {
+    const cuenta = Array.from({ length: 10 }, (_, i) => horas.filter(d => d.getHours() === 7 + i).length);
+    const max = Math.max(1, ...cuenta), ahora = new Date().getHours();
+    barras = `<div class="md-barras">${cuenta.map((n, i) => `<i class="${7 + i === ahora ? 'on' : n ? 'hay' : ''}" style="height:${n ? Math.round(n / max * 80) + 20 : 8}%"></i>`).join('')}</div>
+      <div class="md-barras-h">${cuenta.map((_, i) => `<span>${((7 + i - 1) % 12) + 1}</span>`).join('')}</div>`;
+  }
+  const items = [];
+  if (horas.length) {
+    items.push({ h: hm(horas[0]), c: 'ok', i: IC.check, t: 'Primera del día', s: 'Arrancaste la ruta' });
+    items.push({ h: hm(horas[horas.length - 1]), c: 'ac', i: IC.lista, t: `${horas.length} ${horas.length === 1 ? 'hecha' : 'hechas'} hoy`, s: `La última a las ${hm(horas[horas.length - 1])}`, x: barras });
+  }
+  items.push({ h: 'Ahora', c: 'ne', i: IC.mapa, t: pendientes ? `${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'}` : 'Sin pendientes',
+    s: horas.length ? (pendientes ? 'Sigue con tu ruta' : 'Terminaste lo asignado') : 'Todavía no hay órdenes hechas hoy',
+    x: pendientes ? `<button class="md-seguir" onclick="window.__router.navigateTo('${rutaMapa}')">Seguir con la ruta</button>` : '' });
+  tl.innerHTML = items.map((it, k) => `<div class="md-tl-it">
+      <div class="md-tl-h">${it.h}</div>
+      <div class="md-tl-eje"><span class="md-tl-ic ${it.c}">${ico(it.i)}</span>${k < items.length - 1 ? '<i></i>' : ''}</div>
+      <div class="md-tl-tx"><b>${it.t}</b><span>${it.s}</span>${it.x || ''}</div>
+    </div>`).join('');
+}
+
 function renderHomeTecnico(container, session, area, destino) {
   // Reclamos SIGET: home simple (solo registro, sin panel de órdenes/pareja)
   if (area === 'Reclamos') {
@@ -717,29 +750,24 @@ function renderHomeTecnico(container, session, area, destino) {
     <div class="ds-view anim-up">
       <div id="home-despachos-slot"></div>
 
-      <!-- Tarjeta protagonista: identidad + meta del día + cuadrilla -->
-      <div class="ds-pcard ${color}" id="meta-card" style="margin-bottom:24px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px">
-          <div>
-            <div style="font-size:18px;font-weight:700;color:#fff;line-height:1.1">${escapeHtml(session.displayName)}</div>
-            <div style="font-size:13px;color:rgba(255,255,255,.75);margin-top:3px">${area === 'CAMBIOS' ? 'Cambios' : area === 'Caracterizacion' ? 'Caracterización' : area} · ${destino || ''}</div>
-          </div>
-          <div class="ds-pcard-badge">${fechaCorta}</div>
-        </div>
+      <!-- Mi día (rediseño): medidor de la meta de hoy + compañero -->
+      <div class="md-hero" id="meta-card">
+        <div class="md-lbl">Meta de hoy · ${escapeHtml(area === 'CAMBIOS' ? 'Cambios' : area === 'Caracterizacion' ? 'Caracterización' : area)}${destino ? ` · ${escapeHtml(destino)}` : ''}</div>
         <div id="meta-inner">
-          <div class="ds-pcard-lbl" style="margin-bottom:4px">Meta del día</div>
-          <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff" id="meta-frac">—</div>
-          <div class="ds-bar on-grad" style="margin-top:14px"><i id="meta-bar"></i></div>
-          <div style="font-size:12px;color:rgba(255,255,255,.7);margin-top:9px" id="meta-sub">Cargando…</div>
+          <div class="md-gauge">
+            <svg viewBox="0 0 200 112" aria-hidden="true"><path class="md-trk" d="M16 102 A84 84 0 0 1 184 102" pathLength="100"/><path class="md-prg" id="md-gauge" d="M16 102 A84 84 0 0 1 184 102" pathLength="100" style="--p:0"/></svg>
+            <div class="md-num" id="meta-frac">—</div>
+          </div>
+          <div class="md-sub" id="meta-sub">Cargando…</div>
+          <i id="meta-bar" hidden></i>
         </div>
-        <div style="height:1px;background:rgba(255,255,255,.15);margin:16px 0 12px"></div>
-        <div style="display:flex;align-items:center;gap:7px">
-          <svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-          <div style="font-size:13px;color:rgba(255,255,255,.9);font-weight:500" id="companeros-row">Cargando…</div>
-        </div>
+        <div class="md-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg><span id="companeros-row">Cargando…</span></div>
       </div>
 
-      <div class="ds-acts" style="margin:28px 0">
+      <div class="ds-sec" style="margin-top:22px">Tu día</div>
+      <div class="md-tl ds-card" id="md-tl"><div class="md-tl-vacio">Cargando…</div></div>
+
+      <div class="ds-acts" style="margin:22px 0 28px">
         <div class="ds-act" onclick="window.__router.navigateTo('${rutaOrdenes}')">
           <div class="dtec-act-ic-${color}"><svg viewBox="0 0 24 24" fill="none" stroke="${accentColor}" stroke-width="1.8" stroke-linecap="round" width="20" height="20"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></div>
           <div class="ds-act-t">Órdenes</div>
