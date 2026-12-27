@@ -5,7 +5,7 @@
  */
 
 import { db, llamar, mensajeServidor } from '../firebase.js';
-import { toast, escapeHtml } from '../ui.js';
+import { toast, escapeHtml, hoyLocal } from '../ui.js';
 
 const AREAS    = ['CAMBIOS', 'Caracterizacion', 'Reclamos', 'AMI', 'Factibilidades', 'Mantenimiento'];
 // Áreas donde el técnico trabaja solo (sin pareja): se guarda un destino fijo
@@ -236,6 +236,7 @@ async function loadUsuarios() {
     usuarios = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
       .sort((a, b) => nombre(a).localeCompare(nombre(b), 'es'));
     renderLista();
+    guardarFotoDia(true);
   } catch (err) {
     console.error('[usuarios] Error cargando:', err);
     document.getElementById('usuarios-list').innerHTML = `
@@ -536,6 +537,7 @@ async function aplicarAsignacion(uid, asignacionActual) {
   const antes = u?.asignacionActual || null;
   if (u) u.asignacionActual = asignacionActual;
   renderLista();
+  guardarFotoDia(false);
   // La revisión de vehículo de hoy sigue al técnico (ver revision_vehiculo.js):
   // sale de la de su pareja anterior y entra a la de la nueva.
   import('../revision_vehiculo.js')
@@ -566,7 +568,8 @@ function renderTablero(list) {
   const areas = AREAS.filter(a => a !== 'AMI' || tecs.some(u => u.asignacionActual?.area === 'AMI'));
   const elegido = elegido_ && usuarios.find(u => u.id === elegido_);
   list.innerHTML = `
-    <div class="ad-ayuda">${elegido ? `<b>${escapeHtml(elegido.displayName || '')}</b>: toca la pareja donde va hoy. <button class="us-mini-btn" id="ad-cancelar">Cancelar</button>` : 'Arrastra a cada técnico a su pareja de hoy (en el teléfono: tócalo y luego toca la pareja). Se guarda al soltar.'}</div>
+    <div class="ad-cab"><div class="ad-ayuda">${elegido ? `<b>${escapeHtml(elegido.displayName || '')}</b>: toca la pareja donde va hoy. <button class="us-mini-btn" id="ad-cancelar">Cancelar</button>` : 'Arrastra a cada técnico a su pareja de hoy (en el teléfono: tócalo y luego toca la pareja). Se guarda al soltar.'}</div>
+      <button class="us-mini-btn ad-copiar" id="ad-copiar" title="Deja a cada técnico en el área y pareja del último día trabajado">Copiar lo de ayer</button></div>
     <div class="ad-sin">${zona('null', '', `Sin asignar hoy`, sinAsig)}</div>
     <div class="ad-tablero">
       ${areas.map(a => {
@@ -580,6 +583,7 @@ function renderTablero(list) {
       }).join('')}
     </div>`;
 
+  list.querySelector('#ad-copiar')?.addEventListener('click', copiarLoDeAyer);
   list.querySelector('#ad-cancelar')?.addEventListener('click', () => { elegido_ = null; renderLista(); });
   list.querySelectorAll('.ad-chip').forEach(c => {
     c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', c.dataset.uid); e.dataTransfer.effectAllowed = 'move'; c.classList.add('arrastrando'); });
@@ -592,6 +596,64 @@ function renderTablero(list) {
     z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('encima'); moverA(e.dataTransfer.getData('text/plain'), z.dataset.area, z.dataset.dest); });
     z.addEventListener('click', () => { if (elegido_) { const uid = elegido_; elegido_ = null; moverA(uid, z.dataset.area, z.dataset.dest); } });
   });
+}
+
+// ── Copiar lo de ayer ─────────────────────────────
+// Las asignaciones quedan de un día para otro; para poder volver a como
+// estaban, cada día se guarda una foto del tablero (config_privada, que solo
+// leen y escriben admin y asistente) con la última asignación de cada técnico.
+// "Copiar lo de ayer" toma la foto del último día anterior a hoy que tenga
+// una (el lunes trae la del sábado) y deja a cada técnico como estaba.
+const fotoRef = dia => db.collection('config_privada').doc('asignacion_' + dia);
+const diaMenos = n => { const d = new Date(); d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+function fotoActual() {
+  const tecs = {};
+  usuarios.filter(u => u.role === 'tecnico').forEach(u => {
+    const a = u.asignacionActual;
+    tecs[u.id] = a?.area ? { area: a.area, destino: a.destino || null } : null;
+  });
+  return tecs;
+}
+
+/** soloSiFalta: al abrir la pantalla, deja la foto de hoy si aún no hay. */
+async function guardarFotoDia(soloSiFalta) {
+  if (!['admin', 'asistente'].includes(session_?.role)) return;
+  try {
+    const ref = fotoRef(hoyLocal());
+    if (soloSiFalta && (await ref.get()).exists) return;
+    await ref.set({ dia: hoyLocal(), tecs: fotoActual(), actualizado: firebase.firestore.FieldValue.serverTimestamp() });
+  } catch (err) { console.warn('[usuarios] foto del día:', err); }
+}
+
+async function copiarLoDeAyer() {
+  const btn = document.getElementById('ad-copiar');
+  if (btn) btn.disabled = true;
+  try {
+    const docs = await Promise.all(Array.from({ length: 14 }, (_, i) => fotoRef(diaMenos(i + 1)).get()));
+    const foto = docs.find(d => d.exists)?.data();
+    if (!foto) { toast('Todavía no hay un día anterior guardado. Desde hoy se guarda solo.', 'warn', 6000); return; }
+    const mismo = (a, b) => (!a?.area && !b?.area) || (a?.area === b?.area && (a?.destino || null) === (b?.destino || null));
+    const cambios = usuarios.filter(u => u.role === 'tecnico' && u.active !== false && u.id in foto.tecs
+      && !mismo(u.asignacionActual, foto.tecs[u.id]));
+    const [y, m, d] = String(foto.dia || '').split('-');
+    const cuando = foto.dia === diaMenos(1) ? 'ayer' : `el ${Number(d)}/${Number(m)}`;
+    if (!cambios.length) { toast(`Ya está igual que ${cuando}.`, 'ok'); return; }
+    if (!confirm(`¿Dejar a ${cambios.length} técnico${cambios.length === 1 ? '' : 's'} como estaban ${cuando}?`)) return;
+    let mal = 0;
+    for (const u of cambios) {
+      const x = foto.tecs[u.id];
+      try { await aplicarAsignacion(u.id, x?.area ? { area: x.area, destino: x.destino || null } : null); }
+      catch (err) { mal++; console.warn('[usuarios] copiar ayer:', err); }
+    }
+    toast(mal ? `Se copiaron ${cambios.length - mal}; ${mal} no se pudieron guardar.` : `Listo: quedó como ${cuando}.`, mal ? 'warn' : 'ok', 6000);
+  } catch (err) {
+    console.error('[usuarios] copiar ayer:', err);
+    toast('No se pudo copiar: ' + err.message, 'error');
+  } finally {
+    const b = document.getElementById('ad-copiar'); if (b) b.disabled = false;
+  }
 }
 
 async function moverA(uid, area, dest) {

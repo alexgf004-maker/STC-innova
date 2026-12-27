@@ -4476,3 +4476,10 @@ body.con-credencial .cred-teclado button { background: rgba(255,255,255,.06); bo
 html[data-modo="claro"] body.con-credencial .cred-teclado button { background: #fff; }
 body.con-credencial .cred-teclado button.ok { background: var(--tema-acento) !important; color: var(--marca-tx) !important; border-color: transparent; }
 body.con-credencial .cred-aviso { background: rgba(255,255,255,.06); border: 1px solid var(--border); }
+/* Usuarios · Armar el día: "Copiar lo de ayer" al pie del tablero */
+.ad-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.ad-cab .ad-ayuda { flex: 1; min-width: 0; margin: 0; }
+.ad-copiar { flex-shrink: 0; }
+.ad-copiar { padding: 10px 16px !important; font-size: 13.5px !important; font-weight: 600; border-radius: 12px !important;
+  background: rgba(var(--w),.08) !important; border: 1px solid var(--border) !important; color: var(--text) !important; }
+.ad-copiar:disabled { opacity: .5; }
