@@ -12,6 +12,7 @@
  *     plano y el técnico dio permiso, sale una notificación del sistema.
  * Aceptar y rechazar usan las mismas funciones del Inicio (home.js).
  */
+import { avisoError } from './aviso_error.js';
 import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
 
@@ -167,7 +168,7 @@ function abrirVentana() {
       if (ok) { pendientes_ = pendientes_.filter(x => x.id !== id); }
     } catch (err) {
       console.error('[aviso material]', err);
-      alert('No se pudo completar: ' + err.message);
+      avisoError('No se pudo completar: ' + err.message);
     } finally {
       ocupado_ = false;
       v.querySelectorAll('button').forEach(b => { b.disabled = false; });

@@ -1102,7 +1102,7 @@ async function importarCondominio(file) {
       && (parseCoordenadas(estado.coords) || !faltaCoordsFila) && !a.sinNivel);
     const listo = calcListo();
     const avisos = [
-      a.sinNivel ? `<div class="form-error" style="display:block">${a.sinNivel} medidor${a.sinNivel > 1 ? 'es' : ''} sin nivel. Corrige el Excel antes de guardar.</div>` : '',
+      a.sinNivel ? `<div class="form-error fijo">${a.sinNivel} medidor${a.sinNivel > 1 ? 'es' : ''} sin nivel. Corrige el Excel antes de guardar.</div>` : '',
       a.repetidos ? `<div style="font-size:12px;color:#fbbf24">${a.repetidos} NC repetido${a.repetidos > 1 ? 's' : ''} en el archivo: se guarda una sola vez.</div>` : '',
       a.sinMedidor ? `<div style="font-size:12px;color:#fbbf24">${a.sinMedidor} sin número de medidor (no se podrán buscar por medidor).</div>` : '',
       a.yaExisten.length ? `<div style="font-size:12px;color:var(--text-3)">${a.yaExisten.length} ya estaban en AMI: no se duplican, solo se les agrega condominio, edificio y nivel (conservan su estado y pareja).${a.existenFuera ? ` ${a.existenFuera} de ellas estaban en la ruta diaria y pasan al condominio.` : ''}</div>` : '',

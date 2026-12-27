@@ -200,7 +200,7 @@ async function toggleMantenimiento() {
     pintarEstadoMantenimiento();
   } catch (err) {
     console.error('[app] Error cambiando mantenimiento:', err);
-    window.alert('No se pudo cambiar: ' + err.message);
+    __appToast('No se pudo cambiar: ' + err.message, 'error');
   }
 }
 

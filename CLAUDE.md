@@ -653,6 +653,11 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 - Movimiento: `js/hoja_mapa.js`. Se abre corta y sigue al dedo; se vuelve al mapa con la X, deslizando abajo o tocando el mapa. Solo se mueve con `transform`: animar la altura se trababa en teléfonos.
 - En PC (820 px o más) sale a la derecha.
 
+### Errores: pastilla desde arriba (`js/aviso_error.js`)
+- TODO error se ve igual: `avisoError('texto')` o `toast(texto, 'error')`. Nada de cajas rosadas, campos en rojo ni `alert()` para errores.
+- `.form-error` no pinta nada: al ponerle texto y `display='block'` su animación avisa y sale la pastilla (luego se vuelve a ocultar sola para poder repetir). `.form-error.fijo` es la excepción, para un aviso que debe quedarse dentro de una lista.
+- En la entrada no hay botón "Ingresar": entra la flecha del teclado (`#btn-login`).
+
 ### Nueva salida de bodega (el vale)
 - `js/salida_vale.js` dibuja la pantalla y llena `hdr` y `sel`; validar stock, series y guardar sigue en `handleDespacho` (js/views/bodega.js). CAMBIOS, AMI, Caracterización y Reclamos van a `despachos_pendientes` (el técnico acepta); lo demás descuenta inventario de una vez.
 - Se entrega a CUALQUIER técnico activo, no solo a las parejas de hoy (son un atajo). Quien recibe debe estar en la app (le llega el aviso); el acompañante se puede escribir a mano.

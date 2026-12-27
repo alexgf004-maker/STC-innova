@@ -4,6 +4,8 @@
  * toast, spinner de pantalla completa, confirmación.
  */
 
+import { avisoError } from './aviso_error.js';
+
 // ── Toast ─────────────────────────────────────────
 let toastContainer = null;
 document.addEventListener('DOMContentLoaded', () => {
@@ -21,10 +23,10 @@ document.addEventListener('DOMContentLoaded', () => {
 // por ejemplo "Deshacer"; tocarlo ejecuta fn y cierra el aviso.
 const ICO_TOAST = {
   ok: '<polyline points="20 6 9 17 4 12"/>',
-  error: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   warn: '<line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
 };
 export function toast(msg, type = 'ok', duration = 3000, { accion = null } = {}) {
+  if (type === 'error') return avisoError(msg);   // los errores bajan desde arriba (js/aviso_error.js)
   if (!toastContainer) return;
   const el = document.createElement('div');
   el.className = `toast ${type}`;

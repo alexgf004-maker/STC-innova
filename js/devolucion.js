@@ -5,6 +5,7 @@
  * Guarda en `devoluciones_pendientes` con estado 'pendiente'; bodega la revisa
  * y es ahí donde suma al inventario. No suma a bodega aquí.
  */
+import { avisoError } from './aviso_error.js';
 import { db } from './firebase.js';
 import { toast, escapeHtml, guardarConEspera } from './ui.js';
 import { abrirHoja, cerrarHoja, CHECK_HOJA } from './hoja.js';
@@ -83,7 +84,7 @@ export function abrirDevolucion() {
       </div>
       <div class="dv-pie">
         <label class="dv-nota">${LAPIZ}<input id="dv-nota" maxlength="300" placeholder="Agregar una nota" autocomplete="off" aria-label="Nota para bodega (opcional)"/></label>
-        <div class="dv-err" role="alert"></div>
+        
         <button type="button" class="hj-btn" id="dv-enviar" disabled></button>
       </div>
     </div>`;
@@ -92,7 +93,7 @@ export function abrirDevolucion() {
   const lista = $('.dv-lista');
 
   const numero = s => s.item.requiereSerial ? s.seriales.length : s.cantidad;
-  const error = t => { $('.dv-err').textContent = t || ''; };
+  const error = avisoError;
 
   function pie() {
     const n = Object.keys(sel).length, b = $('#dv-enviar');
@@ -178,14 +179,14 @@ export function abrirDevolucion() {
         <div data-p="rango"><div class="dv-dos igual"><input class="form-input" id="dv-ri" placeholder="De la…" autocomplete="off"/><input class="form-input" id="dv-rf" placeholder="…a la" autocomplete="off"/></div></div>
         <div data-p="una"><textarea class="form-input hj-nota" id="dv-ind" rows="3" placeholder="Una serie por línea"></textarea></div>
         <button type="button" class="hj-btn dos" id="dv-agregar">Agregar series</button>
-        <div class="dv-msg" role="status"></div>
+        <div class="dv-msg hj-bien" role="status"></div>
         <div class="dv-chips"></div>`,
       pie: '<button type="button" class="hj-btn" id="dv-listo"></button>',
     });
     hoja.classList.add('sobre');
     const h = s => hoja.querySelector(s);
     const val = s => h(s).value;
-    const msg = (t, mal) => { h('.dv-msg').textContent = t; h('.dv-msg').className = 'dv-msg ' + (mal ? 'hj-mal' : 'hj-bien'); };
+    const msg = (t, mal) => { h('.dv-msg').textContent = mal ? '' : t; avisoError(mal ? t : ''); };
     const ponerModo = k => { modo = k; hoja.querySelectorAll('[data-modo]').forEach(b => b.classList.toggle('on', b.dataset.modo === k)); hoja.querySelectorAll('[data-p]').forEach(d => d.hidden = d.dataset.p !== k); };
     const chips = () => {
       h('.dv-chips').innerHTML = series.map((s, i) => `<button type="button" data-i="${i}" aria-label="Quitar ${esc(s)}">${esc(s)}${ico('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', 12, 2.8)}</button>`).join('');

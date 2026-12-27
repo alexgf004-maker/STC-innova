@@ -5,6 +5,7 @@
  */
 
 import { db, auth, llamar, mensajeServidor } from './firebase.js';
+import { avisoError, cerrarAvisoError } from './aviso_error.js';
 
 const SESSION_KEY  = 'innova_session';
 const REMEMBER_KEY = 'innova_remember_user';
@@ -23,9 +24,9 @@ if (existingSession) {
 // ── Elementos ─────────────────────────────────────
 const inpUser    = document.getElementById('inp-user');
 const inpPin     = document.getElementById('inp-pin');
-const btnLogin   = document.getElementById('btn-login');
-const btnLabel   = document.getElementById('btn-login-label');
-const errEl      = document.getElementById('login-error');
+const btnLogin   = document.getElementById('btn-login');   // la flecha del teclado
+const FLECHA     = btnLogin.innerHTML;
+let   entrando   = false;
 const chkRemember = document.getElementById('chk-remember');
 
 // Restaurar usuario recordado
@@ -66,59 +67,41 @@ function mostrarCredencial(usuario) {
     document.body.classList.remove('con-credencial');
     delete document.body.dataset.area;
     inpUser.value = ''; chkRemember.checked = false;
-    inpUser.focus(); checkReady();
+    inpUser.focus();
   });
 }
 
-// ── Validación ────────────────────────────────────
-function checkReady() {
-  const userOk = inpUser.value.trim().length >= 2;
-  const pinOk  = inpPin.value.length >= 4;
-  btnLogin.disabled = !(userOk && pinOk);
-}
-
-inpUser.addEventListener('input', () => { clearError(); checkReady(); });
-inpPin.addEventListener('input',  () => { clearError(); checkReady(); });
-
-// Enter en PIN dispara login
-inpPin.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !btnLogin.disabled) doLogin();
-});
+// Al corregir, el error se quita
+inpUser.addEventListener('input', cerrarAvisoError);
+inpPin.addEventListener('input',  cerrarAvisoError);
+inpUser.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 
 // ── Error ─────────────────────────────────────────
+// Pastilla desde arriba (js/aviso_error.js). Tras un fallo el PIN se borra.
 function showError(msg) {
-  errEl.textContent = msg;
-  errEl.classList.add('show');
-  inpUser.classList.add('error');
-  inpPin.classList.add('error');
+  avisoError(msg);
   inpPin.value = '';
-  checkReady();
-}
-
-function clearError() {
-  errEl.classList.remove('show');
-  inpUser.classList.remove('error');
-  inpPin.classList.remove('error');
+  inpPin.dispatchEvent(new Event('pin-borrado'));   // login.html repinta los puntos
 }
 
 // ── Login ─────────────────────────────────────────
 btnLogin.addEventListener('click', doLogin);
 
 function setLoading(loading) {
+  entrando = loading;
   btnLogin.disabled = loading;
-  btnLabel.innerHTML = loading ? '<div class="spinner"></div>' : 'Ingresar';
-  // Al terminar, el botón depende de los campos (tras un error el PIN se
-  // borra y no debe quedar habilitado con el PIN vacío).
-  if (!loading) checkReady();
+  btnLogin.innerHTML = loading ? '<div class="spinner"></div>' : FLECHA;
 }
 
 async function doLogin() {
   const username = inpUser.value.trim().toLowerCase();
   const pin      = inpPin.value;
-  if (!username || pin.length < 4) return;
+  if (entrando) return;
+  if (username.length < 2) { avisoError('Escribe tu usuario'); return inpUser.focus(); }
+  if (pin.length < 4) return avisoError(pin ? 'El PIN lleva al menos 4 números' : 'Escribe tu PIN');
 
   setLoading(true);
-  clearError();
+  cerrarAvisoError();
 
   try {
     // PASO 1 — El servidor revisa usuario y PIN (con límite de intentos) y

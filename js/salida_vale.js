@@ -15,6 +15,7 @@
  *   o.cargarSeries(id) -> Promise<[]>   o.seriesDe(id) -> [] | null (sin cargar)
  *   o.enviar(), o.alCerrar()
  */
+import { avisoError } from './aviso_error.js';
 import { escapeHtml } from './ui.js';
 import { abrirHoja, cerrarHoja } from './hoja.js';
 import { dibujo } from './devolucion.js';
@@ -72,7 +73,7 @@ export function abrirVale(o) {
       <div class="sv-dos">
         <div class="sv-izq">
           <div class="sv-scroll"><div class="sv-papel"></div></div>
-          <div class="sv-pie"><div class="dv-err" role="alert"></div><button type="button" class="hj-btn" id="sv-enviar"></button></div>
+          <div class="sv-pie"><button type="button" class="hj-btn" id="sv-enviar"></button></div>
         </div>
         <div class="sv-telon" data-cerrar-mat></div>
         <div class="sv-mat">
@@ -87,7 +88,7 @@ export function abrirVale(o) {
   document.body.appendChild(ov);
   const $ = s => ov.querySelector(s);
   const lista = $('.sv-lista');
-  const error = t => { $('.sv-pie .dv-err').textContent = t || ''; };
+  const error = avisoError;
 
   // ── Lo que falta de un material (null = completo) ──
   function pendiente(s) {
@@ -255,11 +256,11 @@ export function abrirVale(o) {
         <div data-p="rango"><div class="dv-dos igual"><input class="form-input" id="sv-de" inputmode="numeric" placeholder="De la…" autocomplete="off"/><input class="form-input" id="sv-a" inputmode="numeric" placeholder="…a la" autocomplete="off"/></div></div>
         <div data-p="una"><input class="form-input" id="sv-una" inputmode="numeric" placeholder="Serie o sus últimos números" autocomplete="off"/></div>
         <div class="sv-dosb"><button type="button" class="hj-btn dos" id="sv-ag">Agregar</button><button type="button" class="hj-btn dos" id="sv-prim"></button></div>
-        <div class="dv-msg" role="status"></div><div class="dv-chips"></div>`,
+        <div class="dv-msg hj-bien" role="status"></div><div class="dv-chips"></div>`,
       pie: '<button type="button" class="hj-btn" id="sv-ser-ok">Listo</button>' });
     hoja.classList.add('sobre');
     const h = x => hoja.querySelector(x);
-    const msg = (t, mal) => { h('.dv-msg').textContent = t; h('.dv-msg').className = 'dv-msg ' + (mal ? 'hj-mal' : 'hj-bien'); };
+    const msg = (t, mal) => { h('.dv-msg').textContent = mal ? '' : t; avisoError(mal ? t : ''); };
     const libres = () => ordenar(o.seriesDe(id) || []).filter(x => !marcadas.includes(x));
     function pintar() {
       const hay = o.seriesDe(id), n = marcadas.length, ok = n === s.cantidad;

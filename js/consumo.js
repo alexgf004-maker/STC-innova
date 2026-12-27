@@ -59,7 +59,7 @@ export async function abrirConsumoOrden({ orden, modulo, session, db, onSuccess 
     }
   } catch(err) {
     ov.remove();
-    alert('Error al cargar datos: ' + err.message);
+    toast('Error al cargar datos: ' + err.message, 'error');
     return;
   }
 

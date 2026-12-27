@@ -4,6 +4,7 @@
  * Exporta: init(container, session)
  */
 
+import { avisoError } from '../aviso_error.js';
 import { db } from '../firebase.js';
 import { leer, actual, tecnicosActivos } from '../vivo.js';
 import { leerStats, recalcularStats } from '../stats.js';
@@ -278,7 +279,7 @@ export async function aceptarDespachoPendiente(id, pDado){
       document.querySelector(`#despachos-pend-tec button[onclick*="${id}"]`)?.closest('div[style*="border-radius:16px"]')?.remove();
       if(!__pendientesTec.length) document.getElementById('despachos-pend-tec')?.remove();
       document.querySelectorAll('#despachos-pend-tec button').forEach(b=>b.disabled=false);
-      alert('Este despacho ya fue aceptado.');
+      avisoError('Este despacho ya fue aceptado.');
       return true;
     }
 
@@ -400,7 +401,7 @@ export async function aceptarDespachoPendiente(id, pDado){
     return true;
   }catch(err){
     console.error('[home] Error al aceptar despacho:',err);
-    alert('Error al aceptar: '+err.message);
+    avisoError('Error al aceptar: '+err.message);
     document.querySelectorAll('#despachos-pend-tec button').forEach(b=>b.disabled=false);
     return false;
   }
@@ -421,7 +422,7 @@ export async function rechazarDespachoPendiente(id, pDado){
     return true;
   }catch(err){
     console.error('[home] Error al rechazar:',err);
-    alert('Error al rechazar: '+err.message);
+    avisoError('Error al rechazar: '+err.message);
     document.querySelectorAll('#despachos-pend-tec button').forEach(b=>b.disabled=false);
     return false;
   }

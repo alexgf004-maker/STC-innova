@@ -8,6 +8,7 @@
  * obligatorio: no se puede cerrar; solo cambiar el PIN o cerrar sesión.
  * El servidor revisa el PIN actual y guarda el nuevo (functions/index.js).
  */
+import { avisoError, cerrarAvisoError } from './aviso_error.js';
 import { llamar, mensajeServidor } from './firebase.js';
 import { escapeHtml, toast } from './ui.js';
 
@@ -49,7 +50,7 @@ export function abrirCambioPin({ session, obligatorio = false, motivo = '', inic
   return new Promise(resolve => {
     document.getElementById('cambio-pin')?.remove();
     const pines = ['', '', ''];
-    let paso = 0, ver = false, guardando = false, error = '';
+    let paso = 0, ver = false, guardando = false;
 
     const ov = document.createElement('div');
     ov.id = 'cambio-pin';
@@ -84,7 +85,7 @@ export function abrirCambioPin({ session, obligatorio = false, motivo = '', inic
       $('.pn-puntos').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < v.length ? 'on' : ''}">${ver && i < v.length ? v[i] : ''}</i>`).join('');
       $('.pn-puntos').classList.toggle('ver', ver);
       $('.pn-txt b').textContent = tit;
-      const s = $('.pn-txt span'); s.textContent = error || sub; s.classList.toggle('mal', !!error);
+      $('.pn-txt span').textContent = sub;
       $('.pn-otra').hidden = paso !== 2 || guardando;
       const o = $('[data-k="ver"]'); o.innerHTML = ico(ver ? OJO_NO : OJO, 24); o.setAttribute('aria-label', ver ? 'Ocultar PIN' : 'Mostrar PIN');
       const b = $('.pn-ok'); b.disabled = guardando || v.length < 4;
@@ -92,7 +93,7 @@ export function abrirCambioPin({ session, obligatorio = false, motivo = '', inic
     }
 
     function fallar(msg, aPaso = paso) {
-      error = msg;
+      avisoError(msg);
       for (let i = aPaso; i < 3; i++) pines[i] = '';
       paso = aPaso;
       pintar();
@@ -102,7 +103,7 @@ export function abrirCambioPin({ session, obligatorio = false, motivo = '', inic
     function tecla(k) {
       if (guardando) return;
       if (k === 'ver') { ver = !ver; return pintar(); }
-      error = ''; $('.pn-pin').classList.remove('mal');
+      cerrarAvisoError(); $('.pn-pin').classList.remove('mal');
       pines[paso] = k === 'borrar' ? pines[paso].slice(0, -1) : (pines[paso] + k).slice(0, 8);
       pintar();
     }
@@ -110,14 +111,14 @@ export function abrirCambioPin({ session, obligatorio = false, motivo = '', inic
     async function seguir() {
       if (guardando || pines[paso].length < 4) return;
       const [actual, nuevo, conf] = pines;
-      if (paso === 0) { paso = 1; error = ''; return pintar(); }
+      if (paso === 0) { paso = 1; return pintar(); }
       if (paso === 1) {
         const e = validarPinNuevo(nuevo, actual);
         if (e) return fallar(e);
         paso = 2; return pintar();
       }
       if (nuevo !== conf) return fallar('No coincide con el PIN nuevo. Escríbelo otra vez.');
-      guardando = true; error = ''; pintar();
+      guardando = true; cerrarAvisoError(); pintar();
       try {
         await llamar('cambiarPin', { actual, nuevo });
         session.pinChanged = true;
@@ -130,7 +131,7 @@ export function abrirCambioPin({ session, obligatorio = false, motivo = '', inic
         const cod = String(e?.code || '');
         if (cod === 'functions/permission-denied') fallar(msg, 0);        // el actual no era
         else if (cod === 'functions/invalid-argument') fallar(msg, 1);    // el nuevo no sirve
-        else { error = msg; pintar(); }                                   // sin señal: no se borra nada
+        else { avisoError(msg); pintar(); }                                   // sin señal: no se borra nada
       }
     }
 
@@ -154,7 +155,7 @@ export function abrirCambioPin({ session, obligatorio = false, motivo = '', inic
 
     $('.pn-tec').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tecla(b.dataset.k); try { navigator.vibrate?.(8); } catch {} } });
     $('.pn-ok').addEventListener('click', seguir);
-    $('.pn-otra').addEventListener('click', () => { error = ''; pines[1] = pines[2] = ''; paso = 1; pintar(); });
+    $('.pn-otra').addEventListener('click', () => { cerrarAvisoError(); pines[1] = pines[2] = ''; paso = 1; pintar(); });
     $('.pn-x')?.addEventListener('click', () => { if (!guardando) cerrar(false); });
     $('.pn-salir')?.addEventListener('click', () => alSalir?.());
     pintar();
