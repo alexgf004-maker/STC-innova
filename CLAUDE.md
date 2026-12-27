@@ -482,6 +482,19 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     factibles); día por día (columnas + promedio del equipo + meta) y tabla
     por día (con quién fue cada día). Las horas salen de la hora en que se MARCÓ en el teléfono (no de
     cuando se hizo de verdad).
+  - **Modo presentación** (botón "Presentar"; `js/prod_presentacion.js`,
+    se carga solo al abrirlo): pantalla completa página por página para
+    enseñar a jefaturas o a cada técnico (flechas, teclado ← → Esc, deslizar).
+    Usa el periodo elegido en Productividad y TODAS las áreas. "Todo el
+    equipo": portada con un anillo por área y, por área, Cómo va (frases),
+    Ranking y quién cumple (10 por página; los de pocos días aparte),
+    Día por día, Tendencia (8 semanas / 4 meses / 14 días, con quién más
+    mejoró y bajó) y Calidad y horarios. "Un técnico": portada y, por área en
+    que trabajó, Resultado, Día por día contra el equipo, Calidad y horario y
+    Tendencia contra el equipo. Mismas reglas de conteo y de `diasMinimos`.
+    Lee el área de `E`: para calcular cada área la cambia y la regresa
+    (`conArea`). En el teléfono las tablas esconden columnas (`.pp-ext`) y
+    las pasan como línea bajo el nombre (`.pp-solo-cel`).
 
 **Bodega**: los técnicos reciben material (medidores, insumos) y lo van
 consumiendo en campo; hay que poder ver existencias, registrar salidas, y

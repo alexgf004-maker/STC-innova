@@ -31,6 +31,8 @@ import {
 } from '../prod_datos.js';
 import { columnas, lineas, anillo, sparkline } from '../prod_graficas.js';
 import { pintarFicha, anilloItem, medidaHtml, queMedida, importanteHtml, listaNombres } from '../prod_ficha.js';
+// El modo presentación se carga solo al abrirlo
+const presentacion = () => import('../prod_presentacion.js');
 
 const VISTAS = { tecnicos: 'Técnicos', tendencia: 'Tendencia' };
 const ICO = {
@@ -43,6 +45,7 @@ const ICO = {
   subir: '<polyline points="18 15 12 9 6 15"/>',
   bajarF:'<polyline points="6 9 12 15 18 9"/>',
   buscar:'<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  presentar: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
 };
 const svg = (p, s = 16) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${s}" height="${s}">${p}</svg>`;
 const sinAcentos = s => String(s || '').normalize('NFD').replace(/[^\x00-\x7f]/g, '').toLowerCase();
@@ -80,7 +83,10 @@ export async function init(container, session) {
           <div style="font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15">Productividad</div>
           <div style="font-size:12px;color:var(--text-3);margin-top:4px">Lo realizado contra la meta, por técnico</div>
         </div>
-        <button class="btn-action outline pd-metas-btn" id="pd-metas">${svg(ICO.meta, 15)}<span>Metas</span></button>
+        <div class="pd-cab-btns">
+          <button class="btn-action outline pd-metas-btn" id="pd-presentar" title="Modo presentación para jefaturas o para cada técnico">${svg(ICO.presentar, 15)}<span>Presentar</span></button>
+          <button class="btn-action outline pd-metas-btn" id="pd-metas">${svg(ICO.meta, 15)}<span>Metas</span></button>
+        </div>
       </div>
       <div class="area-tabs" id="pd-areas" style="margin-bottom:10px">
         ${Object.entries(AREAS).map(([k, a]) => `<button class="area-tab" data-area="${k}">${esc(a.nombre)}</button>`).join('')}
@@ -112,6 +118,8 @@ export async function init(container, session) {
   container.querySelector('#pd-ant').onclick = () => { E.ref = refMovida(-1); refrescar(); };
   container.querySelector('#pd-sig').onclick = () => { if (!siguienteBloqueado()) { E.ref = refMovida(1); refrescar(); } };
   container.querySelector('#pd-metas').onclick = abrirMetas;
+  container.querySelector('#pd-presentar').onclick = () => presentacion().then(m => m.abrirPresentacion())
+    .catch(err => toast(`No se pudo abrir la presentación: ${err.message}`, 'error'));
 
   // Repintar si cambia el ancho (no la altura: al abrir el teclado del teléfono no se pierde lo que se escribe)
   let t = 0, ancho = container.clientWidth;
@@ -137,6 +145,7 @@ function limpiar() {
   datos_ = null; previo_ = null; tend_ = null; detalle_ = null;
   pedido_++;
   document.getElementById('pd-hoja-metas')?.remove();
+  if (document.querySelector('.pp')) presentacion().then(m => m.cerrarPresentacion()).catch(() => {});
 }
 
 function guardarEleccion() {
