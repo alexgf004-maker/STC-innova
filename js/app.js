@@ -12,6 +12,7 @@ import { leerPadronUbicaciones, olvidarIndiceUbicaciones } from './ubicaciones.j
 import { leerPadronTransformadores, olvidarTransformadores } from './transformadores.js';
 import { iniciarAvisoMaterial } from './aviso_material.js';
 import { iniciarAvisoVencimientos } from './aviso_vencimientos.js';
+import { iniciarNovedades, abrirNovedades } from './novedades.js';
 import { iniciarAvisoConexion } from './conexion.js';
 import { iniciarAvisoVersion } from './version.js';
 import { cargarMetas } from './metas.js';
@@ -455,6 +456,7 @@ function setupTopbar(session) {
       <div class="cuenta-switch-fila" id="menu-modo" role="switch" tabindex="0"><b>Modo claro</b><span class="cuenta-sub">Mejor bajo el sol</span><span class="cuenta-switch"><i></i></span></div>
       <div class="cuenta-lbl">Cuenta</div>
       <div class="topbar-menu-item" id="menu-pin">${icono('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>')}<span>Cambiar PIN</span></div>
+      <div class="topbar-menu-item" id="menu-novedades">${icono('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16v4M17 18h4"/>')}<span>Novedades</span></div>
       ${role === 'admin' ? `<div class="topbar-menu-item" id="menu-mant">${icono('<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>')}<span>Modo mantenimiento</span><span class="estado-badge muted" id="menu-mant-estado" style="margin-left:auto">Apagado</span></div>` : ''}
       ${role === 'admin' ? `<div class="topbar-menu-item" id="menu-padrones">${icono('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>')}<span>Padrones de clientes</span></div>` : ''}
       <div class="topbar-menu-item salir" id="menu-salir">${icono('<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>')}<span>Cerrar sesión</span></div>`;
@@ -464,6 +466,7 @@ function setupTopbar(session) {
     btn.addEventListener('click', e => { e.stopPropagation(); menu.classList.toggle('abierto'); });
     document.addEventListener('click', e => { if (!menu.contains(e.target)) cerrar(); });
     menu.querySelector('#menu-pin').addEventListener('click', () => { cerrar(); abrirCambioPin(false); });
+    menu.querySelector('#menu-novedades').addEventListener('click', () => { cerrar(); abrirNovedades(session); });
     menu.querySelector('#menu-mant')?.addEventListener('click', () => { cerrar(); toggleMantenimiento(); });
     menu.querySelector('#menu-padrones')?.addEventListener('click', () => { cerrar(); abrirPadrones(); });
     menu.querySelector('#menu-salir').addEventListener('click', () => { cerrar(); salir.click(); });
@@ -479,6 +482,7 @@ function setupTopbar(session) {
     menu.querySelector('#menu-modo').addEventListener('click', alternar);
     menu.querySelector('#menu-modo').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });
     pintarModo();
+    window.addEventListener('modo-cambiado', pintarModo);   // también se cambia desde Novedades
   }
   // Técnico (rediseño Mi día): en el Inicio la barra muestra su avatar a la
   // izquierda, "Buenos días" + su nombre y una campana a la derecha.
@@ -637,6 +641,9 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // Material por recibir (técnico): aviso en cualquier pantalla, no solo el Inicio
   iniciarAvisoMaterial(session);
+
+  // Cambios importantes de la app: ventana "Novedades", una vez por persona
+  iniciarNovedades(session);
 
   // Factibilidades: lo que vence hoy, mañana o ya venció (una vez al día)
   iniciarAvisoVencimientos(session);

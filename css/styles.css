@@ -4955,3 +4955,8 @@ html[data-modo="claro"] .hj-tec-c em { color: #b91c1c; }
 }
 /* Calendario y reloj del navegador: icono claro sobre fondo oscuro */
 html:not([data-modo="claro"]) :is(input[type="date"], input[type="time"], input[type="month"]) { color-scheme: dark; }
+/* Novedades (js/novedades.js) */
+.nv-lista { display: flex; flex-direction: column; gap: 18px; padding: 6px 0 8px; }
+.nv-p { display: flex; align-items: center; gap: 14px; }
+.nv-p > div { flex: 1; min-width: 0; } .nv-p .tb-t, .nv-p .tb-s { display: block; margin: 0; } .nv-p .tb-s { margin-top: 3px; font-size: 13.5px; line-height: 1.42; }
+.nv-modo { margin: -4px 0 4px; padding: 0; }

@@ -15,6 +15,7 @@
 import { suscribirAbiertas, suscribirConfig } from './factibilidades_comun.js';
 import { vencimiento, textoVence, claveDia, cuandoProximoHabil } from './dias_habiles.js';
 import { escapeHtml } from './ui.js';
+import { trasNovedades } from './novedades.js';
 
 const ID = 'aviso-vencimientos';
 const ESPERA_MS = 2500;   // para que lleguen los datos del servidor, no solo la copia del teléfono
@@ -44,7 +45,7 @@ export function iniciarAvisoVencimientos(session) {
   const revisar = () => {
     if (listo || !cfg || !abiertas) return;
     clearTimeout(tm);
-    tm = setTimeout(() => { if (!listo) { terminar(); mostrar(session, oficina, abiertas, cfg); } }, ESPERA_MS);
+    tm = setTimeout(() => { if (!listo) { terminar(); trasNovedades(() => mostrar(session, oficina, abiertas, cfg)); } }, ESPERA_MS);
   };
   offs.push(suscribirConfig(x => { cfg = x; revisar(); }));
   offs.push(suscribirAbiertas(session, (lista, err) => {
