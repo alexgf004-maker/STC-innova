@@ -4785,14 +4785,23 @@ html[data-modo="claro"] .tb-ic.o { color: #15803d; } html[data-modo="claro"] .tb
 .tb-ir { height: 48px; padding: 0 20px; border: none; border-radius: 15px; background: var(--marca); color: var(--marca-tx, #fff); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .tb-ir:active { transform: scale(.98); }
 /* Meta */
-.tb-una { display: flex; align-items: center; gap: 18px; }
-.tb-una > div:last-child { flex: 1; min-width: 0; }
-.tb-una .tb-t { font-size: 17px; margin-top: 5px; }
+.tb-una { text-align: center; }
+.tb-una .tb-arco { width: 232px; max-width: 100%; margin: 6px auto 0; }
+.tb-una .tb-arco b { font-size: 58px; letter-spacing: -.045em; bottom: 2px; }
+.tb-una .tb-arco b small { font-size: 22px; }
+.tb-una .tb-t { font-size: 20px; margin-top: 12px; }
+/* Con quién va: nombres grandes, y a la vista aunque falte la revisión del vehículo */
+.tb-con { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.tb-gente { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 11px; }
+.tb-gente div { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tb-gente i { width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 16px; font-weight: 700; color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 18%, transparent); }
+.tb-gente b { min-width: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--text); overflow-wrap: anywhere; }
 .tb-arco { position: relative; width: 128px; flex-shrink: 0; }
 .tb-arco svg { display: block; width: 100%; }
 .tb-arco b { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
 .tb-arco b small { font-size: 15px; font-weight: 600; letter-spacing: 0; color: var(--text-3); }
 .tb-dos { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; text-align: center; margin: 10px 0 12px; }
+.tb-dos { gap: 14px; } .tb-dos > div { width: 100%; } .tb-dos .tb-arco { width: 100%; max-width: 156px; margin: 0 auto; } .tb-dos .tb-arco b { font-size: 40px; }
 .tb-dos .tb-s { margin-top: 6px; }
 .tb-dos ~ .tb-t, .tb-dos ~ .tb-s { text-align: center; }
 /* Mapa pequeño: solo se mira; tocarlo abre el mapa completo */
@@ -4822,7 +4831,7 @@ html[data-modo="claro"] .tb-ic.o { color: #15803d; } html[data-modo="claro"] .tb
 .tb-fila:first-child { border-top: none; padding-top: 0; } .tb-fila:last-child { padding-bottom: 0; }
 .tb-h { width: 38px; flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: var(--text-3); padding-top: 2px; }
 #tb-avisos:not(:empty) { margin-top: 12px; } #tb-avisos .fb-aviso-modo { margin-bottom: 0; }
-.rv-pend :is(.tb-meta, .tb-ruta, .tb-hacer) { opacity: .38; filter: saturate(.5); pointer-events: none; }
+.rv-pend :is(.tb-meta > :not(.tb-con), .tb-ruta, .tb-hacer) { opacity: .38; filter: saturate(.5); pointer-events: none; }
 /* Mantenimiento (oficina) */
 .mo-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .mo-fecha { position: relative; flex: 1; min-width: 0; }

@@ -609,7 +609,6 @@ const aDia = ts => { const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : n
 function pintarTablero(tb, { area, ordenes, retiros, companeros, metaAmi, calendario }) {
   if (!tb.vivo()) return;
   const ir = t => () => window.__router.navigateTo(t);
-  const con = companeros.length ? `Con ${companeros.join(', ')}` : 'Sin compañero asignado hoy';
   const hoy = new Date().toDateString(), deHoy = l => l.filter(d => d.toDateString() === hoy).length;
   const faltan = (n, uno, varios) => (n > 0 ? `${n} ${n === 1 ? uno : varios}` : '');
 
@@ -620,7 +619,7 @@ function pintarTablero(tb, { area, ordenes, retiros, companeros, metaAmi, calend
     const nI = deHoy(inst), nR = deHoy(ret);
     const f = [faltan(META_CARACT.instalaciones - nI, 'instalación', 'instalaciones'), faltan(META_CARACT.retiros - nR, 'retiro', 'retiros')].filter(Boolean);
     tb.meta({ partes: [{ n: nI, meta: META_CARACT.instalaciones, nombre: 'Instalaciones' }, { n: nR, meta: META_CARACT.retiros, nombre: 'Retiros' }],
-      titulo: f.length ? `Te faltan ${f.join(' y ')}` : 'Meta alcanzada', lineas: [con] });
+      titulo: f.length ? `Te faltan ${f.join(' y ')}` : 'Meta alcanzada', con: companeros });
     const pendI = ordenes.filter(o => !['por_confirmar', 'confirmada', 'no_hecha'].includes(o.estado));
     const pendR = retiros.filter(r => r.estado !== 'retirado' && r.estado !== 'no_retirado');
     tb.ruta({ total: pendI.length + pendR.length, uno: 'pendiente', varios: 'pendientes', ir: ir('caracterizacion_mapa'),
@@ -631,7 +630,7 @@ function pintarTablero(tb, { area, ordenes, retiros, companeros, metaAmi, calend
   }
   const hechas = ordenes.filter(o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada').map(o => aDia(o.fechaHecha)).filter(Boolean);
   const pend = ordenes.filter(o => !o.estadoCampo), n = deHoy(hechas), meta = area === 'CAMBIOS' ? metas().cambios : metaAmi;
-  tb.meta({ partes: [{ n, meta }], titulo: !meta ? 'Hechas hoy' : n >= meta ? 'Meta alcanzada' : `Te falta${meta - n === 1 ? '' : 'n'} ${meta - n}`, lineas: [con] });
+  tb.meta({ partes: [{ n, meta }], titulo: !meta ? 'Hechas hoy' : n >= meta ? 'Meta alcanzada' : `Te falta${meta - n === 1 ? '' : 'n'} ${meta - n}`, con: companeros });
   const mapa = area === 'AMI' ? 'ami_mapa' : 'mapa';
   tb.ruta({ total: pend.length, uno: 'pendiente', varios: 'pendientes', ir: ir(mapa), puntos: pend.map(o => ({ lat: o.latitud, lng: o.longitud, urge: !!o.urgente, fuera: !!lecturaQueBloquea(o, calendario) })) });
   if (area === 'AMI') tb.uno({ ico: 'check', tono: 'o', n: hechas.length, texto: 'Realizadas en total', clic: ir('ami') });

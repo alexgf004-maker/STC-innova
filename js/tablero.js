@@ -55,6 +55,8 @@ export function cerrarTablero() {
   if (mapa_) { try { mapa_.remove(); } catch {} mapa_ = null; }
 }
 
+const iniciales = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(p => [...p][0] || '').join('').toUpperCase();
+
 /** Posición del teléfono, solo si ya dio el permiso (el Inicio no lo pide). */
 async function posicion() {
   try {
@@ -95,15 +97,19 @@ export function crearTablero(container, o = {}) {
     vivo,
     uno: d => { if (vivo()) ponerCuadro($('#tb-uno'), d); },
 
-    /** partes: [{ n, meta, nombre }] (una, o dos en Caracterización) · titulo y lineas a la derecha o abajo */
-    meta({ partes, titulo, lineas = [] }) {
+    /** partes: [{ n, meta, nombre }] (una, o dos en Caracterización) · con: nombres de los compañeros (sin él, el área es individual) */
+    meta({ partes, titulo, lineas = [], con = null }) {
       const el = $('.tb-meta');
       if (!vivo() || !el) return;
       const l = lineas.filter(Boolean).map(x => `<div class="tb-s">${esc(x)}</div>`).join('');
       const lbl = `<div class="tb-lbl">${esc(o.etiqueta || 'Meta de hoy')}</div>`;
       el.innerHTML = partes.length > 1
         ? `${lbl}<div class="tb-dos">${partes.map(p => `<div>${arco(p.n, p.meta)}<div class="tb-s">${esc(p.nombre)}</div></div>`).join('')}</div><div class="tb-t">${esc(titulo)}</div>${l}`
-        : `<div class="tb-una">${arco(partes[0].n, partes[0].meta)}<div>${lbl}<div class="tb-t">${esc(titulo)}</div>${l}</div></div>`;
+        : `${lbl}<div class="tb-una">${arco(partes[0].n, partes[0].meta)}<div class="tb-t">${esc(titulo)}</div>${l}</div>`;
+      // Con quién va: nombres grandes
+      if (con) el.innerHTML += `<div class="tb-con"><div class="tb-lbl">Hoy vas con</div>${con.length
+        ? `<div class="tb-gente">${con.map(x => `<div><i>${esc(iniciales(x))}</i><b>${esc(x)}</b></div>`).join('')}</div>`
+        : '<div class="tb-s">Todavía no hay nadie asignado contigo</div>'}</div>`;
     },
 
     /** d: { puntos: [{ lat, lng, color, cuadro, urge, fuera }], total, uno, varios, ir } · fuera: no cuenta como la más cercana */
