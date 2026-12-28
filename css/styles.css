@@ -494,6 +494,7 @@ body {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
+.content-area { scrollbar-width: none; }
 .content-area::-webkit-scrollbar { display: none; }
 
 /* Navbar — cápsula flotante (mismo lenguaje que las tarjetas ds) */
@@ -5043,3 +5044,29 @@ html[data-modo="claro"] .pau-av i, html[data-modo="claro"] .pau-adm i { color: #
 @media (min-width: 768px) { .pau-adm { left: auto; right: 20px; bottom: 20px; width: 400px; } }
 @media (max-height: 480px) { .pau-muro { opacity: .4; bottom: 0; } .pau-tx { padding-top: 16px; } .pau-tx h1 { font-size: 34px; } }
 @media (prefers-reduced-motion: reduce) { .pau, .pau-av, .pau-fila { animation: none; } .pau-fila b { animation-play-state: paused; } }
+
+/* ── Barras de desplazamiento en PC: delgadas y del tono de la app (la del navegador sale blanca).
+      Las que llevan scrollbar-width: none siguen escondidas. ── */
+@media (hover: hover) and (pointer: fine) {
+  * { scrollbar-width: thin; scrollbar-color: rgba(148,163,184,.38) transparent; }
+}
+/* Menú lateral: en ventanas bajitas se aprieta para caber completo */
+@media (min-width: 768px) {
+  .navbar { scrollbar-width: none; }
+}
+@media (min-width: 768px) and (max-height: 740px) {
+  .navbar { padding-top: 14px !important; padding-bottom: 12px !important; }
+  .navbar::before { padding-bottom: 8px; margin-bottom: 4px; }
+  .nav-item { height: 38px !important; min-height: 0 !important; }
+  .nav-item.nav-sub { height: 31px !important; }
+  .nav-grp { margin: 9px 12px 3px; }
+  .nav-pie { gap: 6px; padding-top: 10px; } .nav-modo { padding: 7px 12px; }
+}
+@media (min-width: 768px) and (max-height: 610px) {
+  .navbar { padding-top: 10px !important; padding-bottom: 8px !important; }
+  .navbar::before { padding-bottom: 4px; margin-bottom: 0; }
+  .nav-item { height: 33px !important; }
+  .nav-item.nav-sub { height: 27px !important; }
+  .nav-grp { margin: 6px 12px 1px; }
+  .nav-pie { gap: 4px; padding-top: 6px; } .nav-modo { padding: 5px 12px; } .nav-yo-av { width: 32px; height: 32px; }
+}
