@@ -11,7 +11,7 @@
 import { lecturaQueBloquea } from '../lectura.js';
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
-import { crearBarra, senalar } from '../barra_mapa.js';
+import { crearBarra, senalar, simbolo } from '../barra_mapa.js';
 import { cabeza, placa, lugar, lista, accesos, aviso, estado, telefono, metros, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
@@ -444,6 +444,57 @@ function ordenMasCercana(e, porDefecto) {
   return mejor;
 }
 
+// De cerca, cuando varias órdenes caen en el mismo punto, un numerito dice
+// cuántas hay (si no, parecía una sola). No mueve ni agrupa las gotas.
+function ponerCuantas(puntos) {
+  const pts = puntos.map(o => ({ p: map_.latLngToContainerPoint(o.latlng), ...o })), visto = new Set();
+  pts.forEach((a, i) => {
+    if (visto.has(i)) return;
+    const grupo = pts.map((b, j) => j).filter(j => j >= i && !visto.has(j) && pts[j].p.distanceTo(a.p) <= 7);
+    if (grupo.length < 2) return;
+    grupo.forEach(j => visto.add(j));
+    const d = Math.max(...grupo.map(j => pts[j].radio)) * .72;
+    const listas = grupo.filter(j => pts[j].hecha).length, parte = listas > 0 && listas < grupo.length;   // 1/2: una hecha de dos
+    markers_.push(L.marker(a.latlng, { interactive: false, keyboard: false, zIndexOffset: 950, icon: L.divIcon({ className: '', iconSize: [0, 0],
+      html: `<div class="mk-cuantas${parte ? ' parte' : ''}" style="left:${Math.round(d)}px;top:${-Math.round(d)}px">${parte ? listas + '/' : ''}${grupo.length}</div>` }) }).addTo(map_));
+  });
+}
+
+// Tocar una gota: si hay varias encimadas, primero una lista para elegir (antes
+// se abría siempre la misma y la de abajo no se podía marcar).
+function tocarPunto(id) {
+  const o = ordenes_.find(x => x.id === id), centro = o && puntoDe(o);
+  if (!centro || !map_) return;
+  const p = map_.latLngToContainerPoint(centro), radio = map_.getZoom() >= 13 ? 18 : 10;
+  const solo = barra_?.enUrgentes() && barra_.esUrgenteVista(id);   // viendo urgentes, lo demás está atenuado
+  const ids = new Set(markers_.filter(m => m._ordenId && map_.latLngToContainerPoint(m.getLatLng()).distanceTo(p) <= radio
+    && (!solo || barra_.esUrgenteVista(m._ordenId))).map(m => m._ordenId));
+  if (ids.size <= 1) { verOrden(id); return; }
+  const lugar1 = x => (x.estadoCampo === 'hecha' ? 1 : 0);   // lo que falta por hacer, primero
+  elegirOrden(ordenes_.filter(x => ids.has(x.id)).sort((a, b) => lugar1(a) - lugar1(b)));
+}
+
+function elegirOrden(varias) {
+  selectedOrden_ = null;
+  const panel = document.getElementById('mapa-panel'), content = document.getElementById('mapa-panel-content');
+  const est = x => ESTADO_TXT[x.estadoCampo] || (isBlocked_(x) ? 'Bloqueada por lectura' : x.urgente ? 'Urgente' : 'Pendiente');
+  content.innerHTML = `
+    ${cabeza({ titulo: `${varias.length} órdenes aquí`, sub: [`Están juntas. Elige cuál abrir${map_.getZoom() < 16 ? ' o acércate más' : ''}`] })}
+    <div class="panel-scroll-info"><div class="mp-varias">
+      ${varias.map(x => `<button type="button" data-id="${escapeHtml(x.id)}">
+        ${simbolo(simboloDe(x))}
+        <span><b>${escapeHtml(x.cliente || etiquetaOrden(x))}</b>
+        <small>${escapeHtml([x.cliente ? etiquetaOrden(x) : '', numSerie(x) ? `Medidor ${numSerie(x)}` : '', role_ === 'tecnico' ? '' : x.pareja || 'Sin asignar'].filter(Boolean).join(' · '))}</small></span>
+        <em>${escapeHtml(est(x))}</em>
+      </button>`).join('')}
+    </div></div>`;
+  content.querySelectorAll('.mp-varias button').forEach(b => { b.onclick = () => verOrden(b.dataset.id); });
+  panel.classList.remove('mp-abierta');
+  panel.classList.add('mp-desl', 'open');
+  const c = puntoDe(varias[0]);
+  if (c) mostrarPunto(map_, c, panel);
+}
+
 function plotMarkers() {
   if (!map_) return;   // el primer onSnapshot puede llegar antes de crear el mapa
   markers_.forEach(m => map_.removeLayer(m));
@@ -461,7 +512,8 @@ function plotMarkers() {
   const etiquetas = [], puntos = [];
   // Viendo las urgentes: esas a la vista (aunque el filtro las esconda) y lo demás tenue
   const enUrg = !!barra_?.enUrgentes(), foco = barra_?.urgente();
-  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada' && (pasaFiltro(o) || (enUrg && barra_.esUrgenteVista(o.id))));
+  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada' && (pasaFiltro(o) || (enUrg && barra_.esUrgenteVista(o.id))))
+    .sort((a, b) => (a.estadoCampo === 'hecha' ? 0 : 1) - (b.estadoCampo === 'hecha' ? 0 : 1));   // lo pendiente queda encima de lo ya realizado
 
   visibles.forEach(orden => {
     if (!orden.latitud || !orden.longitud) return;
@@ -538,7 +590,7 @@ function plotMarkers() {
     const tenue = enUrg && !barra_.esUrgenteVista(orden.id);
     if (tenue && marker.setStyle) marker.setStyle({ opacity: .2, fillOpacity: .22 });
     marker._ordenId = orden.id;
-    marker.on('click', e => verOrden(ordenMasCercana(e, orden.id)));
+    marker.on('click', e => tocarPunto(ordenMasCercana(e, orden.id)));
     marker.addTo(map_);
     if (tenue && marker.setOpacity) marker.setOpacity(.25);
     markers_.push(marker);
@@ -550,9 +602,10 @@ function plotMarkers() {
     if (mostrarLabels && textoEtiq && !bloqueada && vista.contains(latlng)) {
       etiquetas.push({ latlng, texto: textoEtiq, prioridad: orden.estadoCampo ? 1 : 0 });
     }
-    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, radio: marker instanceof L.CircleMarker ? r + 2 : orden.especial || tele ? 15 : 11 });
+    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, hecha: orden.estadoCampo === 'hecha', radio: marker instanceof L.CircleMarker ? r + 2 : orden.especial || tele ? 15 : 11 });
   });
   if (etiquetas.length) markers_.push(...ponerEtiquetas(map_, etiquetas, puntos, r));
+  if (puntos.length > 1) ponerCuantas(puntos);
 
   // Si el mapa pierde layers offline, re-añadir marcadores al recuperarse
   map_.once('layeradd', () => {

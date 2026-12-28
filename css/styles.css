@@ -5071,3 +5071,21 @@ html[data-modo="claro"] .pau-av i, html[data-modo="claro"] .pau-adm i { color: #
   .nav-grp { margin: 6px 12px 1px; }
   .nav-pie { gap: 4px; padding-top: 6px; } .nav-modo { padding: 5px 12px; } .nav-yo-av { width: 32px; height: 32px; }
 }
+
+/* ── Mapas ── */
+/* Al tocar el mapa el navegador le ponía su borde de enfoque (una raya blanca arriba) */
+.leaflet-container, .leaflet-container:focus, .leaflet-container:focus-visible { outline: none; }
+.mk-cuantas { position: absolute; transform: translate(-50%, -50%); min-width: 17px; height: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: #0b1220; border: 1.5px solid #fff;
+  color: #fff; font: 800 10px/14px 'Outfit', sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.mk-cuantas.parte { background: #15803d; }
+/* Varias órdenes en el mismo punto: elegir cuál abrir */
+.mp-varias { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; }
+.mp-varias button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--border); background: rgba(var(--w),.05);
+  color: var(--text); font-family: inherit; text-align: left; cursor: pointer; }
+.mp-varias button:active { background: rgba(var(--w),.1); }
+.mp-varias span { flex: 1; min-width: 0; }
+.mp-varias b, .mp-varias small { display: block; }
+.mp-varias b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-varias b { font-size: 15px; font-weight: 700; }
+.mp-varias small { margin-top: 2px; font-size: 12.5px; color: var(--text-3); }
+.mp-varias em { flex-shrink: 0; max-width: 84px; font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--text-2); text-align: right; }

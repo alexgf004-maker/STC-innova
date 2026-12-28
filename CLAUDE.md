@@ -660,6 +660,7 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 
 ### Órdenes realizadas en los mapas
 - Lo realizado se ve igual en Cambios y Caracterización: verde lleno `HECHA` con palomita (`js/punto_hecho.js`; en Cambios se dibuja en el lienzo, de lejos solo el verde). No volver al verde transparente: se confundía con el turquesa de Pareja 1.
+- Varias órdenes encimadas en Cambios: `tocarPunto()` saca una lista para elegir (como en los otros mapas) y de cerca un numerito dice cuántas hay (`ponerCuantas`; "1/2" en verde = una hecha de dos). Lo pendiente se dibuja encima de lo realizado.
 - Marcar realizada NUNCA espera una consulta: `parejaDeHoy()` (`js/pareja_dia.js`) da los nombres de la pareja en menos de 2 s (respuesta, lo último sabido, copia del teléfono o solo el propio). Antes, con mala señal, la orden no se guardaba hasta que contestara el servidor.
 
 ### App en mantenimiento (`js/pausa.js`)
