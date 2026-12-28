@@ -80,9 +80,11 @@ export function leerExcelEspecial(wb, XLSX) {
  * Ícono del mapa: rombo del color de la pareja (o del estado) con el voltaje
  * escrito de cerca. Devuelve { html, t } (t = tamaño en px).
  */
-export function iconoEspecial({ color, voltaje, cerca, tenue = false, oscuro = false }) {
-  const t = cerca ? (tenue ? 24 : 30) : (tenue ? 13 : 17);
-  const txt = cerca && voltaje ? `<span style="color:${oscuro ? '#fff' : '#0b1220'}">${voltaje}</span>` : '';
+// Realizada: palomita blanca en vez del voltaje o la T
+const PALOMITA = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="position:relative"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+export function iconoEspecial({ color, voltaje, cerca, tenue = false, oscuro = false, hecha = false }) {
+  const t = cerca ? (tenue || hecha ? 24 : 30) : (tenue ? 13 : 17);
+  const txt = hecha ? (cerca ? PALOMITA : '') : cerca && voltaje ? `<span style="color:${oscuro ? '#fff' : '#0b1220'}">${voltaje}</span>` : '';
   return {
     t,
     html: `<div class="mk-esp${tenue ? ' tenue' : ''}${cerca ? ' cerca' : ''}" style="width:${t}px;height:${t}px"><div class="mk-esp-rombo" style="background:${color}"></div>${txt}</div>`,
@@ -98,9 +100,9 @@ export function iconoEspecial({ color, voltaje, cerca, tenue = false, oscuro = f
 export const esTelegestionado = o => !o?.especial && (!!o?.telegestionado || /TELEGESTION/i.test(String(o?.concepto || '')));
 
 /** Ícono del mapa: hexágono del color de la pareja (o del estado) con "T" de cerca. */
-export function iconoTelegestionado({ color, cerca, tenue = false, oscuro = false }) {
-  const t = cerca ? (tenue ? 24 : 28) : (tenue ? 13 : 16);
-  const txt = cerca ? `<span style="color:${oscuro ? '#fff' : '#0b1220'}">T</span>` : '';
+export function iconoTelegestionado({ color, cerca, tenue = false, oscuro = false, hecha = false }) {
+  const t = cerca ? (tenue || hecha ? 24 : 28) : (tenue ? 13 : 16);
+  const txt = hecha ? (cerca ? PALOMITA : '') : cerca ? `<span style="color:${oscuro ? '#fff' : '#0b1220'}">T</span>` : '';
   return {
     t,
     html: `<div class="mk-tele${tenue ? ' tenue' : ''}${cerca ? ' cerca' : ''}" style="width:${t}px;height:${t}px"><div class="mk-tele-hex"></div><div class="mk-tele-hex in" style="background:${color}"></div>${txt}</div>`,

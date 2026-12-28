@@ -14,6 +14,7 @@
 import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
 import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
 import { crearBarra, senalar } from '../barra_mapa.js';
+import { HECHA } from '../punto_hecho.js';
 import { cabeza, placa, lugar, lista, accesos, aviso, estado, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { suscribir as suscribirVivo, tecnicosActivos } from '../vivo.js';
@@ -318,7 +319,7 @@ function claseDe(d) {
 function gruposFiltro() {
   const ret = [
     { k: 'retiro', texto: 'Retiros', simbolo: { c: esAdmin_ ? '#94a3b8' : RETIRO_COLOR, t: 'cuadro' } },
-    { k: 'retirado', texto: 'Retirados', simbolo: { c: '#22c55e', t: 'cuadro' } },
+    { k: 'retirado', texto: 'Retirados', simbolo: { c: HECHA, t: 'cuadro hecha' } },
     { k: 'no_retirado', texto: 'No se pudo', simbolo: { c: '#ef4444', t: 'cuadro' } },
   ];
   if (!esAdmin_) return [{ clave: 'clase', titulo: 'Puntos', items: [
@@ -326,11 +327,11 @@ function gruposFiltro() {
     { k: 'suplente1', texto: 'Suplente 1', simbolo: { c: NIVEL_COLOR.suplente1 } },
     { k: 'suplente2', texto: 'Suplente 2', simbolo: { c: NIVEL_COLOR.suplente2 } },
     { k: 'upr', texto: 'UPR', simbolo: { c: UPR_COLOR } },
-    { k: 'hecha', texto: 'Por confirmar', simbolo: { c: '#22c55e' } }, ...ret] }];
+    { k: 'hecha', texto: 'Por confirmar', simbolo: { c: HECHA, t: 'hecha' } }, ...ret] }];
   return [
     { clave: 'clase', titulo: 'Puntos', items: [
       { k: 'instalacion', texto: 'Pendientes', simbolo: { c: '#94a3b8' } },
-      { k: 'hecha', texto: 'Por confirmar', simbolo: { c: '#22c55e' } }, ...ret] },
+      { k: 'hecha', texto: 'Por confirmar', simbolo: { c: HECHA, t: 'hecha' } }, ...ret] },
     { clave: 'pareja', titulo: 'Parejas', items: [
       ...parejasDisponibles().map(p => ({ k: p, texto: p, simbolo: { c: colorPareja(p) } })),
       { k: 'sin', texto: 'Sin asignar', simbolo: { c: '#64748b' } }] },
@@ -353,7 +354,7 @@ function hallar(texto) {
       if (!c) return;
       // Al técnico solo se le lleva a puntos ya visibles de la cascada
       const visible = esAdmin_ || NIVELES_CAS.indexOf(k) <= NIVELES_CAS.indexOf(nivelVisible(o)), hecha = o.estado === 'por_confirmar';
-      agregar(o[k], c, { id: `o|${k}|${o.id}`, hecha, despues: !visible, simbolo: { c: hecha ? '#22c55e' : NIVEL_COLOR[k] },
+      agregar(o[k], c, { id: `o|${k}|${o.id}`, hecha, despues: !visible, simbolo: hecha ? { c: HECHA, t: 'hecha' } : { c: NIVEL_COLOR[k] },
         sub: [NIVEL_LABEL[k] + (visible ? '' : ', aún no visible'), hecha ? 'Por confirmar' : '', esAdmin_ ? o.pareja || 'Sin asignar' : ''] });
     });
   });
@@ -361,7 +362,7 @@ function hallar(texto) {
     const c = campo(r);
     if (!c || r.confirmado) return;
     const hecha = r.estado === 'retirado' || r.estado === 'no_retirado';
-    agregar(r, c, { id: `r||${r.id}`, hecha, simbolo: { t: 'cuadro', c: r.estado === 'retirado' ? '#22c55e' : r.estado === 'no_retirado' ? '#ef4444' : RETIRO_COLOR },
+    agregar(r, c, { id: `r||${r.id}`, hecha, simbolo: { t: r.estado === 'retirado' ? 'cuadro hecha' : 'cuadro', c: r.estado === 'retirado' ? HECHA : r.estado === 'no_retirado' ? '#ef4444' : RETIRO_COLOR },
       sub: [r.estado === 'retirado' ? 'Retirado' : r.estado === 'no_retirado' ? 'No se pudo retirar' : 'Retiro', esAdmin_ ? r.pareja || 'Sin asignar' : ''] });
   });
   return sal;
@@ -427,7 +428,7 @@ function pintarOrden(o) {
     if (!t || t.lat == null) return;
     const porConfirmar = o.estado === 'por_confirmar';
     let color = '#64748b';                    // sin asignar: gris
-    if (porConfirmar) color = '#22c55e';      // lista para confirmar: verde
+    if (porConfirmar) color = HECHA;      // lista para confirmar: verde
     else if (o.pareja) color = colorPareja(o.pareja);
     const m = crearMarcador(t, color, porConfirmar ? '&#10003;' : '', false, false, porConfirmar);
     registrar(m, () => porConfirmar ? abrirConfirmar(o.id) : abrirAsignarIndividual(o.id),
@@ -439,13 +440,13 @@ function pintarOrden(o) {
   // TÉCNICO: las confirmadas ya no se muestran (desaparecen).
   if (o.estado === 'confirmada') return;
 
-  // Por confirmar: punto atenuado (opaco) en donde se logró, esperando al asistente.
+  // Por confirmar: punto verde con palomita en donde se logró, esperando al asistente.
   if (o.estado === 'por_confirmar') {
     const donde = o.logranoEn && o[o.logranoEn] ? o[o.logranoEn] : o.titular;
     if (donde?.lat != null) {
-      const m = crearMarcador(donde, '#22c55e', '&#10003;', false, false, true);  // atenuado
+      const m = crearMarcador(donde, HECHA, '&#10003;', false, false, true);
       registrar(m, () => abrirDetalle(o.id, o.logranoEn || 'titular'),
-        { color: '#22c55e', titulo: `NC ${donde.nc || '—'}`, sub: 'Hecha · por confirmar' });
+        { color: HECHA, titulo: `NC ${donde.nc || '—'}`, sub: 'Hecha · por confirmar' });
       m.addTo(map_); markers_[o.id].cerrada = m;
     }
     return;
@@ -485,15 +486,14 @@ function colorPareja(pareja) {
   return PALETA_PAREJA[(n - 1) % PALETA_PAREJA.length] || '#94a3b8';
 }
 
-function crearMarcador(p, color, texto, activo, destacar, atenuado) {
-  const size = activo ? 20 : 14;
+function crearMarcador(p, color, texto, activo, destacar, hecha) {
+  const size = activo ? 20 : hecha ? 17 : 14;
   const anillo = destacar
     ? `<div style="position:absolute;inset:-8px;border-radius:50%;background:${color};opacity:.35;animation:crc-pulso 1.4s ease-out infinite"></div>`
     : '';
-  const op = atenuado ? 'opacity:.45;' : '';
   const icon = L.divIcon({
     className: '',
-    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;${op}">${anillo}<div style="position:relative;width:${size}px;height:${size}px;background:${color};border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:${activo?11:9}px;font-weight:800;color:#0a1628;line-height:1">${texto || ''}</div></div>`,
+    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center">${anillo}<div style="position:relative;width:${size}px;height:${size}px;background:${color};border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:${activo?11:9}px;font-weight:800;color:${hecha ? '#fff' : '#0a1628'};line-height:1">${texto || ''}</div></div>`,
     iconSize: [size, size], iconAnchor: [size/2, size/2],
   });
   return L.marker([p.lat, p.lng], { icon });
@@ -526,17 +526,16 @@ function pintarRetiro(r) {
   // Retirado = verde, No se pudo = rojo (el estado manda sobre la asignación).
   // Técnico: pendiente en ámbar (como dice la leyenda). Admin: color de la
   // pareja (o gris si no tiene), igual que las instalaciones.
-  const color = r.estado === 'retirado' ? '#22c55e'
+  const color = r.estado === 'retirado' ? HECHA
               : r.estado === 'no_retirado' ? '#ef4444'
               : !esAdmin_ ? RETIRO_COLOR
               : r.pareja ? colorPareja(r.pareja) : '#64748b';
-  const atenuado = r.estado === 'retirado';   // los hechos se ven más tenues
   const marca = r.estado === 'retirado' ? '&#10003;' : r.estado === 'no_retirado' ? '&#10007;' : '';
 
   const icon = L.divIcon({
     className: '',
-    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;${atenuado?'opacity:.5;':''}">
-      <div style="width:15px;height:15px;background:${color};border:2px solid rgba(255,255,255,.9);border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#0a1628;line-height:1">${marca}</div>
+    html: `<div style="position:relative;display:flex;align-items:center;justify-content:center">
+      <div style="width:15px;height:15px;background:${color};border:2px solid rgba(255,255,255,.9);border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:${marca ? '#fff' : '#0a1628'};line-height:1">${marca}</div>
     </div>`,
     iconSize: [15, 15], iconAnchor: [7.5, 7.5],
   });

@@ -23,6 +23,8 @@ import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { etiquetaOrden, textoEspecial, iconoEspecial, esTelegestionado, iconoTelegestionado } from '../especiales.js';
 import { xlsxListo } from '../libs.js';
 import { mostrarListo } from '../listo.js';
+import { parejaDeHoy, pedirPareja } from '../pareja_dia.js';
+import { HECHA, puntoHecho } from '../punto_hecho.js';
 import { pintarMotivos, anotarUso } from '../motivos.js';
 import { metas, cargarMetas } from '../metas.js';
 
@@ -35,8 +37,8 @@ const PAREJA_COLORS = {
 };
 
 const ESTADO_COLORS = {
-  'hecha':        '#22c55e',
-  'aprobada':     '#22c55e',
+  'hecha':        HECHA,
+  'aprobada':     HECHA,
   'visita':       '#111827',
   'ya_cambiado':  '#f97316',
   'urgente':      '#ef4444',
@@ -487,14 +489,14 @@ function plotMarkers() {
       const hecha = orden.estadoCampo === 'hecha', visita = orden.estadoCampo === 'visita';
       const color = bloqueada ? '#64748b' : marcadoAzul ? '#3b82f6' : visita ? '#111827'
         : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
-      const ic = iconoEspecial({ color, voltaje: orden.voltaje, cerca, tenue: hecha || bloqueada, oscuro: visita || bloqueada || marcadoAzul || !orden.pareja });
+      const ic = iconoEspecial({ color, voltaje: orden.voltaje, cerca, hecha, tenue: bloqueada, oscuro: visita || bloqueada || marcadoAzul || !orden.pareja });
       marker = L.marker(latlng, { icon: L.divIcon({ className: '', html: ic.html, iconSize: [ic.t, ic.t], iconAnchor: [ic.t / 2, ic.t / 2] }), zIndexOffset: hecha ? 100 : 400 });
     } else if (tele && !esUrgente && !yaCambiado && !esMalUbicado) {
       // Telegestionados: hexágono con "T" (mismos colores que los demás)
       const hecha = orden.estadoCampo === 'hecha', visita = orden.estadoCampo === 'visita';
       const color = marcadoAzul ? '#3b82f6' : visita ? '#111827'
         : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
-      const ic = iconoTelegestionado({ color, cerca, tenue: hecha, oscuro: visita || marcadoAzul || !orden.pareja });
+      const ic = iconoTelegestionado({ color, cerca, hecha, oscuro: visita || marcadoAzul || !orden.pareja });
       marker = L.marker(latlng, { icon: L.divIcon({ className: '', html: ic.html, iconSize: [ic.t, ic.t], iconAnchor: [ic.t / 2, ic.t / 2] }), zIndexOffset: hecha ? 100 : 400 });
     } else if (esUrgente || yaCambiado || esMalUbicado) {
       const t = enUrg && foco === orden.id ? 32 : cerca ? 20 : 14;
@@ -514,14 +516,16 @@ function plotMarkers() {
         : marcadoAzul ? '#3b82f6'
         : visita ? '#0f172a'
         : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
-      marker = L.circleMarker(latlng, {
+      // Realizada: verde lleno con palomita (de lejos, solo el verde). Antes era un
+      // verde transparente que se confundía con el turquesa de Pareja 1.
+      marker = (hecha && cerca ? puntoHecho : L.circleMarker)(latlng, {
         renderer:    lienzo_,
         // Sin esto el toque sigue hasta el mapa, que cierra el panel en el
         // mismo instante en que el punto lo abre (parecía que no respondía).
         bubblingMouseEvents: false,
-        radius:      hecha || bloqueada ? Math.max(2, r - 1) : r,
+        radius:      bloqueada ? Math.max(2, r - 1) : hecha && cerca ? r + 1 : r,
         fillColor:   color,
-        fillOpacity: hecha ? 0.6 : bloqueada ? 0.8 : 1,
+        fillOpacity: bloqueada ? 0.8 : 1,
         // Ubicación aproximada (por dirección): borde amarillo punteado.
         // Bloqueada: gris pizarra con borde claro fino (antes punteado, que a
         // radio chico se veía como un pentágono).
@@ -575,8 +579,8 @@ function claseDe(o) {
 }
 function simboloDe(o) {
   const t = [].concat(tipoDe(o))[0];
-  return { c: { urgente: '#ef4444', bloqueada: '#334155', azul: '#3b82f6', visita: '#0f172a', hecha: '#22c55e', ya_cambiado: '#f97316', mal_ubicado: '#8b5cf6' }[t] || PAREJA_COLORS[o.pareja] || PAREJA_COLORS[null],
-    t: t === 'bloqueada' ? 'candado' : t === 'ya_cambiado' || t === 'mal_ubicado' ? 'signo' : '', s: t === 'ya_cambiado' ? '!' : '?' };
+  return { c: { urgente: '#ef4444', bloqueada: '#334155', azul: '#3b82f6', visita: '#0f172a', hecha: HECHA, ya_cambiado: '#f97316', mal_ubicado: '#8b5cf6' }[t] || PAREJA_COLORS[o.pareja] || PAREJA_COLORS[null],
+    t: t === 'bloqueada' ? 'candado' : t === 'hecha' ? 'hecha' : t === 'ya_cambiado' || t === 'mal_ubicado' ? 'signo' : '', s: t === 'ya_cambiado' ? '!' : '?' };
 }
 function gruposFiltro() {
   const tec = role_ === 'tecnico';
@@ -588,7 +592,7 @@ function gruposFiltro() {
       { k: 'urgente', texto: 'Urgentes', simbolo: { c: '#ef4444' } },
       { k: 'azul', texto: 'Marcadas', simbolo: { c: '#3b82f6' } },
       { k: 'visita', texto: 'Visita', simbolo: { c: '#0f172a' } },
-      { k: 'hecha', texto: 'Realizadas', simbolo: { c: '#22c55e' } },
+      { k: 'hecha', texto: 'Realizadas', simbolo: { c: HECHA, t: 'hecha' } },
       { k: 'ya_cambiado', texto: 'Ya cambiado', simbolo: { c: '#f97316', t: 'signo', s: '!' } },
       { k: 'mal_ubicado', texto: 'Mal ubicado', simbolo: { c: '#8b5cf6', t: 'signo', s: '?' } },
       { k: 'bloqueada', texto: 'Bloqueadas', simbolo: { c: '#334155', t: 'candado' } },
@@ -780,6 +784,7 @@ function marcarHecha(id) {
   if (!o) return;
   closePanel();           // limpia panel pero también pone selectedOrden_ = null
   selectedOrden_ = o;     // restaurar después de closePanel
+  pedirPareja(session_);
   openSheet('sheet-realizada');
 }
 
@@ -789,20 +794,8 @@ async function confirmarRealizada() {
   closeSheet('sheet-realizada');
   selectedOrden_ = null;
 
-  // Obtener pareja del día (misma pareja Y misma área, para no mezclar
-  // gente de otras campañas que use el mismo nombre de pareja).
-  let parejaDelDia = [session_.displayName];
-  try {
-    const destino = session_.asignacionActual?.destino;
-    const area = session_.asignacionActual?.area;
-    if (destino && area) {
-      const snap = await db.collection('users')
-        .where('asignacionActual.destino', '==', destino)
-        .where('asignacionActual.area', '==', area)
-        .where('active', '==', true).get();
-      parejaDelDia = snap.docs.map(d => d.data().displayName);
-    }
-  } catch { /* sin conexión */ }
+  // Quiénes andan hoy en la pareja; no detiene el guardado aunque no haya señal
+  const parejaDelDia = await parejaDeHoy(session_);
 
   try {
     const now = firebase.firestore.Timestamp.now();

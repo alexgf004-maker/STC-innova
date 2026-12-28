@@ -11,6 +11,7 @@
 import { db } from '../firebase.js';
 import { leer, suscribir, tecnicosActivos } from '../vivo.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
+import { parejaDeHoy, pedirPareja } from '../pareja_dia.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { etiquetaOrden, textoEspecial, esTelegestionado } from '../especiales.js';
@@ -1592,21 +1593,10 @@ async function marcarHecha(id) {
   // Igual que en el mapa: se marca realizada sin declarar material. Antes abría
   // la pantalla de consumo (consumo.js), que nunca encontraba los medidores del
   // técnico y no dejaba confirmar; además bajaba todo el historial de bodega.
+  pedirPareja(session_);
   if (!confirm('¿Marcar como realizada?\n\nLa orden queda como realizada y pasa a confirmación.')) return;
 
-  // Pareja del día (misma pareja Y misma área: "Pareja 2" existe en varias áreas)
-  let parejaDelDia = [session_.displayName];
-  try {
-    const destino = session_.asignacionActual?.destino;
-    const area = session_.asignacionActual?.area;
-    if (destino && area) {
-      const snap = await db.collection('users')
-        .where('asignacionActual.destino', '==', destino)
-        .where('asignacionActual.area', '==', area)
-        .where('active', '==', true).get();
-      parejaDelDia = snap.docs.map(d => d.data().displayName);
-    }
-  } catch { /* sin conexión — usar solo nombre propio */ }
+  const parejaDelDia = await parejaDeHoy(session_);   // no detiene el guardado sin señal
 
   try {
     const datos = {

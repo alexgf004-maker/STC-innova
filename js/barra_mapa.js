@@ -35,6 +35,7 @@ const TRAZOS = {
   mas: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   ir: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
   izq: '<polyline points="15 6 9 12 15 18"/>', der: '<polyline points="9 6 15 12 9 18"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
 };
 const ic = (k, n = 18, w = 2) => `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TRAZOS[k]}</svg>`;
@@ -43,7 +44,7 @@ const ic = (k, n = 18, w = 2) => `<svg viewBox="0 0 24 24" width="${n}" height="
 export function simbolo(x) {
   if (!x) return '';
   const { c = '', t = '', s = '' } = x;
-  return `<i class="bm-sim ${t}"${c && t !== 'hex' ? ` style="background:${esc(c)}"` : ''}>${t === 'candado' ? ic('candado', 11, 2.6) : t === 'signo' || t === 'ini' ? esc(s) : ''}</i>`;
+  return `<i class="bm-sim ${t}"${c && t !== 'hex' ? ` style="background:${esc(c)}"` : ''}>${t === 'candado' ? ic('candado', 11, 2.6) : /hecha/.test(t) ? ic('check', 11, 4) : t === 'signo' || t === 'ini' ? esc(s) : ''}</i>`;
 }
 
 function marcar(texto, q) {

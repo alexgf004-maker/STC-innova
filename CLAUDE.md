@@ -658,6 +658,10 @@ cambió a sólido para que se sintiera más "premium"/invitante).
 - `.form-error` no pinta nada: al ponerle texto y `display='block'` su animación avisa y sale la pastilla (luego se vuelve a ocultar sola para poder repetir). `.form-error.fijo` es la excepción, para un aviso que debe quedarse dentro de una lista.
 - En la entrada no hay botón "Ingresar": entra la flecha del teclado (`#btn-login`).
 
+### Órdenes realizadas en los mapas
+- Lo realizado se ve igual en Cambios y Caracterización: verde lleno `HECHA` con palomita (`js/punto_hecho.js`; en Cambios se dibuja en el lienzo, de lejos solo el verde). No volver al verde transparente: se confundía con el turquesa de Pareja 1.
+- Marcar realizada NUNCA espera una consulta: `parejaDeHoy()` (`js/pareja_dia.js`) da los nombres de la pareja en menos de 2 s (respuesta, lo último sabido, copia del teléfono o solo el propio). Antes, con mala señal, la orden no se guardaba hasta que contestara el servidor.
+
 ### App en mantenimiento (`js/pausa.js`)
 Es la app completa cerrada por el admin (`config/app { maintenance: true }`), NO el área Mantenimiento de subestaciones (esa usa `mnt-*`; esto usa `pau-*`).
 - `revisarPausa(session, cerrarSesion)`: al abrir. Si está cerrada, todos menos el admin ven la pantalla de los íconos con el color de su área; se abre sola.
