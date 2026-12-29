@@ -104,7 +104,7 @@ export function init(container, session) {
       <div class="ar-lbl">En campo</div>
       <div class="ar-eq" id="ar-eq-${a.id}"><span class="ar-cargando">Cargando…</span></div>
       <div class="ar-acc">
-        <button class="ar-btn principal" id="ar-rev-${a.id}" hidden onclick="event.stopPropagation();window.__router.navigateTo('${a.tab}')"></button>
+        <button class="ar-btn principal" id="ar-rev-${a.id}" hidden></button>
         <button class="ar-btn" onclick="event.stopPropagation();window.__router.navigateTo('${a.tab}')">Abrir ${a.label}</button>
       </div>
     </div>`;
@@ -118,6 +118,14 @@ export function init(container, session) {
       </div>
       <div class="ar-grid">${disponibles.map(tarjeta).join('')}</div>
     </div>`;
+  // "Revisar N": AMI entra con la hoja "Por confirmar" ya abierta (ruta y condominios)
+  disponibles.forEach(a => {
+    container.querySelector(`#ar-rev-${a.id}`).onclick = async e => {
+      e.stopPropagation();
+      if (a.id === 'ami') { try { (await import('./ami.js')).alEntrar('confirmar'); } catch { /* entra al Panel */ } }
+      window.__router.navigateTo(a.tab);
+    };
+  });
   cargarDatos(disponibles);
 }
 

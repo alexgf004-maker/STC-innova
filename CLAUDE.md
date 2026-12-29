@@ -393,6 +393,11 @@ de Cambios, revisar también `ami.js` y `ami_mapa.js`. `alEntrar()` de
 Productividad (`AREAS.ami` de `js/prod_datos.js`) y tiene la revisión diaria de
 vehículo de las parejas (`ami_revisiones`), las dos desde 2026-12-29.
 
+**AMI, "por confirmar" incluye los condominios**: van aparte de la ruta en el
+avance del día y las listas, pero `condosPorConfirmar()` (ami.js) los suma en el
+Panel, el filtro "Por confirmar" y la hoja (ahí, por edificio), porque Áreas e
+Inicio cuentan todo `ami_ordenes` y tiene que salir el mismo número.
+
 **AMI es distinto a Cambios en el origen del trabajo**: en Cambios, DELSUR
 da el listado completo y el equipo decide qué trabajar cuando quiere. En
 AMI, DELSUR manda una RUTA DIARIA (~30 puntos) que se espera terminar ESE

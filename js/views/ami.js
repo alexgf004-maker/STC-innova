@@ -133,6 +133,15 @@ const fmtFA = (ts, conHora = true) => {
   return d ? d.toLocaleString('es-SV', conHora ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }) : '';
 };
 
+// Lo realizado en condominios que espera confirmación. Va aparte de la ruta en el
+// avance del día, pero SÍ en todo lo que diga "por confirmar": Áreas e Inicio
+// cuentan todo AMI y aquí tiene que salir el mismo número.
+const condosPorConfirmar = (pareja = null) => condominios_.filter(o => o.estadoCampo === 'hecha'
+  && (!pareja || (pareja === 'sin' ? !o.pareja : o.pareja === pareja)));
+let entrada_ = null;
+/** Desde Áreas, "Revisar N": entra a AMI ya con la hoja "Por confirmar" abierta. */
+export function alEntrar(que) { entrada_ = { que, cuando: Date.now() }; }
+
 // ── Entry point ───────────────────────────────────
 export async function init(container, session) {
   container_ = container;
@@ -149,6 +158,8 @@ export async function init(container, session) {
   await cargarOrdenes();
   if (mia !== vista_) return;   // ya salió de AMI mientras cargaba
   setTab(activeTab_);
+  if (esAdmin_ && entrada_?.que === 'confirmar' && Date.now() - entrada_.cuando < 30000) abrirConfirmar();
+  entrada_ = null;
   seguirEnVivo(mia);
 }
 
@@ -558,11 +569,12 @@ function renderPanel(cont) {
   const totalHoy = parejas.reduce((s, p) => s + hechasHoyPorPareja(p), 0);
   const totalMeta = parejas.reduce((s, p) => s + metaDe(p), 0);
   const seg = n => total ? (n / total * 100).toFixed(2) : 0;
-  const condoConf = condominios_.filter(o => o.estadoCampo === 'hecha').length;
+  const condoConf = condosPorConfirmar().length, totConf = porConfirmar.length + condoConf;
+  const deDonde = condoConf ? (porConfirmar.length ? `${porConfirmar.length} de la ruta y ${condoConf} de condominios` : 'De condominios') : '';
   const hora = ts => ts?.toDate ? ts.toDate().toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' }) : '';
 
   const revisar = [
-    porConfirmar.length ? filaA('warn', ICO_A.check, `${porConfirmar.length} por confirmar`, 'Confirmar por día o todas', 'confirmar') : '',
+    totConf ? filaA('warn', ICO_A.check, `${totConf} por confirmar`, deDonde || 'Confirmar por día o todas', 'confirmar') : '',
     yc ? filaA('orange', ICO_A.alerta, `${yc} reportada${yc > 1 ? 's' : ''} como ya cambiada${yc > 1 ? 's' : ''}`, '¿Las hicimos nosotros o se revierten?', 'yc') : '',
     mu ? filaA('violet', ICO_A.pin, `${mu} mal ubicada${mu > 1 ? 's' : ''}`, 'Corregir coordenadas', 'mu') : '',
     arrastradas ? filaA('muted', ICO_A.reloj, `${arrastradas} arrastrada${arrastradas > 1 ? 's' : ''}`, 'Pendientes de rutas anteriores', 'arrastradas') : '',
@@ -576,7 +588,7 @@ function renderPanel(cont) {
 
     <div class="pa-kpis">
       <div class="pa-kpi" data-accion="metas"><small>Hechas hoy</small><b>${totalHoy}${totalMeta ? `<span> / ${totalMeta}</span>` : ''}</b>${totalMeta ? `<div class="pa-kpi-bar"><i style="width:${Math.min(100, Math.round(totalHoy / totalMeta * 100))}%"></i></div>` : '<span class="pa-kpi-s">Toca para poner metas</span>'}</div>
-      <div class="pa-kpi ${porConfirmar.length ? 'warn' : ''}" data-accion="confirmar"><small>Por confirmar</small><b>${porConfirmar.length}</b><span class="pa-kpi-s">${condoConf ? `y ${condoConf} en condominios` : porConfirmar.length ? 'Toca para confirmar' : 'Al día'}</span></div>
+      <div class="pa-kpi ${totConf ? 'warn' : ''}" data-accion="confirmar"><small>Por confirmar</small><b>${totConf}</b><span class="pa-kpi-s">${deDonde || (totConf ? 'Toca para confirmar' : 'Al día')}</span></div>
       <div class="pa-kpi" data-accion="pendientes"><small>Pendientes</small><b>${pendientes - bloqueadas}</b><span class="pa-kpi-s">${arrastradas ? `${arrastradas} arrastrada${arrastradas > 1 ? 's' : ''}` : 'Ninguna arrastrada'}</span></div>
       <div class="pa-kpi" data-accion="visitas"><small>Visitas</small><b>${visitas}</b><span class="pa-kpi-s">Para volver a pasar</span></div>
     </div>
@@ -588,7 +600,7 @@ function renderPanel(cont) {
       ${parejas.map(p => {
         const n = hechasHoyPorPareja(p), meta = metaDe(p);
         const suyas = ordenes_.filter(o => o.pareja === p);
-        const porConf = suyas.filter(o => o.estadoCampo === 'hecha').length;
+        const porConf = suyas.filter(o => o.estadoCampo === 'hecha').length + condosPorConfirmar(p).length;
         const pend = suyas.filter(o => !o.estadoCampo && !o._yaCambiada && !bloqueadaLect(o));
         const arr = pend.filter(esResiduo).length;
         const ult = suyas.filter(realizada).sort((a, b) => (b.fechaHecha?.seconds || 0) - (a.fechaHecha?.seconds || 0)).slice(0, 3);
@@ -701,7 +713,7 @@ function gruposAmi(lista) {
   const arrastradas = g[0].arr.filter(esResiduo);
   if (arrastradas.length || filtroOrd_ === 'arrastradas') g.push({ id: 'arrastradas', t: 'Arrastradas', arr: arrastradas });
   if (esAdmin_) {
-    g.push({ id: 'porconfirmar', t: 'Por confirmar', arr: reciente(lista.filter(o => o.estadoCampo === 'hecha')) });
+    g.push({ id: 'porconfirmar', t: 'Por confirmar', arr: reciente([...lista.filter(o => o.estadoCampo === 'hecha'), ...condosPorConfirmar(parejaF_ === 'todas' ? null : parejaF_)]) });
     g.push({ id: 'confirmadas',  t: 'Confirmadas',   arr: reciente(lista.filter(o => o.estadoCampo === 'aprobada')) });
   } else {
     g.push({ id: 'hechas', t: 'Realizadas', arr: reciente(lista.filter(realizada)) });
@@ -733,7 +745,7 @@ function renderOrdenes(cont) {
     if (sig) mostrar = mostrar.slice(1);
   }
   const vis = mostrar.slice(0, limite_);
-  const parejasL = [...new Set(ordenes_.map(o => o.pareja).filter(Boolean))].sort((a, b) => (parseInt(String(a).replace(/\D/g,''),10)||0) - (parseInt(String(b).replace(/\D/g,''),10)||0));
+  const parejasL = [...new Set([...ordenes_, ...(esAdmin_ ? condosPorConfirmar() : [])].map(o => o.pareja).filter(Boolean))].sort((a, b) => (parseInt(String(a).replace(/\D/g,''),10)||0) - (parseInt(String(b).replace(/\D/g,''),10)||0));
 
   // El buscador se crea una sola vez y solo se repintan los resultados: si se
   // volvía a crear al escribir, el teléfono perdía el teclado que se estaba
@@ -767,7 +779,7 @@ function renderOrdenes(cont) {
       ${grupos.map(g => `<div class="cm-est ${g.id === filtroOrd_ ? 'active' : ''} ${g.arr.length ? '' : 'vacio'}" data-est="${g.id}">${g.t}<span>${g.arr.length}</span></div>`).join('')}
     </div>` : `<div style="font-size:12px;color:var(--text-3);margin:2px 2px 10px">${mostrar.length} resultado${mostrar.length !== 1 ? 's' : ''} en la ruta y condominios</div>`}
     ${!q && esAdmin_ && filtroOrd_ === 'porconfirmar' && grupo.arr.length ? `
-    <button class="btn-action marca" id="ami-conf-btn" style="margin-bottom:12px">${svgA(ICO_A.check, 16)} Confirmar por día o todas</button>` : ''}
+    <button class="btn-action marca" id="ami-conf-btn" style="margin-bottom:12px">${svgA(ICO_A.check, 16)} Confirmar por día o edificio</button>` : ''}
     ${sig ? `
     <div class="cm-sig" data-orden="${escA(sig.id)}">
       <div class="cm-sig-lbl">${esResiduo(sig) ? `Arrastrada ${diasArrastrada(sig)} día${diasArrastrada(sig) > 1 ? 's' : ''}` : 'Siguiente'}${metrosA(sig) != null ? ` · ${txtDist(metrosA(sig))}` : ''}</div>
@@ -910,9 +922,27 @@ function pintarConfirmar() {
   confGruposAmi_ = Object.keys(porDia).sort().reverse().map(k => ({ fecha: etiqueta(k), ordenes: porDia[k] }));
   container_.querySelector('#ami-sheet-confirmar-title').textContent = 'Por confirmar' + (pareja ? ' · ' + pareja : '');
 
-  body.innerHTML = lista.length ? `
-    <div style="font-size:12.5px;color:var(--text-3);margin-bottom:12px">${lista.length} realizada${lista.length > 1 ? 's' : ''} esperando confirmación${pareja ? '' : ' en todas las parejas'}.</div>
-    <button class="btn-action marca" style="margin-bottom:16px" data-lote="-1">${svgA(ICO_A.check, 16)} Confirmar todas (${lista.length})</button>
+  // Condominios: por edificio (se cargan y se trabajan así)
+  const condos = condosPorConfirmar(pareja), edificios = new Map();
+  condos.forEach(o => { const k = claveEdificio(o); if (!edificios.has(k)) edificios.set(k, []); edificios.get(k).push(o); });
+  const deEdificio = [...edificios.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'es', { numeric: true }));
+  const condosHtml = deEdificio.length ? `
+    <div class="ds-sec" style="margin:${lista.length ? 22 : 0}px 2px 8px">Condominios · ${condos.length}</div>
+    <div class="flex-col gap-8">
+      ${deEdificio.map(([, arr], i) => `
+        <div class="cm-verif">
+          <div style="flex:1;min-width:0;cursor:pointer" data-ver-edif="${i}">
+            <div class="cm-wo" style="font-size:13.5px">${escA(arr[0].edificio || 'Sin edificio')}</div>
+            <div class="cm-cli">${escA([arr[0].condominio, `${arr.length} medidor${arr.length > 1 ? 'es' : ''}`].filter(Boolean).join(' · '))}</div>
+            <div class="cm-meta">Toca para verlos por nivel</div>
+          </div>
+          <button class="cm-btn ok" data-conf-edif="${i}">${svgA(ICO_A.check, 14)} Confirmar ${arr.length}</button>
+        </div>`).join('')}
+    </div>` : '';
+
+  body.innerHTML = lista.length || condos.length ? `${lista.length ? `
+    <div style="font-size:12.5px;color:var(--text-3);margin-bottom:12px">${lista.length} realizada${lista.length > 1 ? 's' : ''}${condos.length ? ' de la ruta' : ''} esperando confirmación${pareja ? '' : ' en todas las parejas'}.</div>
+    <button class="btn-action marca" style="margin-bottom:16px" data-lote="-1">${svgA(ICO_A.check, 16)} Confirmar todas${condos.length ? ' las de la ruta' : ''} (${lista.length})</button>
     <div class="flex-col" style="gap:16px">
       ${confGruposAmi_.map((g, i) => `
         <div>
@@ -920,7 +950,7 @@ function pintarConfirmar() {
             <div style="flex:1;min-width:0"><div class="cm-dia-t">${g.fecha}</div><div class="cm-dia-s">${g.ordenes.length} ${g.ordenes.length > 1 ? 'órdenes' : 'orden'}</div></div>
             <button class="cm-btn ok" data-lote="${i}">${svgA(ICO_A.check, 14)} Confirmar día</button>
           </div>
-          <div class="flex-col gap-6">
+          <div class="flex-col gap-8">
             ${g.ordenes.map(o => `
               <div class="cm-verif">
                 <div style="flex:1;min-width:0">
@@ -932,7 +962,7 @@ function pintarConfirmar() {
               </div>`).join('')}
           </div>
         </div>`).join('')}
-    </div>` : `
+    </div>` : ''}${condosHtml}` : `
     <div style="text-align:center;padding:26px 10px">
       <div class="hm-ic am" style="margin:0 auto 12px">${svgA(ICO_A.check, 20)}</div>
       <div style="font-size:15px;font-weight:600">Nada por confirmar</div>
@@ -943,6 +973,14 @@ function pintarConfirmar() {
     const arr = i === -1 ? confGruposAmi_.flatMap(g => g.ordenes) : confGruposAmi_[i].ordenes;
     const etq = (i === -1 ? '' : 'del ' + confGruposAmi_[i].fecha.replace(/^(Hoy|Ayer) · /, '').toLowerCase()) + (pareja ? ' de ' + pareja : '');
     confirmarOrdenes(arr.map(o => o.id), etq);
+  });
+  body.querySelectorAll('[data-conf-edif]').forEach(b => b.onclick = () => {
+    const [, arr] = deEdificio[+b.dataset.confEdif];
+    confirmarOrdenes(arr.map(o => o.id), `de ${arr[0].edificio || 'condominio'}`);
+  });
+  body.querySelectorAll('[data-ver-edif]').forEach(b => b.onclick = () => {
+    container_.querySelector('#ami-sheet-confirmar')?.classList.remove('open');
+    abrirEdificio(deEdificio[+b.dataset.verEdif][0]);
   });
   body.querySelectorAll('[data-uno]').forEach(b => b.onclick = () => confirmarOrdenes([b.dataset.uno]));
 }
@@ -1314,7 +1352,7 @@ async function importarCondominio(file) {
           </div>
           ${resumen}
         </div>
-        ${avisos ? `<div class="flex-col gap-6">${avisos}</div>` : ''}
+        ${avisos ? `<div class="flex-col gap-8">${avisos}</div>` : ''}
         <div class="form-field">
           <div class="form-label">Nombre del condominio *</div>
           <input class="form-input" id="cd-condo" value="${escapeHtml(estado.condominio)}" placeholder="Ej. Residencial Las Palmas" autocomplete="off"/>
