@@ -29,7 +29,7 @@ import { claveEdificio } from './ami_condominio.js';
 import { abrirEditorMotivos } from '../motivos.js';
 import { fechaLecturaDe, enLectura, liberaEl, textoFecha } from '../lectura.js';
 import { xlsxListo } from '../libs.js';
-import { abrirCarga, elegirExcel, leerHoja, guardarLotes, puntoDe } from '../carga_previa.js';
+import { abrirCarga, elegirExcel, leerHoja, leerHojas, guardarLotes, puntoDe } from '../carga_previa.js';
 
 // ── Identidad del área ────────────────────────────
 const AREA = 'AMI';
@@ -1069,51 +1069,50 @@ async function importarRuta(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
   const v = abrirCarga({ etiqueta: 'AMI', titulo: 'Cargar ruta del día', archivo: file.name, otro });
   try {
-    const matriz = await leerHoja(file, { matriz: true });
     const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s._-]/g,'');
-    // Buscar fila de encabezados (la que tenga "nc" o "contrato")
-    let hIdx = matriz.findIndex(r => r.some(c => ['nc', 'contrato'].includes(norm(c))));
-    if (hIdx === -1) throw new Error('No encontré la columna NC o Contrato.');
-    const head = matriz[hIdx].map(norm);
-    const col = (...alias) => head.findIndex(h => alias.includes(h));
-    const idx = {
-      nc:  col('nc', 'contrato'),
-      nombre: col('nombre','cliente'),
-      direccion: col('direccion','direccin','direc','direcc'),
-      ds: col('ds'),
-      medidor: col('medidor','serie'),
-      lat: col('latitud','lat'),
-      lng: col('longitud','long','lng'),
-      ruta: col('rlec', 'rutalectura', 'rutalec', 'ruta'),
-      fLectura: col('flectura', 'fechalectura', 'fechadelectura', 'flec'),
-      forma: col('forma'),
-    };
-
-    const filas = matriz.slice(hIdx + 1);
-    const registros = [], repetidos = [], vistos = new Set();
-    for (const r of filas) {
-      const nc = String(r[idx.nc] ?? '').trim();
-      if (!nc) continue;
-      if (vistos.has(nc)) { repetidos.push(nc); continue; }   // repetido en el archivo: una sola vez
-      vistos.add(nc);
-      registros.push({
-        nc,
-        nombre: idx.nombre>=0 ? String(r[idx.nombre] ?? '').trim() : '',
-        direccion: idx.direccion>=0 ? String(r[idx.direccion] ?? '').trim() : '',
-        ds: idx.ds>=0 ? String(r[idx.ds] ?? '').trim() : '',
-        medidor: idx.medidor>=0 ? String(r[idx.medidor] ?? '').trim() : '',
-        latitud: idx.lat>=0 ? String(r[idx.lat] ?? '').trim() : '',
-        longitud: idx.lng>=0 ? String(r[idx.lng] ?? '').trim() : '',
-        rutaLectura: idx.ruta>=0 ? String(r[idx.ruta] ?? '').trim() : '',
-        fechaLectura: idx.fLectura>=0 ? fechaLecturaDe(r[idx.fLectura]) : '',
-        forma: idx.forma>=0 ? String(r[idx.forma] ?? '').trim() : '',
-      });
+    // Se leen TODAS las hojas que tengan NC o Contrato (el listado de DELSUR trae
+    // "Residencial" y "Forma S"). Cada registro lleva solo lo que su hoja trae.
+    const registros = [], repetidos = [], vistos = new Set(), porHoja = [], sinFecha = [];
+    let conLectura = false;
+    for (const { nombre, filas } of await leerHojas(file)) {
+      const hIdx = filas.findIndex(r => r.some(c => ['nc', 'contrato'].includes(norm(c))));
+      if (hIdx === -1) continue;
+      const head = filas[hIdx].map(norm);
+      const col = (...alias) => head.findIndex(h => alias.includes(h));
+      const iNc = col('nc', 'contrato'), iLat = col('latitud','lat'), iLng = col('longitud','long','lng'), iLect = col('flectura', 'fechalectura', 'fechadelectura', 'flec'), iBid = col('bidireccional');
+      const campos = Object.entries({
+        nombre: col('nombre','cliente'),
+        direccion: col('direccion','direccin','direc','direcc'),
+        municipio: col('municipio'),
+        ds: col('ds', 'transformador'),
+        medidor: col('medidor', 'serie', 'serial', 'medidoractual'),
+        marca: col('fabricante', 'marca'),
+        modelo: col('denomtipo', 'modelo'),
+        rutaLectura: col('rlec', 'rutalectura', 'rutalec', 'ruta', 'ulec', 'unlect'),
+        forma: col('forma'),
+        medidorInstalar: col('medidorainstalar'),
+        programacion: col('programacion'),
+      }).filter(([, k]) => k >= 0);
+      const formaHoja = (/^\s*forma\s+(\S+)/i.exec(nombre) || [])[1] || '';   // hoja "Forma S"
+      const antes = registros.length;
+      if (iLect >= 0) conLectura = true;
+      for (const r of filas.slice(hIdx + 1)) {
+        const val = k => String(r[k] ?? '').replace(/\s+/g, ' ').trim();
+        const nc = val(iNc);
+        if (!nc) continue;
+        if (vistos.has(nc)) { repetidos.push(nc); continue; }   // repetido en el archivo: una sola vez
+        vistos.add(nc);
+        const datos = Object.fromEntries(campos.map(([c, k]) => [c, val(k)]));
+        if ('nombre' in datos) datos.cliente = datos.nombre;
+        if (formaHoja && !datos.forma) datos.forma = formaHoja;
+        if (iBid >= 0) datos.bidireccional = !!val(iBid) && !/^no$/i.test(val(iBid));
+        if (iLat >= 0 && iLng >= 0) { datos.latitud = val(iLat); datos.longitud = val(iLng); }
+        if (iLect >= 0) { datos.fechaLectura = fechaLecturaDe(r[iLect]); if (!datos.fechaLectura) sinFecha.push(nc); }
+        registros.push({ nc, datos, latitud: datos.latitud, longitud: datos.longitud, fechaLectura: datos.fechaLectura || '' });
+      }
+      if (registros.length > antes) porHoja.push([nombre, registros.length - antes]);
     }
-    // Solo se tocan los datos de lectura si el archivo trae esas columnas
-    const conLectura = idx.fLectura >= 0;
-    const datosLectura = r => conLectura ? { rutaLectura: r.rutaLectura, fechaLectura: r.fechaLectura } : {};
-    const datosForma = r => idx.forma >= 0 ? { forma: r.forma } : {};
-    if (!registros.length) throw new Error('No encontré órdenes con NC.');
+    if (!porHoja.length) throw new Error(vistos.size ? 'No encontré órdenes con NC.' : 'No encontré la columna NC o Contrato, o no trae órdenes.');
 
     // Traer las órdenes existentes para saber cuáles ya están (por NC)
     const snap = await db.collection(COLECCION).get();
@@ -1126,67 +1125,69 @@ async function importarRuta(file, otro) {
     const una = (k, a, b) => (k === 1 ? a : b);
     const trabajadas = actualizar.filter(r => ['hecha', 'aprobada', 'ya_cambiado'].includes(existentesPorNC.get(r.nc).estadoCampo)).map(r => r.nc);
     const bloqueadas = registros.filter(r => enLectura(r.fechaLectura)).map(r => r.nc);
-    const sinFecha = conLectura ? registros.filter(r => !r.fechaLectura).map(r => r.nc) : [];
+    const sinMedidor = registros.filter(r => !r.datos.medidor && !existentesPorNC.get(r.nc)?.medidor).map(r => r.nc);
+    let padron = new Set();
+    try { padron = await padronAmi(true); } catch {}
+    const enPadron = nuevos.filter(r => padron.has(r.nc)).map(r => r.nc);
+    if (!v.abierta) return;
     const sinPunto = nuevos.filter(r => !puntoDe(r.latitud, r.longitud)).map(r => r.nc);
     const refs = nuevos.map(() => db.collection(COLECCION).doc());   // fijas: si hay que reintentar no se duplican
 
     // Para qué fecha es la ruta (permite cargar hoy una ruta del sábado sin
-    // que se marque como arrastrada). Por defecto: mañana.
+    // que se marque como arrastrada). Por defecto: mañana. 'sin' = listado de
+    // pendientes que no es de un solo día: sin fechaRuta, nunca sale arrastrada.
     const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return claveDiaAMI(d); };
     let clave = dia(1);
     const fecha = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clave); return m ? new Date(+m[1], +m[2] - 1, +m[3], 6, 0, 0) : null; };
-    const textoBoton = () => { const d = fecha(); return !d ? 'Elige el día' : nuevos.length ? `Cargar para el ${d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'short' })}` : `Actualizar ${actualizar.length}`; };
+    const textoBoton = () => { const d = fecha(); return !nuevos.length ? `Actualizar ${actualizar.length}` : clave === 'sin' ? `Cargar ${nuevos.length} sin día fijo` : !d ? 'Elige el día' : `Cargar para el ${d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'short' })}`; };
     v.mostrar({
       arriba: !nuevos.length ? '' : `<div class="cp-campo"><b>¿De qué día es esta ruta?</b>
-        <div class="cp-ops"><button type="button" data-dia="${dia(0)}">Hoy</button><button type="button" data-dia="${dia(1)}">Mañana</button></div>
-        <input class="form-input" type="date" aria-label="Día de la ruta" value="${clave}"/></div>`,
+        <div class="cp-ops"><button type="button" data-dia="${dia(0)}">Hoy</button><button type="button" data-dia="${dia(1)}">Mañana</button><button type="button" data-dia="sin">Sin día fijo</button></div>
+        <input class="form-input" type="date" aria-label="Día de la ruta" value="${clave}"/><small></small></div>`,
       total: nuevos.length,
       unidad: una(nuevos.length, 'orden nueva', 'órdenes nuevas'),
       sub: nuevos.length ? 'Entran sin pareja: se asignan en el mapa' : 'Todas las del archivo ya estaban en AMI',
       puntos: nuevos.map(r => puntoDe(r.latitud, r.longitud, enLectura(r.fechaLectura) ? '#94a3b8' : '#22c55e')).filter(Boolean),
       leyenda: [['#22c55e', 'Nuevas'], ...(nuevos.some(r => enLectura(r.fechaLectura)) ? [['#94a3b8', 'En lectura hoy']] : [])],
       filas: [
+        ...(porHoja.length > 1 ? porHoja.map(([h, n]) => ({ n, txt: `De la hoja "${h}"` })) : []),
         actualizar.length && { n: actualizar.length, txt: 'Ya estaban: se actualizan sus datos', sub: 'Conservan su día de ruta, estado y pareja', color: '#60a5fa' },
         bloqueadas.length && { n: bloqueadas.length, txt: 'Bloqueadas hoy por lectura' },
       ].filter(Boolean),
       revisar: [
         { n: trabajadas.length, txt: una(trabajadas.length, 'ya está trabajada: no vuelve a salir pendiente', 'ya están trabajadas: no vuelven a salir pendientes'), lista: trabajadas },
         { n: sinPunto.length, txt: una(sinPunto.length, 'nueva sin coordenadas: no sale en el mapa', 'nuevas sin coordenadas: no salen en el mapa'), lista: sinPunto },
+        { n: enPadron.length, txt: una(enPadron.length, 'nueva está en "ya cambiados": no le sale al técnico', 'nuevas están en "ya cambiados": no les salen a los técnicos'), lista: enPadron },
+        { n: sinMedidor.length, txt: 'sin número de medidor', lista: sinMedidor },
         { n: sinFecha.length, txt: 'sin fecha de lectura válida: no se bloquean', lista: sinFecha },
+        { n: conLectura ? 0 : 1, sinNumero: true, txt: 'El archivo no trae fecha de lectura: ninguna se bloquea por lectura' },
         { n: repetidos.length, txt: una(repetidos.length, 'NC repetido en el archivo: se carga una vez', 'NC repetidos en el archivo: se cargan una vez'), lista: repetidos },
       ],
       alPintar: ({ cuerpo, boton }) => {
         const inp = cuerpo.querySelector('input[type="date"]'), ops = cuerpo.querySelectorAll('[data-dia]');
-        const pintar = () => { ops.forEach(b => { b.classList.toggle('on', b.dataset.dia === clave); b.setAttribute('aria-pressed', b.dataset.dia === clave); }); boton(textoBoton(), !!fecha()); };
-        ops.forEach(b => { b.onclick = () => { clave = inp.value = b.dataset.dia; pintar(); }; });
+        const pintar = () => {
+          ops.forEach(b => { b.classList.toggle('on', b.dataset.dia === clave); b.setAttribute('aria-pressed', b.dataset.dia === clave); });
+          if (inp) { inp.hidden = clave === 'sin'; cuerpo.querySelector('.cp-campo small').textContent = clave === 'sin' ? 'Para un listado de pendientes que se trabaja en varios días: no salen como arrastradas.' : 'Lo que no se haga ese día sale después como arrastrado.'; }
+          boton(textoBoton(), !nuevos.length || clave === 'sin' || !!fecha());
+        };
+        ops.forEach(b => { b.onclick = () => { clave = b.dataset.dia; if (clave !== 'sin') inp.value = clave; pintar(); }; });
         if (inp) inp.oninput = () => { clave = inp.value; pintar(); };
         pintar();
       },
       boton: textoBoton(),
       alCargar: async avance => {
         const ahora = firebase.firestore.Timestamp.now();
-        const fechaRutaTs = firebase.firestore.Timestamp.fromDate(fecha());
+        const f = fecha();
+        const deDia = clave === 'sin' || !f ? { fechaRuta: null, sinDia: true } : { fechaRuta: firebase.firestore.Timestamp.fromDate(f) };
         await guardarLotes(db, [
           ...nuevos.map((r, k) => b => b.set(refs[k], {
-            nc: r.nc, nombre: r.nombre, cliente: r.nombre,
-            direccion: r.direccion, ds: r.ds, medidor: r.medidor,
-            latitud: r.latitud, longitud: r.longitud,
-            ...datosLectura(r), ...datosForma(r),
-            pareja: null, estadoCampo: null,
-            fechaRuta: fechaRutaTs, importadaEn: ahora,
+            nombre: '', cliente: '', direccion: '', ds: '', medidor: '', latitud: '', longitud: '',
+            ...r.datos, nc: r.nc, pareja: null, estadoCampo: null, ...deDia, importadaEn: ahora,
           })),
           // Existentes (conservando fechaRuta y estado). Solo lo que trae el
           // archivo: una columna que no viene (por ejemplo DS en el Excel de
           // clientes con fecha de lectura) no borra el dato.
-          ...actualizar.map(r => {
-            const upd = { ...datosLectura(r), ...datosForma(r) };
-            if (idx.nombre >= 0) { upd.nombre = r.nombre; upd.cliente = r.nombre; }
-            if (idx.direccion >= 0) upd.direccion = r.direccion;
-            if (idx.ds >= 0) upd.ds = r.ds;
-            if (idx.medidor >= 0) upd.medidor = r.medidor;
-            if (idx.lat >= 0 && idx.lng >= 0) { upd.latitud = r.latitud; upd.longitud = r.longitud; }
-            return Object.keys(upd).length ? b => b.update(db.collection(COLECCION).doc(existentesPorNC.get(r.nc).id), upd) : null;
-          }).filter(Boolean),
+          ...actualizar.filter(r => Object.keys(r.datos).length).map(r => b => b.update(db.collection(COLECCION).doc(existentesPorNC.get(r.nc).id), r.datos)),
         ], avance);
         toast(`Ruta cargada: ${nuevos.length} nuevas, ${actualizar.length} actualizadas`, 'ok');
         await despuesDeCargar();

@@ -991,14 +991,16 @@ function verOrden(id) {
     ] })}
     <div class="panel-scroll-info">
     <div class="hoja-corta" data-clave="${escapeHtml(o.id)}">
-      ${placa({ numero: serie, detalle: [resto, o.marca] })}
+      ${placa({ numero: serie, detalle: [resto, o.marca, o.modelo] })}
+      ${o.medidorInstalar || o.programacion ? aviso(`<b>Instalar</b>: ${[o.medidorInstalar ? 'medidor ' + o.medidorInstalar : '', o.programacion].filter(Boolean).map(escapeHtml).join(' · ')}`) : ''}
       ${lugar({ direccion: o.direccion, detalle: [dist], lat: o.latitud, lng: o.longitud })}
     </div><!-- fin hoja-corta -->
     <div class="hoja-mas">
       ${bloqueada ? aviso(`<b>Bloqueada por lectura.</b> ${fechasLect} El técnico no puede marcarla estos días.`) : ''}
       ${o.motivoVisita ? aviso(`<b>Motivo de visita</b>: ${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}`, 'warn') : ''}
       ${lista([
-        ['DS', o.ds || o.dsct], ['Ruta del', o.fechaRuta ? fechaCorta(o.fechaRuta) : ''], ['Observación', o.observacion],
+        ['Forma', o.forma], ['Bidireccional', o.bidireccional ? 'Sí' : ''],
+        ['Municipio', o.municipio], ['DS', o.ds || o.dsct], ['Ruta del', o.fechaRuta ? fechaCorta(o.fechaRuta) : ''], ['Observación', o.observacion],
         ['Teléfono', telefono(o.telefono)],
         ...(hecha ? [['Marcó', o.hechaPor], ['Cuadrilla', cuadrilla], ['Cuándo', cuando(aFecha(o.fechaHecha))], ['Confirmó', o.estadoCampo === 'aprobada' ? o.aprobadoPor : '']] : []),
       ])}

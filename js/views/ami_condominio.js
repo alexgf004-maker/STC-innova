@@ -429,8 +429,8 @@ async function asignar(ordenes, pareja, destinoTxt) {
 async function eliminarEdificio(ordenes, edif) {
   const lista = ordenes || [];
   if (!lista.length) return;
-  const deRuta = lista.filter(o => o.fechaRuta);
-  const borrar = lista.filter(o => !o.fechaRuta);
+  const deRuta = lista.filter(o => o.fechaRuta || o.sinDia);
+  const borrar = lista.filter(o => !o.fechaRuta && !o.sinDia);
   const conTrabajo = borrar.filter(o => o.estadoCampo).length;
   const msg = [
     `Vas a eliminar la carga del edificio "${edif}".`,

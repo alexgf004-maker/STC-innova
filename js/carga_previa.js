@@ -152,6 +152,14 @@ export async function leerHoja(file, { matriz = false, hoja = null } = {}) {
   return filas;
 }
 
+/** Todas las hojas con datos: [{ nombre, filas }] (filas como arreglos). */
+export async function leerHojas(file) {
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const hojas = wb.SheetNames.map(nombre => ({ nombre, filas: XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, defval: '' }) })).filter(h => h.filas.length);
+  if (!hojas.length) throw new Error('El archivo está vacío.');
+  return hojas;
+}
+
 /** Escribe en lotes de 400. ops: [batch => …] */
 export async function guardarLotes(db, ops, avance) {
   for (let i = 0; i < ops.length; i += 400) {

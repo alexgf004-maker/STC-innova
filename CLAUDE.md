@@ -419,7 +419,10 @@ salen dos necesidades reales del negocio:
     como "arrastrada" si es de un día anterior y sigue sin hacer). Al subir
     una ruta con anticipación (ej. viernes para el sábado), el admin puede
     elegir la fecha real de esa ruta para que no cuente como arrastrada
-    antes de tiempo.
+    antes de tiempo. "Sin día fijo" (`sinDia: true`, sin `fechaRuta`) es para un
+    listado de pendientes que se trabaja en varios días: nunca sale arrastrada.
+    El importador lee todas las hojas con NC/Contrato (listado DELSUR:
+    "Residencial" y "Forma S", con Serial, Transformador, Medidor a Instalar…).
   - **Puntos ya cambiados por error**: como varias parejas trabajan zonas
     contiguas, a veces mandan a un técnico a un punto que otra pareja (o
     una campaña anterior) ya resolvió. El asistente lleva un registro
