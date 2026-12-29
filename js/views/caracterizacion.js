@@ -17,7 +17,8 @@
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { leer } from '../vivo.js';
-import { toast, escapeHtml, hoyLocal } from '../ui.js';
+import { toast, escapeHtml, hoyLocal, guardarConEspera } from '../ui.js';
+import { abrirCarga } from '../carga_previa.js';
 import { META_CARACT, cargarMetas, metasListas } from '../metas.js';
 import { esConsultaTransformadores } from '../transformadores.js';
 import { xlsxListo } from '../libs.js';
@@ -97,7 +98,8 @@ function puntoDesdePadron(nc) {
 }
 
 // ── Importar el Excel del día de DELSUR ──
-// Devuelve { ordenes, avisos } sin guardar todavía (para previsualizar).
+// Devuelve { ordenes, avisos, choques } sin guardar todavía (para previsualizar).
+// avisos: listas de NC por tipo (titFuera, supFuera, repetidas).
 // ── Detección de UPR ──
 // 1) Si el Excel trae una columna con "UPR" en el nombre, manda esa.
 // 2) Si no viene esa columna, se aplica la regla: sin suplentes = UPR.
@@ -126,7 +128,8 @@ function detectarUPR(row, tieneSup1, tieneSup2) {
 function construirOrdenesDesdeExcel(rows) {
   // rows: array de objetos (sheet_to_json con headers de la hoja "Información Clientes")
   const ordenes = [];
-  const avisos = [];
+  const avisos = { titFuera: [], supFuera: [], repetidas: [] };
+  const vistos = new Set();
 
   for (const r of rows) {
     // SOLO las filas marcadas "Titular" en la columna Categoria son órdenes.
@@ -137,6 +140,9 @@ function construirOrdenesDesdeExcel(rows) {
     // Aceptar variantes de encabezado
     const ncTit = String(r['ID_Sorteado'] ?? r['Contrato'] ?? r['NC'] ?? '').trim();
     if (!ncTit) continue;
+    // El mismo titular dos veces en el archivo es una sola orden (vale la primera)
+    if (vistos.has(ncTit)) { avisos.repetidas.push(ncTit); continue; }
+    vistos.add(ncTit);
 
     const idSup1 = String(r['ID_Suplente1'] ?? r['ID_Suplente 1'] ?? '').trim();
     const idSup2 = String(r['ID_Suplente2'] ?? r['ID_Suplente 2'] ?? '').trim();
@@ -157,17 +163,17 @@ function construirOrdenesDesdeExcel(rows) {
         encontrado: false,
         tieneCoord: lat != null && lng != null,
       };
-      avisos.push(`Titular ${ncTit} no estaba en el padrón (se usó la info del archivo del día).`);
+      avisos.titFuera.push(ncTit);
     }
 
     const sup1 = idSup1 ? puntoDesdePadron(idSup1) : null;
     const sup2 = idSup2 ? puntoDesdePadron(idSup2) : null;
 
     if (idSup1 && (!sup1 || !sup1.encontrado)) {
-      avisos.push(`Suplente 1 (${idSup1}) del titular ${ncTit} no está en el padrón — la orden queda sin ese suplente.`);
+      avisos.supFuera.push(`Suplente 1 (${idSup1}) de ${ncTit}`);
     }
     if (idSup2 && (!sup2 || !sup2.encontrado)) {
-      avisos.push(`Suplente 2 (${idSup2}) del titular ${ncTit} no está en el padrón — la orden queda sin ese suplente.`);
+      avisos.supFuera.push(`Suplente 2 (${idSup2}) de ${ncTit}`);
     }
 
     const s1ok = !!(sup1 && sup1.encontrado);
@@ -204,21 +210,22 @@ function construirOrdenesDesdeExcel(rows) {
   return { ordenes, avisos, choques };
 }
 
+// Coordenada del Excel: vacía o 0 es "sin ubicación" (antes una celda vacía
+// quedaba como 0 y la orden caía en medio del mar). Acepta coma decimal.
 function num(v) {
-  const n = Number(v);
-  return isNaN(n) ? null : n;
+  return numeroONull(v) || null;
 }
 
 // ── Guardar las órdenes del día en Firestore ──
 // Las que no existen se crean. Las que YA existen (mismo NC titular) NO se
 // duplican ni se reinician: solo se les completan los datos informativos que
 // pudieran faltar (tarifa, esUPR). Su estado, pareja y visitas quedan intactos.
-async function guardarOrdenes(ordenes) {
-  const existSnap = await db.collection('caracterizacion_ordenes').get();
+// planOrdenes lo usa también la vista previa: así el número es el que se carga.
+function planOrdenes(ordenes, existentes) {
   const porNC = new Map();
-  existSnap.docs.forEach(d => {
-    const nc = String(d.data().ncTitular ?? '').trim();
-    if (nc) porNC.set(nc, { id: d.id, data: d.data() });
+  existentes.forEach(e => {
+    const nc = String(e.data.ncTitular ?? '').trim();
+    if (nc) porNC.set(nc, e);
   });
 
   const nuevas = ordenes.filter(o => !porNC.has(o.ncTitular));
@@ -234,6 +241,12 @@ async function guardarOrdenes(ordenes) {
     if (prev.data.uprFuente !== o.uprFuente) cambios.uprFuente = o.uprFuente || '';
     if (Object.keys(cambios).length) aActualizar.push({ id: prev.id, cambios });
   }
+  return { nuevas, aActualizar };
+}
+
+async function guardarOrdenes(ordenes) {
+  const existSnap = await db.collection('caracterizacion_ordenes').get();
+  const { nuevas, aActualizar } = planOrdenes(ordenes, existSnap.docs.map(d => ({ id: d.id, data: d.data() })));
 
   let batch = db.batch();
   let count = 0;
@@ -250,7 +263,7 @@ async function guardarOrdenes(ordenes) {
   }
 
   if (count > 0) commits.push(batch.commit());
-  await Promise.all(commits);
+  if (commits.length) await guardarConEspera(Promise.all(commits), 15000);
 
   const omitidas = ordenes.length - nuevas.length - aActualizar.length;
   return { creadas: nuevas.length, actualizadas: aActualizar.length, omitidas };
@@ -304,7 +317,6 @@ export async function init(container, session) {
       </div>
       <div id="crc-busqueda"></div>
 
-      <div id="crc-estado"></div>
       <div id="crc-resumen"></div>
       <div id="crc-lista"></div>
 
@@ -356,9 +368,10 @@ export async function init(container, session) {
     container.querySelector('#crc-a-bdth').onclick = () => { cerrarHoja(); fileComp.click(); };
     container.querySelector('#crc-a-excel').onclick = () => { cerrarHoja(); abrirDescargaExcel(); };
     container.querySelector('#crc-a-excel-ret').onclick = () => { cerrarHoja(); descargarExcelRetiros(); };
-    fileInput.onchange = (e) => manejarArchivo(e.target.files[0]);
-    fileComp.onchange = (e) => manejarComplemento(e.target.files[0]);
-    fileRet.onchange = (e) => manejarArchivoRetiro(e.target.files[0]);
+    // Se vacía el campo al leerlo: así se puede volver a elegir el mismo archivo
+    [[fileInput, manejarArchivo], [fileComp, manejarComplemento], [fileRet, manejarArchivoRetiro]].forEach(([inp, fn]) => {
+      inp.onchange = () => { const f = inp.files[0]; inp.value = ''; if (f) fn(f, () => inp.click()); };
+    });
     cargarPadron().catch(()=>{});
   }
 
@@ -596,7 +609,6 @@ function setPestana(tab) {
   if (inp) inp.value = '';
   const busq = container_.querySelector('#crc-busqueda');
   if (busq) busq.innerHTML = '';
-  container_.querySelector('#crc-estado').innerHTML = '';
   render();
 }
 
@@ -1215,75 +1227,76 @@ async function confirmarLoteCrc(i, directa = null, retForzado = null) {
   }
 }
 
-async function manejarArchivo(file) {
-  if (!file) return;
-  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  const est = container_.querySelector('#crc-estado');
-  est.innerHTML = `<div style="text-align:center;padding:16px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Procesando…</div></div>`;
+// Lee la primera hoja (o la que coincida) de un Excel como lista de filas
+async function filasDeExcel(file, hojaRe) {
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const hoja = (hojaRe && wb.SheetNames.find(n => hojaRe.test(n))) || wb.SheetNames[0];
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[hoja], { defval: '' });
+  if (!rows.length) throw new Error('El archivo está vacío.');
+  return rows;
+}
+const plural = (n, uno, varios) => (n === 1 ? uno : varios);
+const conPunto = p => p && p.lat != null && p.lng != null;
+const avisoPadron = () => ({ n: padronFallo_ ? 1 : 0, grave: true, sinNumero: true, txt: 'No se pudo leer el padrón base. Cancela y vuelve a intentarlo con buena señal, o faltarán datos.' });
 
+async function manejarArchivo(file, otro) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
+  const v = abrirCarga({ etiqueta: 'Instalaciones', titulo: 'Cargar órdenes del día', archivo: file.name, otro });
   try {
     await cargarPadron();
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
     // Preferir la hoja "Información Clientes"; si no, la primera
-    const hoja = wb.SheetNames.find(n => /informaci/i.test(n)) || wb.SheetNames[0];
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[hoja], { defval: '' });
-    if (!rows.length) { est.innerHTML = `<div style="color:#ef4444;font-size:12px">El archivo está vacío.</div>`; return; }
-
-    const { ordenes, avisos, choques } = construirOrdenesDesdeExcel(rows);
-    mostrarPrevisualizacion(ordenes, avisos, choques);
-  } catch (err) {
-    est.innerHTML = `<div style="color:#ef4444;font-size:12px">Error: ${err.message}</div>`;
-  }
+    const { ordenes, avisos, choques } = construirOrdenesDesdeExcel(await filasDeExcel(file, /informaci/i));
+    if (!ordenes.length) throw new Error('No encontré titulares. La columna del cliente debe llamarse ID_Sorteado, Contrato o NC.');
+    ordenes_ = await leerColeccion('caracterizacion_ordenes'); datosListos_ = true;
+    if (!v.abierta) return;
+    const { nuevas, aActualizar } = planOrdenes(ordenes, ordenes_.map(o => ({ id: o.id, data: o })));
+    const completas = nuevas.filter(o => o.suplente1 && o.suplente2).length;
+    const upr = nuevas.filter(o => o.esUPR).length;
+    const iguales = ordenes.length - nuevas.length - aActualizar.length;
+    const sinPunto = nuevas.filter(o => !conPunto(o.titular)).map(o => o.ncTitular);
+    const son = new Set(nuevas.map(o => o.ncTitular));
+    const titFuera = avisos.titFuera.filter(nc => son.has(nc));
+    v.mostrar({
+      total: nuevas.length,
+      unidad: plural(nuevas.length, 'orden nueva', 'órdenes nuevas'),
+      sub: nuevas.length ? 'Entran sin pareja: se asignan en el mapa' : 'Todas las del archivo ya estaban cargadas',
+      puntos: nuevas.filter(o => conPunto(o.titular)).map(o => ({ lat: o.titular.lat, lng: o.titular.lng, color: o.esUPR ? '#38bdf8' : '#22c55e' })),
+      leyenda: [['#22c55e', 'Nuevas'], ...(upr ? [['#38bdf8', 'UPR']] : [])],
+      filas: [
+        nuevas.length && { n: completas, txt: 'Con titular y 2 suplentes', color: '#22c55e' },
+        upr && { n: upr, txt: plural(upr, 'Punto UPR', 'Puntos UPR'), color: '#38bdf8' },
+        aActualizar.length && { n: aActualizar.length, txt: 'Ya estaban: se actualiza su tarifa', sub: 'Su estado, pareja y visitas no se tocan' },
+        iguales && { n: iguales, txt: 'Ya estaban cargadas', sub: 'Se quedan como están' },
+      ].filter(Boolean),
+      revisar: [
+        avisoPadron(),
+        { n: choques.length, grave: true, txt: plural(choques.length, 'cliente es titular y también suplente', 'clientes son titulares y también suplentes'), lista: choques },
+        { n: sinPunto.length, txt: 'sin ubicación: no salen en el mapa', lista: sinPunto },
+        { n: avisos.supFuera.length, txt: plural(avisos.supFuera.length, 'suplente no está en el padrón: la orden queda sin él', 'suplentes no están en el padrón: esas órdenes quedan sin ellos'), lista: avisos.supFuera },
+        { n: titFuera.length, txt: plural(titFuera.length, 'titular no está en el padrón: se usan los datos del archivo', 'titulares no están en el padrón: se usan los datos del archivo'), lista: titFuera },
+        { n: avisos.repetidas.length, txt: plural(avisos.repetidas.length, 'NC repetido en el archivo: se carga una vez', 'NC repetidos en el archivo: se cargan una vez'), lista: avisos.repetidas },
+      ],
+      boton: nuevas.length ? `Cargar ${nuevas.length} ${plural(nuevas.length, 'orden', 'órdenes')}` : aActualizar.length ? `Actualizar ${aActualizar.length}` : '',
+      alCargar: async () => {
+        const { creadas, actualizadas, omitidas } = await guardarOrdenes(ordenes);
+        const partes = [];
+        if (creadas) partes.push(`${creadas} cargadas`);
+        if (actualizadas) partes.push(`${actualizadas} actualizadas`);
+        if (omitidas) partes.push(`${omitidas} sin cambios`);
+        toast(partes.length ? partes.join(' · ') : 'Sin cambios que aplicar', 'ok');
+        await alTerminarCarga('instalacion', cargarOrdenes);
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
-function mostrarPrevisualizacion(ordenes, avisos, choques = []) {
-  const est = container_.querySelector('#crc-estado');
-  const conTres = ordenes.filter(o => o.suplente1 && o.suplente2).length;
-  const cantUPR = ordenes.filter(o => o.esUPR).length;
-  const sinCoordTit = ordenes.filter(o => !o.titular.tieneCoord).length;
-
-  est.innerHTML = `
-    <div style="background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px">
-      <div style="font-size:15px;font-weight:800;margin-bottom:10px">${ordenes.length} órdenes listas para cargar</div>
-      <div class="flex-col gap-4" style="font-size:12px">
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Con titular + 2 suplentes</span><span style="font-weight:700;color:#22c55e">${conTres}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Titulares sin ubicación</span><span style="font-weight:700;color:${sinCoordTit?'#fbbf24':'var(--text-4)'}">${sinCoordTit}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Puntos UPR</span><span style="font-weight:700;color:${cantUPR?'#38bdf8':'var(--text-4)'}">${cantUPR}</span></div>
-      </div>
-    </div>
-    ${choques.length ? `
-      <div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.35);border-radius:10px;padding:12px;margin-bottom:12px">
-        <div style="font-size:11px;font-weight:800;color:#f87171;margin-bottom:4px">${choques.length} choque${choques.length>1?'s':''}: un cliente es titular Y suplente</div>
-        <div style="font-size:10px;color:var(--text-4);margin-bottom:8px">Revisa estos casos. Puedes cargar igual y ajustar después, o corregir el Excel de DELSUR.</div>
-        <div style="font-size:10px;color:var(--text-3);max-height:140px;overflow-y:auto;line-height:1.6">${choques.slice(0,50).map(c=>`• ${c}`).join('<br>')}${choques.length>50?`<br>… y ${choques.length-50} más`:''}</div>
-      </div>` : ''}
-    ${avisos.length ? `
-      <div style="background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:12px;margin-bottom:12px">
-        <div style="font-size:11px;font-weight:700;color:#fbbf24;margin-bottom:6px">${avisos.length} aviso${avisos.length>1?'s':''}</div>
-        <div style="font-size:10px;color:var(--text-3);max-height:120px;overflow-y:auto;line-height:1.6">${avisos.slice(0,40).map(a=>`• ${a}`).join('<br>')}${avisos.length>40?`<br>… y ${avisos.length-40} más`:''}</div>
-      </div>` : ''}
-    <button class="btn-primary full" id="crc-confirmar"><span id="crc-confirmar-lbl">Confirmar y cargar ${ordenes.length} órdenes</span></button>`;
-
-  container_.querySelector('#crc-confirmar').onclick = async () => {
-    const btn = container_.querySelector('#crc-confirmar');
-    btn.disabled = true;
-    container_.querySelector('#crc-confirmar-lbl').textContent = 'Guardando…';
-    try {
-      const { creadas, actualizadas, omitidas } = await guardarOrdenes(ordenes);
-      const partes = [];
-      if (creadas) partes.push(`${creadas} cargadas`);
-      if (actualizadas) partes.push(`${actualizadas} actualizadas`);
-      if (omitidas) partes.push(`${omitidas} sin cambios`);
-      toast(partes.length ? partes.join(' · ') : 'Sin cambios que aplicar', 'ok');
-      est.innerHTML = '';
-      await cargarOrdenes();
-    } catch (err) {
-      btn.disabled = false;
-      container_.querySelector('#crc-confirmar-lbl').textContent = 'Reintentar';
-      toast('Error al guardar: ' + err.message, 'error');
-    }
-  };
+// Después de cargar: la pestaña de lo que se acaba de subir, con los datos nuevos
+async function alTerminarCarga(tab, recargar) {
+  if (!container_?.isConnected) return;
+  await recargar();
+  if (tab === 'retiro') filtroRet_ = 'porretirar'; else filtroInst_ = 'porhacer';
+  parejaF_ = 'todas';
+  setPestana(tab);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1490,25 +1503,14 @@ function completarPunto(punto, info) {
   return cambio ? nuevo : null;
 }
 
-async function manejarComplemento(file) {
-  if (!file) return;
+async function manejarComplemento(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  const est = container_.querySelector('#crc-estado');
-  est.innerHTML = `<div style="text-align:center;padding:20px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Leyendo el complemento…</div></div>`;
-
+  const v = abrirCarga({ etiqueta: 'BDTH', titulo: 'Completar datos', archivo: file.name, otro });
   try {
     if (!ordenes_.length) throw new Error('Primero carga las órdenes del día.');
 
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const hoja = wb.SheetNames[0];
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[hoja], { defval: '' });
-    if (!rows.length) throw new Error('El archivo está vacío.');
-
-    const { mapa, cols } = construirMapaComplemento(rows);
-    if (!mapa) {
-      throw new Error('No encontré la columna del NC. Debe llamarse Contrato, NC o ID.');
-    }
+    const { mapa, cols } = construirMapaComplemento(await filasDeExcel(file));
+    if (!mapa) throw new Error('No encontré la columna del NC. Debe llamarse Contrato, NC o ID.');
     if (!cols.nombre && !cols.direccion && !cols.ds && !cols.medidor) {
       throw new Error('El archivo no trae Nombre, Dirección, DS ni Medidor.');
     }
@@ -1535,68 +1537,34 @@ async function manejarComplemento(file) {
     }
 
     const sinUsar = mapa.size - ncsUsados.size;
-    mostrarPrevisualizacionComplemento(cambios, mapa.size, sinUsar, cols);
-
-  } catch (err) {
-    est.innerHTML = `<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:10px;padding:14px;font-size:12px;color:#f87171">${err.message}</div>`;
-  } finally {
-    const inp = container_.querySelector('#crc-file-comp');
-    if (inp) inp.value = '';
-  }
-}
-
-function mostrarPrevisualizacionComplemento(cambios, totalArchivo, sinUsar, cols) {
-  const est = container_.querySelector('#crc-estado');
-  const titulares = cambios.filter(c => c.detalles.includes('titular')).length;
-  const suplentes = cambios.reduce((s, c) => s + c.detalles.filter(d => d !== 'titular').length, 0);
-  const campos = ['nombre','direccion','ds','medidor'].filter(k => cols[k]);
-
-  if (!cambios.length) {
-    est.innerHTML = `
-      <div style="background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:14px;font-size:12px;color:#fbbf24">
-        El archivo tiene ${totalArchivo} registros, pero ninguno coincide con las órdenes cargadas (o ya estaban completas).
-      </div>`;
-    return;
-  }
-
-  est.innerHTML = `
-    <div style="background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px">
-      <div style="font-size:15px;font-weight:800;margin-bottom:10px">${cambios.length} órdenes se completarán</div>
-      <div class="flex-col gap-4" style="font-size:12px">
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Titulares a completar</span><span style="font-weight:700;color:#38bdf8">${titulares}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Suplentes a completar</span><span style="font-weight:700;color:${suplentes?'#a78bfa':'var(--text-4)'}">${suplentes}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Registros del archivo sin usar</span><span style="font-weight:700;color:var(--text-4)">${sinUsar}</span></div>
-      </div>
-      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:10px;color:var(--text-4)">
-        Campos que trae el archivo: ${campos.join(', ')}
-      </div>
-    </div>
-    <button class="btn-primary full" id="crc-comp-confirmar"><span id="crc-comp-lbl">Aplicar a ${cambios.length} órdenes</span></button>`;
-
-  container_.querySelector('#crc-comp-confirmar').onclick = async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    container_.querySelector('#crc-comp-lbl').textContent = 'Aplicando…';
-    try {
-      let batch = db.batch();
-      let count = 0;
-      const commits = [];
-      for (const c of cambios) {
-        batch.update(db.collection('caracterizacion_ordenes').doc(c.id), c.patch);
-        if (++count === 499) { commits.push(batch.commit()); batch = db.batch(); count = 0; }
-      }
-      if (count > 0) commits.push(batch.commit());
-      await Promise.all(commits);
-
-      est.innerHTML = '';
-      toast(`${cambios.length} órdenes completadas`, 'ok');
-      await cargarOrdenes();
-    } catch (err) {
-      btn.disabled = false;
-      container_.querySelector('#crc-comp-lbl').textContent = 'Reintentar';
-      toast('Error al aplicar: ' + err.message, 'error');
-    }
-  };
+    if (!v.abierta) return;
+    const titulares = cambios.filter(c => c.detalles.includes('titular')).length;
+    const suplentes = cambios.reduce((n, c) => n + c.detalles.filter(d => d !== 'titular').length, 0);
+    const NOMBRES = { nombre: 'nombre', direccion: 'dirección', ds: 'DS', medidor: 'medidor' };
+    v.mostrar({
+      total: cambios.length,
+      unidad: plural(cambios.length, 'orden se completa', 'órdenes se completan'),
+      sub: cambios.length ? `Con ${Object.keys(NOMBRES).filter(k => cols[k]).map(k => NOMBRES[k]).join(', ')}` : 'Ninguna coincide con las cargadas, o ya estaban completas',
+      filas: [
+        cambios.length && { n: titulares, txt: plural(titulares, 'Titular', 'Titulares') },
+        suplentes && { n: suplentes, txt: plural(suplentes, 'Suplente', 'Suplentes') },
+        { n: sinUsar, txt: 'Del archivo, sin usar', sub: 'No están en las órdenes cargadas o ya estaban iguales' },
+      ].filter(Boolean),
+      boton: cambios.length ? `Completar ${cambios.length}` : '',
+      alCargar: async () => {
+        let batch = db.batch(), count = 0;
+        const commits = [];
+        for (const c of cambios) {
+          batch.update(db.collection('caracterizacion_ordenes').doc(c.id), c.patch);
+          if (++count === 499) { commits.push(batch.commit()); batch = db.batch(); count = 0; }
+        }
+        if (count > 0) commits.push(batch.commit());
+        await guardarConEspera(Promise.all(commits), 15000);
+        toast(`${cambios.length} ${plural(cambios.length, 'orden completada', 'órdenes completadas')}`, 'ok');
+        await cargarOrdenes();
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1645,27 +1613,21 @@ function numeroONull(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-async function manejarArchivoRetiro(file) {
-  if (!file) return;
+async function manejarArchivoRetiro(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  const est = container_.querySelector('#crc-estado');
-  est.innerHTML = `<div style="text-align:center;padding:20px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Leyendo el archivo de retiros…</div></div>`;
-
+  const v = abrirCarga({ etiqueta: 'Retiros', titulo: 'Subir retiros', archivo: file.name, otro });
   try {
-    await cargarPadron().catch(()=>{});
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-    if (!rows.length) throw new Error('El archivo está vacío.');
-
+    await cargarPadron();
+    const rows = await filasDeExcel(file);
     const cols = mapearColumnasRetiro(rows);
     if (!cols.nc) throw new Error('No encontré la columna del NC.');
 
-    const nuevos = [];
-    const sinCoord = [];
+    const nuevos = [], repetidos = [], vistos = new Set();
     for (const r of rows) {
       const nc = String(r[cols.nc] ?? '').trim();
       if (!nc) continue;
+      if (vistos.has(nc)) { repetidos.push(nc); continue; }   // repetido en el archivo: una sola vez
+      vistos.add(nc);
 
       // Datos del archivo, con respaldo al padrón para lo que falte
       const base = padron_ && padron_[nc] ? padron_[nc] : {};
@@ -1675,10 +1637,10 @@ async function manejarArchivoRetiro(file) {
       const medidor   = String(r[cols.medidor]   ?? '').trim() || base.medidor   || '';
       let lat = cols.lat ? numeroONull(r[cols.lat]) : null;
       let lng = cols.lng ? numeroONull(r[cols.lng]) : null;
-      if (lat == null || lng == null) {
+      if (!lat || !lng) {
+        lat = lng = null;
         if (base.lat != null && base.lng != null) { lat = base.lat; lng = base.lng; }
       }
-      if (lat == null || lng == null) sinCoord.push(nc);
 
       nuevos.push({
         nc, nombre, direccion, ds, medidor, lat, lng,
@@ -1689,55 +1651,40 @@ async function manejarArchivoRetiro(file) {
     }
 
     if (!nuevos.length) throw new Error('No se encontraron filas con NC válido.');
-    previsualizarRetiros(nuevos, sinCoord);
-  } catch (err) {
-    est.innerHTML = `<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:10px;padding:14px;font-size:12px;color:#f87171">${err.message}</div>`;
-  } finally {
-    const inp = container_.querySelector('#crc-file-retiro');
-    if (inp) inp.value = '';
-  }
-}
-
-function previsualizarRetiros(nuevos, sinCoord) {
-  const est = container_.querySelector('#crc-estado');
-  const existentesNC = new Set(retiros_.map(r => r.nc));
-  const aCrear = nuevos.filter(n => !existentesNC.has(n.nc));
-  const yaExisten = nuevos.length - aCrear.length;
-
-  est.innerHTML = `
-    <div style="background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px">
-      <div style="font-size:15px;font-weight:800;margin-bottom:10px">${aCrear.length} retiros a cargar</div>
-      <div class="flex-col gap-4" style="font-size:12px">
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Nuevos</span><span style="font-weight:700;color:#f59e0b">${aCrear.length}</span></div>
-        ${yaExisten ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Ya estaban cargados</span><span style="font-weight:700;color:var(--text-4)">${yaExisten}</span></div>` : ''}
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Sin coordenadas</span><span style="font-weight:700;color:${sinCoord.length?'#fbbf24':'var(--text-4)'}">${sinCoord.length}</span></div>
-      </div>
-      ${sinCoord.length ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:10px;color:var(--text-4)">Los que no tienen coordenadas (ni en el archivo ni en el padrón) no aparecerán en el mapa, pero sí en la lista.</div>` : ''}
-    </div>
-    ${aCrear.length ? `<button class="btn-primary full" id="crc-ret-confirmar" style="border-color:rgba(245,158,11,.4);color:#f59e0b;background:rgba(245,158,11,.1)"><span id="crc-ret-lbl">Cargar ${aCrear.length} retiros</span></button>` : ''}`;
-
-  const btn = est.querySelector('#crc-ret-confirmar');
-  if (btn) btn.onclick = async () => {
-    btn.disabled = true;
-    est.querySelector('#crc-ret-lbl').textContent = 'Guardando…';
-    try {
-      let batch = db.batch(), count = 0; const commits = [];
-      for (const r of aCrear) {
-        const ref = db.collection('caracterizacion_retiros').doc();
-        batch.set(ref, { ...r, cargadoEn: firebase.firestore.Timestamp.now() });
-        if (++count === 499) { commits.push(batch.commit()); batch = db.batch(); count = 0; }
-      }
-      if (count > 0) commits.push(batch.commit());
-      await Promise.all(commits);
-      est.innerHTML = '';
-      toast(`${aCrear.length} retiros cargados`, 'ok');
-      await cargarRetiros();
-    } catch (err) {
-      btn.disabled = false;
-      est.querySelector('#crc-ret-lbl').textContent = 'Reintentar';
-      toast('Error al guardar: ' + err.message, 'error');
-    }
-  };
+    retiros_ = await leerColeccion('caracterizacion_retiros');
+    if (!v.abierta) return;
+    const faltantes = ya => { const s = new Set(ya.map(r => String(r.nc ?? '').trim())); return nuevos.filter(n => !s.has(n.nc)); };
+    const aCrear = faltantes(retiros_);
+    const yaExisten = nuevos.length - aCrear.length;
+    const sinPunto = aCrear.filter(r => !conPunto(r)).map(r => r.nc);
+    v.mostrar({
+      total: aCrear.length,
+      unidad: plural(aCrear.length, 'retiro nuevo', 'retiros nuevos'),
+      sub: aCrear.length ? 'Entran sin pareja: se asignan en el mapa' : 'Todos los del archivo ya estaban cargados',
+      puntos: aCrear.filter(conPunto).map(r => ({ lat: r.lat, lng: r.lng, color: '#f59e0b' })),
+      leyenda: [['#f59e0b', 'Retiros']],
+      filas: yaExisten ? [{ n: yaExisten, txt: 'Ya estaban cargados', sub: 'Se quedan como están' }] : [],
+      revisar: [
+        avisoPadron(),
+        { n: sinPunto.length, txt: 'sin ubicación: salen en la lista, pero no en el mapa', lista: sinPunto },
+        { n: repetidos.length, txt: plural(repetidos.length, 'NC repetido en el archivo: se carga una vez', 'NC repetidos en el archivo: se cargan una vez'), lista: repetidos },
+      ],
+      boton: aCrear.length ? `Cargar ${aCrear.length} ${plural(aCrear.length, 'retiro', 'retiros')}` : '',
+      alCargar: async () => {
+        // Se vuelve a leer al guardar: por si alguien más los subió mientras
+        const lista = faltantes((await db.collection('caracterizacion_retiros').get()).docs.map(d => d.data()));
+        let batch = db.batch(), count = 0; const commits = [];
+        for (const r of lista) {
+          batch.set(db.collection('caracterizacion_retiros').doc(), { ...r, cargadoEn: firebase.firestore.Timestamp.now() });
+          if (++count === 499) { commits.push(batch.commit()); batch = db.batch(); count = 0; }
+        }
+        if (count > 0) commits.push(batch.commit());
+        if (commits.length) await guardarConEspera(Promise.all(commits), 15000);
+        toast(lista.length ? `${lista.length} ${plural(lista.length, 'retiro cargado', 'retiros cargados')}` : 'Ya estaban todos cargados', 'ok');
+        await alTerminarCarga('retiro', cargarRetiros);
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 function renderResumenRetiros() { render(); }

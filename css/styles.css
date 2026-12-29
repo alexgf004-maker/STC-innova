@@ -5104,3 +5104,24 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .filter-chip.active, .select-chip.active { background: color-mix(in srgb, var(--tema-acento) 15%, transparent); border-color: color-mix(in srgb, var(--tema-acento) 40%, transparent); color: var(--tema-acento); }
 .zona-preview-box { background: color-mix(in srgb, var(--tema-acento) 9%, transparent); border-color: color-mix(in srgb, var(--tema-acento) 24%, transparent); }
 .zona-preview-num { color: var(--tema-acento); }
+/* Vista previa al subir un Excel (js/carga_previa.js) */
+.cp-espera { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 44px 0; font-size: 14px; color: var(--text-3); }
+.cp-total { display: flex; align-items: center; gap: 14px; margin: 2px 0 14px; }
+.cp-total > b { font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--tema-acento); }
+.cp-total span { display: block; font-size: 16px; font-weight: 600; color: var(--text); }
+.cp-total small, .cp-filas small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--text-3); }
+.cp-mapa { height: 210px; background: var(--glass-in); }
+.cp-filas { margin-bottom: 12px; padding: 2px 14px; border-radius: 16px; border: 1px solid var(--border); background: rgba(var(--w),.045); }
+.cp-filas > div { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.cp-filas > div + div { border-top: 1px solid var(--border); }
+.cp-filas > div > b { min-width: 40px; text-align: right; font-size: 19px; font-weight: 700; }
+.cp-filas span { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
+.imp-rev.cp-mal { background: color-mix(in srgb, var(--crit) 10%, transparent); border-color: color-mix(in srgb, var(--crit) 34%, transparent); }
+.cp-det { padding: 6px 0; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.cp-det b { color: var(--text); }
+.cp-det summary { cursor: pointer; }
+.cp-det > div { max-height: 130px; overflow-y: auto; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(var(--w),.05); font-size: 12px; line-height: 1.6; color: var(--text-3); overflow-wrap: anywhere; }
+.cp-nota { margin: 4px 0 6px; }
+.cp-fallo { margin-bottom: 10px; font-size: 13px; text-align: center; color: var(--crit); }
+#hoja-carga .hj-btn.dos:not(:only-child) { flex: 0 1 38%; }
+@media (min-width: 768px) { .cp-mapa { height: 260px; } }

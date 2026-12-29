@@ -398,6 +398,11 @@ avance del día y las listas, pero `condosPorConfirmar()` (ami.js) los suma en e
 Panel, el filtro "Por confirmar" y la hoja (ahí, por edificio), porque Áreas e
 Inicio cuentan todo `ami_ordenes` y tiene que salir el mismo número.
 
+**Caracterización, subir Excel** (instalaciones, retiros y BDTH): la vista previa
+es una ventana (`js/carga_previa.js`), nunca dentro de la página. El número grande
+son los que de verdad se crean (`planOrdenes` / `faltantes`); los NC repetidos en el
+archivo se cargan una vez y una coordenada vacía es "sin ubicación", no 0.
+
 **AMI es distinto a Cambios en el origen del trabajo**: en Cambios, DELSUR
 da el listado completo y el equipo decide qué trabajar cuando quiere. En
 AMI, DELSUR manda una RUTA DIARIA (~30 puntos) que se espera terminar ESE
