@@ -399,7 +399,8 @@ Panel, el filtro "Por confirmar" y la hoja (ahí, por edificio), porque Áreas e
 Inicio cuentan todo `ami_ordenes` y tiene que salir el mismo número.
 
 **Caracterización, subir Excel** (instalaciones, retiros y BDTH): la vista previa
-es una ventana (`js/carga_previa.js`), nunca dentro de la página. El número grande
+es una ventana (`js/carga_previa.js`), nunca dentro de la página. El importador
+de Factibilidades usa las mismas piezas (total, mapa, filas, revisar). El número grande
 son los que de verdad se crean (`planOrdenes` / `faltantes`); los NC repetidos en el
 archivo se cargan una vez y una coordenada vacía es "sin ubicación", no 0.
 

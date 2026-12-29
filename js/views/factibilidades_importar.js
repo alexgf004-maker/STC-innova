@@ -46,6 +46,8 @@
 import { db } from '../firebase.js';
 import { toast, escapeHtml as esc } from '../ui.js';
 import { cabezaHoja } from '../hoja.js';
+import { totalHtml, mapaHtml, filasHtml, revisarHtml, pintarMapa } from '../carga_previa.js';
+import { mejorarSelects } from '../selector.js';
 import { COL_ORDENES, COL_CONFIG } from '../factibilidades_comun.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { cargarIndiceUbicaciones, ubicarPorCodigos, motivoSinUbicar } from '../ubicaciones.js';
@@ -260,6 +262,7 @@ async function armarPlan(filas) {
     porCodigo: Object.fromEntries(codigos.map(c => [c, filas.filter(f => f.codigoTecnico === c).length])),
     sinCodigo: filas.filter(f => !f.codigoTecnico).length,
     fechasEstimadas, sinFecha: filas.filter(f => !f.fechaLiberacion).length,
+    sinPunto: aUbicar.filter(f => !porPadron.has(f.numeroOrden)).map(f => f.numeroOrden),
   };
 }
 
@@ -317,30 +320,43 @@ function hoja() {
     sh.className = 'sheet-backdrop';
     sh.id = ID;
     sh.innerHTML = `<div class="sheet hj">${cabezaHoja({ etiqueta: 'Factibilidades', titulo: 'Importar Excel' })}
-      <div class="sheet-body" id="fbi-cuerpo"></div></div>`;
-    sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-cerrar]')) sh.classList.remove('open'); });
+      <div class="sheet-body" id="fbi-cuerpo"></div>
+      <div class="hj-pie" id="fbi-pie" style="display:none"><div class="hj-par">
+        <button type="button" class="hj-btn dos" data-cerrar>Cancelar</button>
+        <button type="button" class="hj-btn" id="fbi-ok"><span id="fbi-ok-lbl">Importar</span></button></div></div></div>`;
+    sh.addEventListener('click', e => { if (!guardando_ && (e.target === sh || e.target.closest('[data-cerrar]'))) cerrar(); });
     document.body.appendChild(sh);
   }
   return sh;
 }
 
+// guardando_: mientras se escribe no se puede cerrar. lectura_: si se cancela o se
+// elige otro archivo a medio leer, el resultado del anterior se descarta.
+let mapa_ = null, guardando_ = false, lectura_ = 0;
+function quitarMapa() { if (mapa_) { try { mapa_.remove(); } catch {} mapa_ = null; } }
+function cerrar() { lectura_++; plan_ = null; quitarMapa(); document.getElementById(ID)?.classList.remove('open'); }
+const verPie = si => { document.getElementById('fbi-pie').style.display = si ? '' : 'none'; };
+const espera = txt => `<div class="cp-espera"><div class="spinner"></div><span>${txt}</span></div>`;
+// Con archivo elegido, el cuadro grande para elegirlo se quita (se cambia arriba)
+const verZona = si => { document.getElementById('fbi-elegir').style.display = si ? '' : 'none'; };
+
 export function abrirImportar(session, tecnicos) {
+  if (guardando_) return;
   session_ = session;
   tecnicos_ = [...(tecnicos || [])].sort((a, b) => String(a.displayName).localeCompare(String(b.displayName), 'es'));
   filas_ = []; plan_ = null; modo_ = 'reemplazar';
   const sh = hoja();
   sh.querySelector('#fbi-cuerpo').innerHTML = `
-    <div style="font-size:12px;color:var(--text-4);margin-bottom:14px;line-height:1.6">
-      Excel de DELSUR (Orden, Aviso, Población, Distrito, Calle…). Reemplaza el mapa: lo cerrado se conserva, las órdenes que ya están no se duplican y lo reasignado a mano se respeta.
-    </div>
-    <div class="import-dropzone" id="fbi-zona">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="32" height="32" style="color:var(--text-4)"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <p>Toca para seleccionar el Excel</p><span>.xlsx · .xls</span>
+    <div id="fbi-elegir">
+      <div class="import-dropzone" id="fbi-zona">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="32" height="32"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <p>Elegir el Excel de DELSUR</p><span>Antes de guardar ves cómo queda el mapa</span>
+      </div>
     </div>
     <input type="file" id="fbi-archivo" accept=".xlsx,.xlsm,.xls" style="display:none"/>
-    <div id="fbi-plan"></div>
     <div id="fbi-error" class="form-error"></div>
-    <button class="hj-btn" id="fbi-ok" style="display:none"><span id="fbi-ok-lbl">Importar</span></button>`;
+    <div id="fbi-plan"></div>`;
+  quitarMapa(); verPie(false);
   const inp = sh.querySelector('#fbi-archivo');
   sh.querySelector('#fbi-zona').onclick = () => inp.click();
   inp.onchange = () => { const f = inp.files[0]; inp.value = ''; if (f) cargarArchivo(f); };
@@ -356,22 +372,27 @@ function error(msg) {
 
 async function cargarArchivo(file) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  error('');
+  const mia = ++lectura_;
+  error(''); quitarMapa(); plan_ = null;
   archivo_ = file.name;
   const plan = document.getElementById('fbi-plan');
-  plan.innerHTML = '<div class="import-info-box"><div class="import-info-label">Leyendo, comparando y buscando ubicaciones…</div></div>';
-  document.getElementById('fbi-ok').style.display = 'none';
+  verZona(false); verPie(false);
+  plan.innerHTML = espera('Leyendo, comparando y buscando ubicaciones…');
   try {
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
     const r = leerExcel(rows);
-    if (r.error) { plan.innerHTML = ''; error(r.error); return; }
+    if (mia !== lectura_) return;
+    if (r.error) { plan.innerHTML = ''; verZona(true); error(r.error); return; }
     filas_ = r.filas;
-    plan_ = await armarPlan(filas_);
+    const nuevo = await armarPlan(filas_);
+    if (mia !== lectura_) return;
+    plan_ = nuevo;
     plan_.repetidas = r.repetidas;
     pintarPlan();
   } catch (e) {
-    plan.innerHTML = '';
+    if (mia !== lectura_) return;
+    plan.innerHTML = ''; verZona(true);
     error('No se pudo leer el archivo: ' + e.message);
   }
 }
@@ -386,14 +407,14 @@ const MOTIVO_FALLO = {
 };
 function avisoPadrones(p) {
   const f = p.fallos || {};
-  const linea = (txt, color = '#fbbf24') => `<div style="font-size:11.5px;color:${color};margin-top:6px">${txt}</div>`;
+  const linea = (txt, mal) => `<div class="imp-rev ${mal ? 'cp-mal' : ''}">${txt}</div>`;
   const motivo = x => MOTIVO_FALLO[x.error] || `error al leerlo (${esc(x.detalle || 'desconocido')})`;
   const partes = [];
-  if (f.ubicaciones) partes.push(linea(`No se pudo leer el padrón de ubicaciones: ${motivo(f.ubicaciones)}. Estas órdenes se buscaron solo en Caracterización y Contiguos.`, '#f87171'));
+  if (f.ubicaciones) partes.push(linea(`No se pudo leer el padrón de ubicaciones: ${motivo(f.ubicaciones)}. Estas órdenes se buscaron solo en Caracterización y Contiguos.`, true));
   else if (p.sinPadronUbic) partes.push(linea('Todavía no está el padrón de ubicaciones: súbelo en el menú, Padrones de clientes. Por ahora solo se busca en Caracterización y Contiguos.'));
   const otros = Object.keys(f).filter(k => k !== 'ubicaciones');
-  if (otros.length) partes.push(linea(`Tampoco se pudo leer: ${otros.map(k => `${NOMBRE_PADRON[k]} (${motivo(f[k])})`).join(' · ')}.`, '#f87171'));
-  if (Object.keys(f).length) partes.push(`<a href="#" id="fbi-reintentar" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#60a5fa">Volver a intentar</a>`);
+  if (otros.length) partes.push(linea(`Tampoco se pudo leer: ${otros.map(k => `${NOMBRE_PADRON[k]} (${motivo(f[k])})`).join(' · ')}.`, true));
+  if (Object.keys(f).length) partes.push(`<a href="#" id="fbi-reintentar" class="fbi-lnk">Volver a intentar</a>`);
   return partes.join('');
 }
 
@@ -401,28 +422,27 @@ function avisoPadrones(p) {
 // sin perder el modo ni los técnicos elegidos.
 async function reintentarPlan(e) {
   e?.preventDefault();
+  const mia = ++lectura_;
   const elegidos = { ...mapeo_ }, repetidas = plan_?.repetidas;
   const plan = document.getElementById('fbi-plan');
-  plan.innerHTML = '<div class="import-info-box"><div class="import-info-label">Buscando ubicaciones otra vez…</div></div>';
-  document.getElementById('fbi-ok').style.display = 'none';
+  quitarMapa(); verPie(false);
+  plan.innerHTML = espera('Buscando ubicaciones otra vez…');
   try {
-    plan_ = await armarPlan(filas_);
+    const nuevo = await armarPlan(filas_);
+    if (mia !== lectura_) return;
+    plan_ = nuevo;
     plan_.repetidas = repetidas;
     Object.assign(mapeo_, elegidos);
     pintarPlan();
   } catch (er) {
-    plan.innerHTML = '';
+    if (mia !== lectura_) return;
+    plan.innerHTML = ''; verZona(true);
     error('No se pudo volver a comparar: ' + er.message);
   }
 }
 
 function pintarPlan() {
   const p = plan_;
-  const fila = (n, txt, sub, color) => `
-    <div style="display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border)">
-      <div style="min-width:42px;text-align:right;font-size:18px;font-weight:600;color:${color}">${n}</div>
-      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">${txt}</div>${sub ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${sub}</div>` : ''}</div>
-    </div>`;
   const fuera = cod => { const id = mapeo_[cod]; return id && !tecnicos_.some(t => t.id === id) ? todosTecs_.find(t => t.id === id) || null : null; };
   const tecOpc = cod => { const sel = mapeo_[cod], f = fuera(cod);
     return `<option value="">Sin asignar</option>`
@@ -431,42 +451,62 @@ function pintarPlan() {
   const reemplazar = modo_ === 'reemplazar';
   const siguen = p.existentes.length - p.reactivar - p.cerradasEnArchivo;
   const qAsig = p.quitar.filter(o => o.asignadoUid).length, qVisita = p.quitar.filter(o => o.estado === 'visita').length;
+  const una = (k, a, b) => (k === 1 ? a : b);
+  // Mapa: nuevas en verde, las que siguen en azul y las que salen en rojo
+  const puntoDe = f => f._coord || p.porPadron.get(f.numeroOrden);
+  const puntos = [], pon = (lat, lng, color) => { if (Number(lat) && Number(lng)) puntos.push({ lat: Number(lat), lng: Number(lng), color }); };
+  if (reemplazar) p.quitar.forEach(o => pon(o.latitud, o.longitud, '#ef4444'));
+  p.existentes.forEach(({ f, o }) => { if (o.estado === 'cerrada') return; const u = !o.coordCorregida && puntoDe(f); u ? pon(u.lat, u.lng, '#60a5fa') : pon(o.latitud, o.longitud, '#60a5fa'); });
+  p.nuevas.forEach(f => { const u = puntoDe(f); if (u) pon(u.lat, u.lng, '#22c55e'); });
+  const hay = c => puntos.some(x => x.color === c);
+  const ubicadas = p.conCoordArchivo + p.porPadron.size;
+  const deDonde = [p.conCoordArchivo && `${p.conCoordArchivo} con las coordenadas del archivo`, ...Object.entries(p.porFuente).map(([f, k]) => `${k} por ${f}`)].filter(Boolean).join(' · ');
+  const sinTec = p.codigos.filter(c => !mapeo_[c]);
+  const cuerpo = document.getElementById('fbi-cuerpo'), arriba = cuerpo.scrollTop;
+  quitarMapa();
   document.getElementById('fbi-plan').innerHTML = `
-    <div style="font-size:11px;color:var(--text-4);margin:10px 0 6px">${esc(archivo_)} · ${filas_.length} órdenes</div>
-    <div style="display:flex;gap:6px;margin-bottom:6px">
-      <button class="cm-est ${reemplazar ? 'active' : ''}" data-modo="reemplazar" style="flex:1">Reemplazar mapa</button>
-      <button class="cm-est ${reemplazar ? '' : 'active'}" data-modo="agregar" style="flex:1">Solo agregar y actualizar</button>
+    <div class="fbi-arch"><span>${esc(archivo_)}</span><small>${n(filas_.length)} ${una(filas_.length, 'orden', 'órdenes')}</small><button type="button" id="fbi-otro">Cambiar</button></div>
+    <div class="fbi-modo" role="group" aria-label="Qué hacer con el mapa">
+      <button type="button" class="${reemplazar ? 'on' : ''}" aria-pressed="${reemplazar}" data-modo="reemplazar">Reemplazar mapa</button>
+      <button type="button" class="${reemplazar ? '' : 'on'}" aria-pressed="${!reemplazar}" data-modo="agregar">Solo agregar</button>
     </div>
-    ${fila(p.nuevas.length, 'Órdenes nuevas', 'Entran abiertas, con la fecha de liberación del Excel', 'var(--fb-light, #f472b6)')}
-    ${fila(siguen, 'Siguen en el mapa', 'Se actualizan sus datos; estado, resultado y reasignaciones manuales se respetan', '#60a5fa')}
-    ${p.reactivar ? fila(p.reactivar, 'Vuelven al mapa', 'Se habían quitado en una carga anterior y DELSUR las vuelve a mandar', '#a78bfa') : ''}
-    ${p.cerradasEnArchivo ? fila(p.cerradasEnArchivo, 'Ya cerradas', 'Se quedan como están (resultado e historial intactos)', '#22c55e') : ''}
-    <div style="${reemplazar ? '' : 'opacity:.4'}">${fila(p.quitar.length, 'Abiertas que ya no vienen', reemplazar
-      ? `Salen del mapa y de las listas${qAsig ? ` · ${qAsig} estaban asignadas a un técnico` : ''}${qVisita ? ` · ${qVisita} con visita sin acceso` : ''}. No se borran: si vuelven en otra carga, se reactivan`
-      : 'Con "Solo agregar y actualizar" se quedan', '#f87171')}</div>
-    ${p.conservadas.length ? fila(p.conservadas.length, 'Devueltas por la oficina fuera del archivo', 'Se conservan', 'var(--text-3)') : ''}
-    ${p.fechasEstimadas ? fila(p.fechasEstimadas, 'Fecha calculada con los días transcurridos', 'No traen fecha, pero sí DíasTransc de DELSUR: con eso se calcula su fecha para el semáforo', '#a78bfa') : ''}
-    ${p.sinFecha ? fila(p.sinFecha, 'Sin fecha ni días transcurridos', 'Quedan grises, sin semáforo ni vencimiento. Si ya estaban en el mapa con fecha, la conservan', '#94a3b8') : ''}
-    ${p.conCoordArchivo ? fila(p.conCoordArchivo, 'Con coordenadas en el archivo', 'Ya tienen medidor: se ubican en su punto exacto (no se toca una ubicación corregida en el sitio)', '#22c55e') : ''}
-    ${p.aUbicar ? fila(p.porPadron.size, 'Ubicadas con el padrón', Object.entries(p.porFuente).map(([f, n]) => `${n} por ${esc(f)}`).join(' · ') || 'Ninguna referencia se encontró en los padrones', '#22c55e') : ''}
-    ${p.aUbicar - p.porPadron.size ? fila(p.aUbicar - p.porPadron.size, 'Sin encontrar en el padrón', textoMotivos(p.porMotivo) + (usarGoogle_ ? 'Se ubican por dirección con Google (muy aproximado).' : 'Entran sin punto nuevo en el mapa; el técnico fija la ubicación en el sitio.')
-      + (p.hayClave ? `<label style="display:flex;align-items:center;gap:8px;margin-top:6px;color:var(--text-2)"><input type="checkbox" id="fbi-google" ${usarGoogle_ ? 'checked' : ''}/> Ubicarlas por dirección con Google</label>`
-        : ' <a href="#" id="fbi-clave" style="color:#60a5fa">Poner clave de Google</a>'), '#fbbf24') : ''}
-    ${p.resumenPadron ? `<div style="font-size:11px;color:var(--text-4);margin-top:6px">Padrón de ubicaciones: ${n(p.resumenPadron.filas)} registros · con NC ${n(p.resumenPadron.nc)} · con medidor ${n(p.resumenPadron.md)} · con DS ${n(p.resumenPadron.ds)}</div>` : ''}
+    ${totalHtml(p.nuevas.length, una(p.nuevas.length, 'orden nueva', 'órdenes nuevas'), p.nuevas.length ? 'Entran abiertas, con la fecha del Excel' : 'Todas las del archivo ya estaban')}
+    ${mapaHtml(puntos, [['#22c55e', 'Nuevas'], ['#60a5fa', 'Siguen'], ['#ef4444', 'Salen']].filter(([c]) => hay(c)))}
+    ${filasHtml([
+      siguen > 0 && { n: siguen, txt: 'Siguen en el mapa', sub: 'Se actualizan sus datos. Lo ya hecho y lo reasignado a mano se respeta', color: '#60a5fa' },
+      p.quitar.length && { n: p.quitar.length, txt: reemplazar ? 'Salen del mapa' : 'Ya no vienen, pero se quedan', sub: reemplazar ? 'Estaban abiertas y ya no vienen. No se borran: si vuelven en otra carga, regresan' : 'Con "Solo agregar" no se quita nada', color: reemplazar ? '#f87171' : '' },
+      p.reactivar && { n: p.reactivar, txt: 'Vuelven al mapa', sub: 'Habían salido en una carga anterior', color: '#a78bfa' },
+      p.cerradasEnArchivo && { n: p.cerradasEnArchivo, txt: 'Ya cerradas', sub: 'Se quedan como están', color: '#22c55e' },
+      p.conservadas.length && { n: p.conservadas.length, txt: 'Devueltas al técnico', sub: 'No vienen en el archivo, pero se conservan' },
+      ubicadas && { n: ubicadas, txt: 'Con ubicación', sub: deDonde },
+    ].filter(Boolean))}
+    ${revisarHtml([
+      { n: reemplazar ? qAsig : 0, txt: `de las que salen ${una(qAsig, 'está asignada', 'están asignadas')} a un técnico` },
+      { n: reemplazar ? qVisita : 0, txt: `de las que salen ${una(qVisita, 'tiene', 'tienen')} visita sin acceso` },
+      { n: p.sinPunto.length, txt: `sin ubicación: ${textoMotivos(p.porMotivo) || 'no se encontraron en los padrones. '}${usarGoogle_ && p.hayClave ? 'Se buscan por dirección con Google (muy aproximado).' : 'El técnico fija el punto en el sitio.'}`, lista: p.sinPunto },
+      { n: p.fechasEstimadas, txt: 'no traen fecha: se calcula con los días transcurridos de DELSUR' },
+      { n: p.sinFecha, txt: 'sin fecha ni días transcurridos: quedan grises, sin semáforo' },
+      { n: p.sinCodigo, txt: 'sin usuario DELSUR: quedan sin asignar' },
+      { n: p.repetidas, txt: una(p.repetidas, 'repetida en el archivo: se toma la primera', 'repetidas en el archivo: se toma la primera') },
+    ])}
+    ${p.sinPunto.length ? (p.hayClave
+      ? `<label class="fbi-goo"><input type="checkbox" id="fbi-google" ${usarGoogle_ ? 'checked' : ''}/><span>Buscar las que no tienen ubicación por dirección, con Google</span></label>`
+      : '<a href="#" id="fbi-clave" class="fbi-lnk">Buscarlas por dirección: poner clave de Google</a>') : ''}
     ${p.aUbicar ? avisoPadrones(p) : ''}
-    ${p.repetidas ? `<div style="font-size:11px;color:var(--text-4);margin-top:6px">${p.repetidas} órdenes repetidas en el archivo (se toma la primera).</div>` : ''}
-    <div style="font-size:12px;font-weight:700;color:var(--text-2);margin:16px 0 4px">Asignar por usuario DELSUR</div>
-    <div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px">Se recuerda para la próxima. Después puedes reasignar orden por orden. "Sin asignar" no le quita las órdenes a quien ya las tiene: solo deja sin técnico las nuevas.</div>
-    ${p.codigos.length ? p.codigos.map(cod => `
-      <div style="display:flex;align-items:center;gap:10px;padding:7px 0">
-        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;font-family:monospace">${esc(cod)}</div><div style="font-size:11px;color:var(--text-3)">${p.porCodigo[cod]} órdenes</div></div>
-        <select class="form-input" data-cod="${esc(cod)}" style="max-width:56%;padding:8px 10px">${tecOpc(cod)}</select>
-      </div>
-      ${fuera(cod) ? `<div style="font-size:11px;color:#fbbf24;margin:-2px 0 6px;line-height:1.45">${esc(fuera(cod).displayName)} hoy no está en Factibilidades: se le conservan sus órdenes y las nuevas también van a su nombre. Si deben ir a otro técnico, elígelo aquí.</div>` : ''}`).join('') : '<div style="font-size:12px;color:var(--text-3)">El archivo no trae usuario responsable.</div>'}
-    ${p.sinCodigo ? `<div style="font-size:11.5px;color:#fbbf24;margin-top:6px">${p.sinCodigo} órdenes sin usuario responsable: quedan sin asignar.</div>` : ''}
-    ${!tecnicos_.length ? '<div style="font-size:11.5px;color:#fbbf24;margin-top:6px">No hay técnicos activos en Factibilidades: asígnalos en Usuarios para poder cruzarlos.</div>'
-      : '<div style="font-size:11.5px;color:var(--text-3);margin-top:6px">¿No aparece un técnico? Asígnale el área Factibilidades en Usuarios.</div>'}`;
-  document.querySelectorAll('#fbi-plan select[data-cod]').forEach(s => s.onchange = () => { mapeo_[s.dataset.cod] = s.value; });
+    ${p.resumenPadron ? `<div class="fbi-nota">Padrón de ubicaciones: ${n(p.resumenPadron.filas)} registros · ${n(p.resumenPadron.nc)} con NC · ${n(p.resumenPadron.md)} con medidor · ${n(p.resumenPadron.ds)} con DS</div>` : ''}
+    <div class="fbi-sec"><b>¿Quién hace cada una?</b><small>${p.codigos.length ? 'El técnico de cada usuario de DELSUR. Se recuerda para la próxima; "Sin asignar" no le quita órdenes a nadie.' : 'El archivo no trae usuario de DELSUR: entran sin asignar.'}</small></div>
+    ${p.codigos.length ? `<div class="fbi-cods">${p.codigos.map(cod => `
+      <div class="fbi-cod ${mapeo_[cod] ? '' : 'falta'}"><div><b>${esc(cod)}</b><small>${n(p.porCodigo[cod])} ${una(p.porCodigo[cod], 'orden', 'órdenes')}</small></div>
+        <select class="form-input" data-cod="${esc(cod)}" data-titulo="Técnico de ${esc(cod)}" data-con-vacia="1">${tecOpc(cod)}</select>
+        ${fuera(cod) ? `<p>${esc(fuera(cod).displayName)} hoy no está en Factibilidades: conserva sus órdenes y las nuevas también van a su nombre.</p>` : ''}
+      </div>`).join('')}</div>` : ''}
+    <div class="fbi-nota">${!tecnicos_.length ? 'No hay técnicos activos en Factibilidades: asígnalos en Usuarios.' : sinTec.length ? '¿No aparece un técnico? Asígnale el área Factibilidades en Usuarios.' : ''}</div>`;
+  const elMapa = document.querySelector('#fbi-plan .cp-mapa');
+  if (elMapa) mapa_ = pintarMapa(elMapa, puntos);
+  cuerpo.scrollTop = arriba;
+  mejorarSelects(document.getElementById('fbi-plan'));
+  document.getElementById('fbi-otro').onclick = () => document.getElementById('fbi-archivo').click();
+  document.querySelectorAll('#fbi-plan select[data-cod]').forEach(s => s.onchange = () => { mapeo_[s.dataset.cod] = s.value; s.closest('.fbi-cod').classList.toggle('falta', !s.value); });
   document.querySelectorAll('#fbi-plan [data-modo]').forEach(b => b.onclick = () => { modo_ = b.dataset.modo; pintarPlan(); });
   const reint = document.getElementById('fbi-reintentar');
   if (reint) reint.onclick = reintentarPlan;
@@ -481,7 +521,7 @@ function pintarPlan() {
     catch (er) { toast('No se pudo guardar la clave: ' + er.message, 'error'); }
   };
   const btn = document.getElementById('fbi-ok');
-  btn.style.display = '';
+  verPie(true);
   btn.disabled = !filas_.length;
   document.getElementById('fbi-ok-lbl').textContent = textoBoton();
 }
@@ -500,7 +540,8 @@ async function importar() {
   }
   const btn = document.getElementById('fbi-ok');
   const lbl = document.getElementById('fbi-ok-lbl');
-  btn.disabled = true;
+  const cancelar = document.querySelector('#fbi-pie [data-cerrar]');
+  btn.disabled = cancelar.disabled = guardando_ = true;
   error('');
   try {
     const ts = d => (d ? firebase.firestore.Timestamp.fromDate(d) : null);
@@ -596,7 +637,8 @@ async function importar() {
     // 4. Recordar el cruce usuario DELSUR -> técnico
     await db.collection(COL_CONFIG).doc('general').set({ codigosDelsur: mapeo_ }, { merge: true });
 
-    document.getElementById(ID).classList.remove('open');
+    guardando_ = false;
+    cerrar();
     const sinPunto = aUbicar.length - p.porPadron.size - geo.size;
     toast(`Factibilidades: ${p.nuevas.length} nuevas, ${p.existentes.length} actualizadas${quitarYa.length ? `, ${quitarYa.length} quitadas del mapa` : ''}${cerradasMientras ? ` (${cerradasMientras} se cerraron mientras tanto y no se tocaron)` : ''}${p.reactivar ? `, ${p.reactivar} de vuelta` : ''}`
       + (aUbicar.length ? ` · ${p.porPadron.size} ubicadas con el padrón` + (geo.size ? `, ${geo.size} por dirección` : '') + (sinPunto ? `, ${sinPunto} sin punto nuevo` : '') : ''), 'ok', 6000);
@@ -605,11 +647,11 @@ async function importar() {
     // El plan ya no sirve (parte se guardó): volver a presionar duplicaría
     // las nuevas. Hay que elegir el archivo otra vez para comparar de nuevo.
     plan_ = null;
+    quitarMapa(); verPie(false); verZona(true);
     document.getElementById('fbi-plan').innerHTML = '';
-    document.getElementById('fbi-ok').style.display = 'none';
     error('No se pudo importar: ' + e.message + '. Lo que alcanzó a guardarse queda. Vuelve a elegir el archivo: se compara otra vez y no se duplica nada.');
   } finally {
-    btn.disabled = false;
+    btn.disabled = cancelar.disabled = guardando_ = false;
     if (plan_) lbl.textContent = textoBoton();
   }
 }

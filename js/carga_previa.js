@@ -12,6 +12,9 @@
  * puntos:  [{ lat, lng, color }] (null = sin mapa) · leyenda: [[color, texto]]
  * revisar: [{ n, txt, lista, grave, sinNumero }]  (n = 0 no sale) lista = textos que se ven al tocarlo
  * Todos los textos se escapan aquí.
+ *
+ * Las piezas (totalHtml, mapaHtml, filasHtml, revisarHtml, pintarMapa) las usa
+ * también el importador de Factibilidades, que lleva más cosas en la ventana.
  */
 import { abrirHoja, cerrarHoja } from './hoja.js';
 import { escapeHtml } from './ui.js';
@@ -44,19 +47,8 @@ export function abrirCarga({ etiqueta, titulo, archivo, otro }) {
     },
     mostrar({ total, unidad, sub, filas = [], puntos = null, leyenda = [], revisar = [], nota = '', boton, alCargar }) {
       quitarMapa();
-      const ojo = revisar.filter(r => r.n);
       cuerpo.innerHTML = `
-        <div class="cp-total"><b>${num(total)}</b><div><span>${esc(unidad)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>
-        ${puntos && puntos.length ? `<div class="imp-mapa-caja"><div class="cp-mapa"></div>
-          <div class="imp-ley">${leyenda.map(([c, t]) => `<span><i style="background:${esc(c)}"></i>${esc(t)}</span>`).join('')}</div></div>` : ''}
-        ${filas.length ? `<div class="cp-filas">${filas.map(f => `
-          <div><b style="color:${esc(f.color || 'var(--text)')}">${num(f.n)}</b><div><span>${esc(f.txt)}</span>${f.sub ? `<small>${esc(f.sub)}</small>` : ''}</div></div>`).join('')}</div>` : ''}
-        ${ojo.length ? `<div class="imp-rev ${ojo.some(r => r.grave) ? 'cp-mal' : ''}"><b>Revisar antes de cargar</b>${ojo.map(r => {
-          const t = `${r.sinNumero ? '' : `<b>${num(r.n)}</b> `}${esc(r.txt)}`;
-          return r.lista && r.lista.length
-            ? `<details class="cp-det"><summary>${t}</summary><div>${r.lista.slice(0, MAX_LISTA).map(esc).join('<br>')}${r.lista.length > MAX_LISTA ? `<br>… y ${num(r.lista.length - MAX_LISTA)} más` : ''}</div></details>`
-            : `<div class="cp-det">${t}</div>`;
-        }).join('')}</div>` : ''}
+        ${totalHtml(total, unidad, sub)}${mapaHtml(puntos, leyenda)}${filasHtml(filas)}${revisarHtml(revisar)}
         ${nota ? `<p class="hj-ayuda cp-nota">${esc(nota)}</p>` : ''}`;
       pie.innerHTML = `<div class="hj-par"><button type="button" class="hj-btn dos" data-cerrar>${boton ? 'Cancelar' : 'Cerrar'}</button>${boton ? `<button type="button" class="hj-btn" data-cargar>${esc(boton)}</button>` : ''}</div>`;
       const el = cuerpo.querySelector('.cp-mapa');
@@ -85,7 +77,26 @@ export function abrirCarga({ etiqueta, titulo, archivo, otro }) {
   };
 }
 
-function pintarMapa(el, puntos) {
+export const totalHtml = (total, unidad, sub) => `<div class="cp-total"><b>${num(total)}</b><div><span>${esc(unidad)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`;
+
+export const mapaHtml = (puntos, leyenda) => (puntos && puntos.length ? `<div class="imp-mapa-caja"><div class="cp-mapa"></div>
+  <div class="imp-ley">${leyenda.map(([c, t]) => `<span><i style="background:${esc(c)}"></i>${esc(t)}</span>`).join('')}</div></div>` : '');
+
+export const filasHtml = filas => (filas.length ? `<div class="cp-filas">${filas.map(f => `
+  <div><b style="color:${esc(f.color || 'var(--text)')}">${num(f.n)}</b><div><span>${esc(f.txt)}</span>${f.sub ? `<small>${esc(f.sub)}</small>` : ''}</div></div>`).join('')}</div>` : '');
+
+export function revisarHtml(revisar) {
+  const ojo = revisar.filter(r => r.n);
+  return ojo.length ? `<div class="imp-rev ${ojo.some(r => r.grave) ? 'cp-mal' : ''}"><b>Revisar antes de cargar</b>${ojo.map(r => {
+    const t = `${r.sinNumero ? '' : `<b>${num(r.n)}</b> `}${esc(r.txt)}`;
+    return r.lista && r.lista.length
+      ? `<details class="cp-det"><summary>${t}</summary><div>${r.lista.slice(0, MAX_LISTA).map(esc).join('<br>')}${r.lista.length > MAX_LISTA ? `<br>… y ${num(r.lista.length - MAX_LISTA)} más` : ''}</div></details>`
+      : `<div class="cp-det">${t}</div>`;
+  }).join('')}</div>` : '';
+}
+
+/** Pinta los puntos [{ lat, lng, color }]; devuelve el mapa (quitarlo con .remove()) o null. */
+export function pintarMapa(el, puntos) {
   if (typeof L === 'undefined') { el.closest('.imp-mapa-caja').remove(); return null; }
   const m = L.map(el, { zoomControl: false, attributionControl: false, preferCanvas: true });
   L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20, errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }).addTo(m);
