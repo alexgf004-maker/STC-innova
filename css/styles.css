@@ -1275,13 +1275,6 @@ textarea.form-input {
 .import-dropzone:active { background: var(--glass); border-color: var(--cm-light); }
 .import-dropzone p { font-size: 13px; font-weight: 500; color: var(--text-2); }
 .import-dropzone span { font-size: 10px; color: var(--text-4); }
-.import-info-box {
-  background: var(--glass); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 16px; text-align: center;
-  margin-bottom: 12px;
-}
-.import-info-num   { font-size: 32px; font-weight: 800; color: var(--cm-light); }
-.import-info-label { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 
 /* Icon btn cm variant */
 .icon-btn.cm { color: var(--cm-light); border-color: var(--cm-border); background: var(--cm-glass); }
@@ -3985,8 +3978,6 @@ body:has(.ad-chip.sel) .ad-zona:hover { border-color: var(--tema-acento); }
 
 /* ── Importar Excel C "Vista en el mapa" (rediseño) ── */
 .imp-mapa-caja { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); margin: 0 0 10px; }
-#imp-mapa { height: 220px; background: var(--glass-in); }
-@media (min-width: 900px) { #imp-mapa { height: 300px; } }
 .imp-ley { position: absolute; left: 8px; bottom: 8px; z-index: 500; display: flex; gap: 6px; flex-wrap: wrap; }
 .imp-ley span { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; background: var(--sheet-bg); color: var(--text-2); border: 1px solid var(--border); }
 .imp-ley i { width: 8px; height: 8px; border-radius: 50%; }
@@ -5123,7 +5114,7 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .cp-det > div { max-height: 130px; overflow-y: auto; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(var(--w),.05); font-size: 12px; line-height: 1.6; color: var(--text-3); overflow-wrap: anywhere; }
 .cp-nota { margin: 4px 0 6px; }
 .cp-fallo { margin-bottom: 10px; font-size: 13px; text-align: center; color: var(--crit); }
-:is(#hoja-carga, #fbi-pie) .hj-btn.dos:not(:only-child) { flex: 0 1 38%; }
+:is(#hoja-carga, #hoja-azul, #fbi-pie) .hj-btn.dos:not(:only-child) { flex: 0 1 38%; }
 @media (min-width: 768px) { .cp-mapa { height: 260px; } }
 /* Importar en Factibilidades */
 #fbi-zona { margin: 4px 0 14px; padding: 38px 16px; border-radius: 20px; border-color: var(--border-md); color: var(--tema-acento); }
@@ -5132,9 +5123,9 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .fbi-arch span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-2); }
 .fbi-arch small { flex: 1; white-space: nowrap; font-size: 12.5px; color: var(--text-3); }
 .fbi-arch button { min-height: 36px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--border-md); background: rgba(var(--w),.06); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.fbi-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 16px; padding: 4px; border-radius: 16px; border: 1px solid var(--border); background: rgba(var(--w),.045); }
-.fbi-modo button { min-height: 42px; border: none; border-radius: 12px; background: none; color: var(--text-3); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.fbi-modo button.on { background: color-mix(in srgb, var(--tema-acento) 18%, transparent); color: var(--text); }
+.cp-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 16px; padding: 4px; border-radius: 16px; border: 1px solid var(--border); background: rgba(var(--w),.045); }
+.cp-modo button { min-height: 42px; border: none; border-radius: 12px; background: none; color: var(--text-3); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cp-modo button.on { background: color-mix(in srgb, var(--tema-acento) 18%, transparent); color: var(--text); }
 .fbi-goo { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 13.5px; line-height: 1.4; color: var(--text-2); cursor: pointer; }
 .fbi-goo input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--tema-acento); }
 .fbi-lnk { display: inline-block; margin: 0 0 12px; font-size: 13.5px; font-weight: 600; color: var(--tema-acento); }
@@ -5146,3 +5137,10 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .fbi-cod.falta { border-color: color-mix(in srgb, var(--warn-light) 45%, transparent); }
 .fbi-cod b { display: block; font-size: 15px; color: var(--text); overflow-wrap: anywhere; } .fbi-cod small { font-size: 12.5px; color: var(--text-3); }
 .fbi-cod p { grid-column: 1 / -1; margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-3); }
+.cp-campo { margin: 0 0 14px; }
+.cp-campo > b { display: block; margin-bottom: 8px; font-size: 15px; font-weight: 700; color: var(--text); }
+.cp-campo > small { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: var(--text-3); }
+.cp-campo > small.mal { color: var(--crit); }
+.cp-ops { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.cp-ops button { min-height: 42px; padding: 0 16px; border-radius: 13px; border: 1px solid var(--border-md); background: rgba(var(--w),.045); color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cp-ops button.on { border-color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 16%, transparent); color: var(--text); }

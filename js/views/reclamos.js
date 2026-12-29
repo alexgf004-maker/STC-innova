@@ -20,6 +20,7 @@ import { db } from '../firebase.js';
 import { toast, hoyLocal, guardarConEspera } from '../ui.js';
 import { leer } from '../vivo.js';
 import { xlsxListo } from '../libs.js';
+import { abrirCarga, elegirExcel, leerHoja, guardarLotes } from '../carga_previa.js';
 
 let container_ = null;
 let session_   = null;
@@ -52,7 +53,7 @@ export async function init(container, session) {
           <button class="icon-btn" id="rc-excel" title="Descargar historial en Excel">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </button>
-          <input type="file" id="rc-file" accept=".xlsx,.xls" style="display:none"/>` : `
+          ` : `
           <button class="icon-btn" id="rc-nueva" title="Registrar orden" style="background:var(--marca);border-color:transparent;color:#fff">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>`}
@@ -64,7 +65,6 @@ export async function init(container, session) {
         <input class="buscar-input" id="rc-buscar" type="text" placeholder="Buscar por WO, NC, cliente, censo…"/>
       </div>
 
-      <div id="rc-estado"></div>
       <div id="rc-rapido"></div>
       <div id="rc-resumen"></div>
       <div id="rc-lista"></div>
@@ -75,9 +75,7 @@ export async function init(container, session) {
 
   if (esAdmin_) {
     container.querySelector('#rc-excel').onclick = descargarExcel;
-    const file = container.querySelector('#rc-file');
-    container.querySelector('#rc-historico').onclick = () => file.click();
-    file.onchange = (e) => manejarHistorico(e.target.files[0]);
+    container.querySelector('#rc-historico').onclick = () => elegirExcel(manejarHistorico);
   } else {
     container.querySelector('#rc-nueva').onclick = () => abrirNueva();
     pintarRapido();
@@ -454,8 +452,9 @@ function fechaDeExcel(v) {
   if (v instanceof Date) return v;
   // Número serial de Excel
   if (typeof v === 'number') {
-    const epoch = new Date(Date.UTC(1899, 11, 30));
-    return new Date(epoch.getTime() + v * 86400000);
+    // En hora local: guardada en UTC, aquí se veía un día antes
+    const u = new Date(Date.UTC(1899, 11, 30) + Math.round(v * 86400000));
+    return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes());
   }
   const d = new Date(v);
   return isNaN(d.getTime()) ? null : d;
@@ -492,17 +491,12 @@ function cruzarTecnico(nombreExcel) {
   return null;
 }
 
-async function manejarHistorico(file) {
-  if (!file) return;
+async function manejarHistorico(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  const est = container_.querySelector('#rc-estado');
-  est.innerHTML = `<div style="text-align:center;padding:20px"><div class="spinner" style="margin:0 auto 8px"></div><div style="font-size:12px;color:var(--text-4)">Leyendo el histórico…</div></div>`;
+  const v = abrirCarga({ etiqueta: 'Reclamos SIGET', titulo: 'Cargar histórico', archivo: file.name, otro });
   try {
     await cargarUsuarios();
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-    if (!rows.length) throw new Error('El archivo está vacío.');
+    const rows = await leerHoja(file);
 
     const cols = mapearColsHist(rows);
     if (!cols.wo) throw new Error('No encontré la columna WO.');
@@ -521,13 +515,14 @@ async function manejarHistorico(file) {
     const nuevos = [];        // órdenes a crear
     const actualizar = [];    // órdenes existentes a completar/sobrescribir { id, datos }
     const sinTecnico = new Set();
-    let sinWO = 0;
+    let sinWO = 0, repetidas = 0;
+    const sinFecha = [], porOtraWO = [];
     const woEnArchivo = new Set();
 
     for (const r of rows) {
       const wo = String(r[cols.wo] ?? '').trim();
       if (!wo) { sinWO++; continue; }
-      if (woEnArchivo.has(wo)) continue;   // evitar duplicados dentro del mismo archivo
+      if (woEnArchivo.has(wo)) { repetidas++; continue; }   // evitar duplicados dentro del mismo archivo
       woEnArchivo.add(wo);
 
       const respNombre = cols.resp ? String(r[cols.resp] ?? '').trim() : '';
@@ -556,76 +551,48 @@ async function manejarHistorico(file) {
       // Cruce: ¿ya existe? primero por WO, luego por NC
       const existente = porWO.get(wo) || (nc ? porNC.get(nc) : null);
       if (existente) {
+        // Sin fecha en el archivo no se le cambia la que ya tenía
+        if (!fecha && existente.fecha) delete datos.fecha;
+        const woPrevia = String(existente.wo ?? '').trim();
+        if (woPrevia && woPrevia !== wo) porOtraWO.push(`NC ${nc}: WO ${woPrevia} pasa a ${wo}`);
         actualizar.push({ id: existente.id, datos });
       } else {
+        if (!fecha) sinFecha.push(wo);
         nuevos.push(datos);
       }
     }
 
-    previsualizarHistorico(nuevos, { actualizar, sinWO, sinTecnico: [...sinTecnico] });
-  } catch (err) {
-    est.innerHTML = `<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:10px;padding:14px;font-size:12px;color:#f87171">${err.message}</div>`;
-  } finally {
-    const inp = container_.querySelector('#rc-file');
-    if (inp) inp.value = '';
-  }
-}
-
-function previsualizarHistorico(nuevos, info) {
-  const est = container_.querySelector('#rc-estado');
-  const actualizar = info.actualizar || [];
-  const totalAcciones = nuevos.length + actualizar.length;
-
-  if (!totalAcciones) {
-    est.innerHTML = `<div style="background:var(--glass-in);border:1px solid var(--border);border-radius:10px;padding:14px;font-size:12px;color:var(--text-2)">No hay órdenes que cargar ni completar.</div>`;
-    return;
-  }
-  const conTec = nuevos.filter(n => n.tecnicoUid).length;
-  const sinCruce = nuevos.length - conTec;
-  const conCenso = nuevos.filter(n => n.censoCarga).length;
-
-  est.innerHTML = `
-    <div style="background:var(--glass);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px">
-      <div style="font-size:15px;font-weight:800;margin-bottom:10px">${totalAcciones} órdenes en el archivo</div>
-      <div class="flex-col gap-4" style="font-size:12px">
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Nuevas a crear</span><span style="font-weight:700;color:#22c55e">${nuevos.length}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Existentes a completar (el archivo manda)</span><span style="font-weight:700;color:${actualizar.length?'#38bdf8':'var(--text-4)'}">${actualizar.length}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Técnico enlazado (en nuevas)</span><span style="font-weight:700;color:#22c55e">${conTec}</span></div>
-        ${sinCruce ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Solo con nombre (sin enlazar)</span><span class="cm-pill warn">${sinCruce}</span></div>` : ''}
-        ${conCenso ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Con censo de carga</span><span style="font-weight:700;color:#34d399">${conCenso}</span></div>` : ''}
-        ${info.sinWO ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-3)">Filas sin WO (omitidas)</span><span style="font-weight:700;color:var(--text-4)">${info.sinWO}</span></div>` : ''}
-      </div>
-      ${info.sinTecnico.length ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:10px;color:var(--text-4)">Nombres que no cruzaron con un usuario (se guardan como texto): ${info.sinTecnico.map(escapar).join(', ')}</div>` : ''}
-    </div>
-    <button class="btn-primary full" id="rc-hist-confirmar" style=""><span id="rc-hist-lbl">Procesar ${totalAcciones} órdenes</span></button>`;
-
-  est.querySelector('#rc-hist-confirmar').onclick = async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    est.querySelector('#rc-hist-lbl').textContent = 'Guardando…';
-    try {
-      let batch = db.batch(), count = 0; const commits = [];
-      // Crear nuevas
-      for (const o of nuevos) {
-        const ref = db.collection('reclamos_siget').doc();
-        batch.set(ref, o);
-        if (++count === 450) { commits.push(batch.commit()); batch = db.batch(); count = 0; }
-      }
-      // Actualizar existentes (el archivo manda: sobrescribe con merge)
-      for (const it of actualizar) {
-        const ref = db.collection('reclamos_siget').doc(it.id);
-        batch.set(ref, it.datos, { merge: true });
-        if (++count === 450) { commits.push(batch.commit()); batch = db.batch(); count = 0; }
-      }
-      if (count > 0) commits.push(batch.commit());
-      await Promise.all(commits);
-      est.innerHTML = '';
-      toast(`${nuevos.length} creadas · ${actualizar.length} completadas`, 'ok');
-      await cargar();
-    } catch (err) {
-      btn.disabled = false;
-      est.querySelector('#rc-hist-lbl').textContent = 'Reintentar';
-      toast('Error al guardar: ' + err.message, 'error');
-    }
-  };
+    if (!v.abierta) return;
+    const conTec = nuevos.filter(x => x.tecnicoUid).length;
+    const conCenso = nuevos.filter(x => x.censoCarga).length;
+    const una = (k, a, b) => (k === 1 ? a : b);
+    const col = db.collection('reclamos_siget');
+    const refs = nuevos.map(() => col.doc());   // fijas: si hay que reintentar no se duplican
+    v.mostrar({
+      total: nuevos.length,
+      unidad: una(nuevos.length, 'orden nueva', 'órdenes nuevas'),
+      sub: nuevos.length ? 'Entran al historial' : 'Ninguna del archivo es nueva',
+      filas: [
+        actualizar.length && { n: actualizar.length, txt: 'Ya estaban: se completan', sub: 'Manda lo que trae el archivo', color: '#60a5fa' },
+        nuevos.length && { n: conTec, txt: 'Con su técnico', sub: 'El nombre coincide con un usuario de la app', color: '#22c55e' },
+        conCenso && { n: conCenso, txt: 'Con censo de carga' },
+      ].filter(Boolean),
+      revisar: [
+        { n: porOtraWO.length, grave: true, txt: una(porOtraWO.length, 'tiene el mismo NC pero otra WO: se reemplaza la que estaba', 'tienen el mismo NC pero otra WO: se reemplaza la que estaba'), lista: porOtraWO },
+        { n: sinTecnico.size, txt: una(sinTecnico.size, 'nombre no es de un usuario: se guarda solo como texto', 'nombres no son de un usuario: se guardan solo como texto'), lista: [...sinTecnico] },
+        { n: sinFecha.length, txt: 'sin fecha: quedan con la de hoy', lista: sinFecha },
+        { n: sinWO, txt: una(sinWO, 'fila sin WO: no se carga', 'filas sin WO: no se cargan') },
+        { n: repetidas, txt: una(repetidas, 'WO repetida en el archivo: se toma la primera', 'WO repetidas en el archivo: se toma la primera') },
+      ],
+      boton: nuevos.length ? `Cargar ${nuevos.length} ${una(nuevos.length, 'orden', 'órdenes')}` : actualizar.length ? `Completar ${actualizar.length}` : '',
+      alCargar: async avance => {
+        await guardarLotes(db, [
+          ...nuevos.map((o, k) => b => b.set(refs[k], o)),
+          ...actualizar.map(it => b => b.set(col.doc(it.id), it.datos, { merge: true })),
+        ], avance);
+        toast(`${nuevos.length} creadas · ${actualizar.length} completadas`, 'ok');
+        if (container_?.isConnected) await cargar();
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }

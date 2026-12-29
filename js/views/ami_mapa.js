@@ -25,6 +25,7 @@ import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
 import { abrirVistaCondominio, refrescarVistaCondominio, cerrarVistaCondominio, claveEdificio } from './ami_condominio.js';
 import { xlsxListo } from '../libs.js';
+import { abrirCarga, elegirExcel, leerHoja, guardarLotes } from '../carga_previa.js';
 import { mostrarListo } from '../listo.js';
 import { parejaDeHoy, pedirPareja } from '../pareja_dia.js';
 import { HECHA, puntoHecho } from '../punto_hecho.js';
@@ -187,8 +188,7 @@ function renderShell(container) {
         </button>
         <button class="bm-acc" id="btn-subir-cambiados" title="Subir los NC ya cambiados (Excel)" aria-label="Subir NC ya cambiados">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>NC ya cambiados</span>
-        </button>
-        <input type="file" id="file-cambiados" accept=".xlsx,.xls" style="display:none"/>` : ''}
+        </button>` : ''}
         ${isTecnico ? `<button class="mapa-btn-icon" id="btn-reset-norte" title="Volver al norte" aria-label="Volver al norte" style="display:none">
           <svg id="brujula-svg" viewBox="0 0 24 24" width="20" height="20"><polygon points="12 2.5 16 12 8 12" fill="#ef4444"/><polygon points="12 21.5 16 12 8 12" fill="currentColor" opacity=".55"/></svg>
         </button>` : ''}
@@ -238,9 +238,7 @@ function renderShell(container) {
 
   // Eventos del mapa-wrapper
   document.getElementById('btn-asignar-zona')?.addEventListener('click', activarModoZona);
-  const fileCambiados = document.getElementById('file-cambiados');
-  document.getElementById('btn-subir-cambiados')?.addEventListener('click', () => fileCambiados?.click());
-  if (fileCambiados) fileCambiados.onchange = (e) => procesarCambiadosExcel(e.target.files[0]);
+  document.getElementById('btn-subir-cambiados')?.addEventListener('click', () => elegirExcel(procesarCambiadosExcel));
   // Cerrar panel al tocar fuera
   document.getElementById('mapa-panel')?.addEventListener('click', e => {
     if (e.target === document.getElementById('mapa-panel')) closePanel();
@@ -374,15 +372,11 @@ async function cargarParejasActivas() {
 
 // Subir Excel de NC ya cambiados → agrega al padrón permanente ami_cambiados.
 // Detecta la columna de NC de forma flexible. Acumula (no borra los previos).
-async function procesarCambiadosExcel(file) {
-  if (!file) return;
+async function procesarCambiadosExcel(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
+  const v = abrirCarga({ etiqueta: 'AMI', titulo: 'Medidores ya cambiados', archivo: file.name, otro });
   try {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const matriz = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-    if (!matriz.length) { toast('El archivo está vacío', 'error'); return; }
-
+    const matriz = await leerHoja(file, { matriz: true });
     // Buscar la columna de NC (encabezado que contenga "nc" o "contrato")
     const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s._-]/g,'');
     let headerRow = matriz.findIndex(r => r.some(c => ['nc','contrato','nic'].includes(norm(c))));
@@ -394,40 +388,32 @@ async function procesarCambiadosExcel(file) {
     const ncs = new Set();
     for (const r of filas) {
       const nc = String(r[colIdx] ?? '').trim();
-      if (nc) ncs.add(nc);
+      if (nc && (headerRow >= 0 || /\d{4,}/.test(nc))) ncs.add(nc);   // sin encabezado: solo lo que parece un NC
     }
-    if (!ncs.size) { toast('No se encontraron NC en el archivo', 'error'); return; }
-
+    if (!ncs.size) throw new Error('No encontré NC en el archivo.');
+    if (!v.abierta) return;
     // Cuántos son nuevos respecto al padrón actual
-    const nuevos = [...ncs].filter(nc => !padronCambiados_.has(nc));
-    if (!confirm(`Se encontraron ${ncs.size} NC en el archivo.\n${nuevos.length} son nuevos (no estaban en el padrón).\n\n¿Agregar al padrón de ya cambiados?`)) return;
-
-    toast('Guardando NC cambiados…', 'ok');
-    const lista = [...ncs];
-    for (let i = 0; i < lista.length; i += 400) {
-      const batch = db.batch();
-      lista.slice(i, i + 400).forEach(nc => {
-        // El id del doc es el NC → evita duplicados automáticamente
-        batch.set(db.collection('ami_cambiados').doc(nc), {
-          nc, cargadoEn: firebase.firestore.Timestamp.now(), cargadoPor: session_.displayName,
-        }, { merge: true });
-      });
-      await batch.commit();
-    }
-
-    // Actualizar el padrón en memoria y re-cruzar
-    lista.forEach(nc => padronCambiados_.add(nc));
-    ordenes_.forEach(o => { o._yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim()); });
-    if (role_ === 'tecnico') ordenes_ = ordenes_.filter(o => !o._yaCambiada);
-    plotMarkers();
-    updateStatChip();
-    toast(`Padrón actualizado: ${nuevos.length} NC nuevos`, 'ok');
-  } catch (err) {
-    toast('Error al procesar: ' + err.message, 'error');
-  } finally {
-    const inp = document.getElementById('file-cambiados');
-    if (inp) inp.value = '';
-  }
+    const lista = [...ncs], nuevos = lista.filter(nc => !padronCambiados_.has(nc)), una = (k, a, b) => (k === 1 ? a : b);
+    const enMapa = ordenes_.filter(o => ncs.has(String(o.nc ?? '').trim()) && !o._yaCambiada).map(o => 'NC ' + o.nc);
+    v.mostrar({
+      total: nuevos.length,
+      unidad: una(nuevos.length, 'NC nuevo', 'NC nuevos'),
+      sub: nuevos.length ? 'Pasan a "ya cambiados" y no les salen a los técnicos' : 'Todos los del archivo ya estaban en la lista',
+      filas: lista.length > nuevos.length ? [{ n: lista.length - nuevos.length, txt: 'Ya estaban en la lista' }] : [],
+      revisar: [{ n: enMapa.length, txt: una(enMapa.length, 'está hoy en el mapa: deja de salirle al técnico', 'están hoy en el mapa: dejan de salirles a los técnicos'), lista: enMapa }],
+      boton: nuevos.length ? `Agregar ${nuevos.length}` : '',
+      alCargar: async avance => {
+        const ahora = firebase.firestore.Timestamp.now();
+        // El id del doc es el NC: evita duplicados
+        await guardarLotes(db, lista.map(nc => b => b.set(db.collection('ami_cambiados').doc(nc), { nc, cargadoEn: ahora, cargadoPor: session_.displayName }, { merge: true })), avance);
+        // Actualizar el padrón en memoria y re-cruzar
+        lista.forEach(nc => padronCambiados_.add(nc));
+        ordenes_.forEach(o => { o._yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim()); });
+        if (document.getElementById('btn-subir-cambiados')) { plotMarkers(); updateStatChip(); }
+        toast(`Padrón actualizado: ${nuevos.length} NC nuevos`, 'ok');
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 async function loadOrdenes() {

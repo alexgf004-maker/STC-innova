@@ -22,6 +22,8 @@ import { fichaBloqueada } from './ficha_bloqueada.js';
 import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { etiquetaOrden, textoEspecial, iconoEspecial, esTelegestionado, iconoTelegestionado } from '../especiales.js';
 import { xlsxListo } from '../libs.js';
+import { abrirCarga, elegirExcel, leerHoja, guardarLotes, puntoDe as puntoCarga } from '../carga_previa.js';
+import { abrirHoja, cerrarHoja } from '../hoja.js';
 import { mostrarListo } from '../listo.js';
 import { parejaDeHoy, pedirPareja } from '../pareja_dia.js';
 import { HECHA, puntoHecho } from '../punto_hecho.js';
@@ -122,8 +124,7 @@ function renderShell(container) {
         </button>
         <button class="bm-acc" id="btn-marcar-azul" title="Marcar puntos con Excel" aria-label="Marcar con Excel">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Marcar</span>
-        </button>
-        <input type="file" id="file-marcar-azul" accept=".xlsx,.xls" style="display:none"/>` : ''}
+        </button>` : ''}
         ${isTecnico ? `<button class="mapa-btn-icon" id="btn-reset-norte" title="Volver al norte" aria-label="Volver al norte" style="display:none">
           <svg id="brujula-svg" viewBox="0 0 24 24" width="20" height="20"><polygon points="12 2.5 16 12 8 12" fill="#ef4444"/><polygon points="12 21.5 16 12 8 12" fill="currentColor" opacity=".55"/></svg>
         </button>` : ''}
@@ -173,9 +174,7 @@ function renderShell(container) {
 
   // Eventos del mapa-wrapper
   document.getElementById('btn-asignar-zona')?.addEventListener('click', activarModoZona);
-  const fileAzul = document.getElementById('file-marcar-azul');
-  document.getElementById('btn-marcar-azul')?.addEventListener('click', () => abrirMenuMarcarAzul(fileAzul));
-  if (fileAzul) fileAzul.onchange = (e) => procesarMarcarAzul(e.target.files[0]);
+  document.getElementById('btn-marcar-azul')?.addEventListener('click', abrirMenuMarcarAzul);
   // Cerrar panel al tocar fuera
   document.getElementById('mapa-panel')?.addEventListener('click', e => {
     if (e.target === document.getElementById('mapa-panel')) closePanel();
@@ -1744,86 +1743,55 @@ function sheetsMapaHTML() {
 //  limpia todas las marcas. Persistido en cambios_ordenes.marcadoAzul.
 // ══════════════════════════════════════════════════════════════
 
-function abrirMenuMarcarAzul(fileInput) {
-  const yaMarcadas = ordenes_.filter(o => o.marcadoAzul).length;
-
-  let modal = document.getElementById('marcar-azul-modal');
-  if (modal) modal.remove();
-  modal = document.createElement('div');
-  modal.id = 'marcar-azul-modal';
-  modal.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px';
-  modal.innerHTML = `
-    <div style="background:var(--sheet-bg);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:360px;width:100%">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <div style="width:12px;height:12px;border-radius:50%;background:#3b82f6"></div>
-        <div style="font-size:16px;font-weight:800">Marcar puntos en azul</div>
-      </div>
-      <div style="font-size:12px;color:var(--text-4);line-height:1.5;margin-bottom:16px">
-        Sube un Excel con los números de orden (WO) a marcar. Se pintarán de azul para todos.${yaMarcadas ? ` Ahora hay <b style="color:#60a5fa">${yaMarcadas}</b> marcadas.` : ''}
-      </div>
-      <button id="maz-subir" class="btn-primary full" style="margin-bottom:8px">Subir Excel y marcar</button>
-      ${yaMarcadas ? `<button id="maz-limpiar" style="width:100%;padding:12px;border-radius:10px;border:1px solid rgba(239,68,68,.3);background:rgba(239,68,68,.08);color:#f87171;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:8px">Quitar todas las marcas (${yaMarcadas})</button>` : ''}
-      <button id="maz-cerrar" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text-4);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">Cerrar</button>
-    </div>`;
-  document.body.appendChild(modal);
-
-  modal.querySelector('#maz-cerrar').onclick = () => modal.remove();
-  modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-  modal.querySelector('#maz-subir').onclick = () => { modal.remove(); fileInput.click(); };
-  const btnLimpiar = modal.querySelector('#maz-limpiar');
-  if (btnLimpiar) btnLimpiar.onclick = () => { modal.remove(); limpiarMarcasAzul(); };
+function abrirMenuMarcarAzul() {
+  const ID = 'hoja-azul', ya = ordenes_.filter(o => o.marcadoAzul).length;
+  const sh = abrirHoja(ID, {
+    etiqueta: 'Mapa de Cambios', titulo: 'Marcar puntos en azul', sub: 'Para las que hay que hacer, pero no son urgentes',
+    cuerpo: `<p class="hj-ayuda" style="margin:0 0 14px">Sube un Excel con los números de orden (WO). Se pintan de azul en el mapa para todos.</p>
+      ${ya ? `<div class="cp-filas"><div><b style="color:#60a5fa">${ya}</b><div><span>${ya === 1 ? 'Marcada ahora' : 'Marcadas ahora'}</span></div></div></div>` : ''}`,
+    pie: `<div class="hj-par">${ya ? '<button type="button" class="hj-btn dos" data-limpiar>Quitar todas</button>' : ''}<button type="button" class="hj-btn" data-subir>Elegir Excel</button></div>`,
+  });
+  sh.querySelector('[data-subir]').onclick = () => { cerrarHoja(ID); elegirExcel(procesarMarcarAzul); };
+  const lim = sh.querySelector('[data-limpiar]');
+  if (lim) lim.onclick = () => { if (confirm(`¿Quitar el azul de ${ya === 1 ? 'la orden marcada' : `las ${ya} órdenes marcadas`}?`)) { cerrarHoja(ID); limpiarMarcasAzul(); } };
 }
 
-async function procesarMarcarAzul(file) {
-  if (!file) return;
+async function procesarMarcarAzul(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
+  const v = abrirCarga({ etiqueta: 'Mapa de Cambios', titulo: 'Marcar puntos en azul', archivo: file.name, otro });
   try {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-    if (!rows.length) { toast('El archivo está vacío', 'error'); return; }
-
+    const rows = await leerHoja(file);
     // Detectar la columna de WO (flexible) o tomar la primera
     const claves = Object.keys(rows[0]);
     const normal = s => String(s ?? '').toLowerCase().replace(/[\s._-]/g, '');
-    let colWO = claves.find(k => ['wo','orden','numeroorden','norden','ot','numero','no'].includes(normal(k)));
-    if (!colWO) colWO = claves[0];
-
+    const colWO = claves.find(k => ['wo','orden','numeroorden','norden','ot','numero','no'].includes(normal(k))) || claves[0];
     // Set de WO a marcar (como texto, sin espacios)
-    const objetivo = new Set();
-    rows.forEach(r => {
-      const v = String(r[colWO] ?? '').trim();
-      if (v) objetivo.add(v);
-    });
-    if (!objetivo.size) { toast('No encontré números de orden en el archivo', 'error'); return; }
+    const objetivo = new Set(rows.map(r => String(r[colWO] ?? '').trim()).filter(Boolean));
+    if (!objetivo.size) throw new Error('No encontré números de orden (WO) en el archivo.');
 
     // Cruzar con las órdenes cargadas
-    const aMarcar = ordenes_.filter(o => objetivo.has(String(o.wo ?? '').trim()) && !o.marcadoAzul);
-    const noEncontradas = objetivo.size - ordenes_.filter(o => objetivo.has(String(o.wo ?? '').trim())).length;
-
-    if (!aMarcar.length) {
-      toast(`Ninguna orden nueva para marcar${noEncontradas ? ` · ${noEncontradas} WO no están en el mapa` : ''}`, 'warn');
-      return;
-    }
-
-    toast('Marcando…', 'ok');
-    let batch = db.batch(), count = 0; const commits = [];
-    for (const o of aMarcar) {
-      batch.update(db.collection('cambios_ordenes').doc(o.id), { marcadoAzul: true });
-      o.marcadoAzul = true;
-      if (++count === 499) { commits.push(batch.commit()); batch = db.batch(); count = 0; }
-    }
-    if (count > 0) commits.push(batch.commit());
-    await Promise.all(commits);
-
-    plotMarkers();
-    toast(`${aMarcar.length} marcadas en azul${noEncontradas ? ` · ${noEncontradas} no estaban en el mapa` : ''}`, 'ok');
-  } catch (err) {
-    toast('Error al procesar: ' + err.message, 'error');
-  } finally {
-    const inp = document.getElementById('file-marcar-azul');
-    if (inp) inp.value = '';
-  }
+    const enMapa = ordenes_.filter(o => objetivo.has(String(o.wo ?? '').trim()));
+    const hay = new Set(enMapa.map(o => String(o.wo).trim()));
+    const aMarcar = enMapa.filter(o => !o.marcadoAzul), faltan = [...objetivo].filter(x => !hay.has(x)).map(x => 'WO ' + x);
+    const una = (k, a, b) => (k === 1 ? a : b);
+    if (!v.abierta) return;
+    v.mostrar({
+      total: aMarcar.length,
+      unidad: una(aMarcar.length, 'orden por marcar', 'órdenes por marcar'),
+      sub: aMarcar.length ? 'Salen en azul en el mapa para todos' : 'Ninguna del archivo falta por marcar',
+      puntos: aMarcar.map(o => puntoCarga(o.latitud, o.longitud, '#3b82f6')).filter(Boolean),
+      leyenda: [['#3b82f6', 'Por marcar']],
+      filas: enMapa.length > aMarcar.length ? [{ n: enMapa.length - aMarcar.length, txt: 'Ya estaban en azul' }] : [],
+      revisar: [{ n: faltan.length, txt: una(faltan.length, 'WO del archivo no está en el mapa', 'WO del archivo no están en el mapa'), lista: faltan }],
+      boton: aMarcar.length ? `Marcar ${aMarcar.length} en azul` : '',
+      alCargar: async avance => {
+        await guardarLotes(db, aMarcar.map(o => b => b.update(db.collection('cambios_ordenes').doc(o.id), { marcadoAzul: true })), avance);
+        aMarcar.forEach(o => { o.marcadoAzul = true; });
+        if (document.getElementById('btn-marcar-azul')) plotMarkers();
+        toast(`${aMarcar.length} ${una(aMarcar.length, 'marcada', 'marcadas')} en azul`, 'ok');
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 async function limpiarMarcasAzul() {

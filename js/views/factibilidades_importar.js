@@ -453,11 +453,11 @@ function pintarPlan() {
   const qAsig = p.quitar.filter(o => o.asignadoUid).length, qVisita = p.quitar.filter(o => o.estado === 'visita').length;
   const una = (k, a, b) => (k === 1 ? a : b);
   // Mapa: nuevas en verde, las que siguen en azul y las que salen en rojo
-  const puntoDe = f => f._coord || p.porPadron.get(f.numeroOrden);
+  const ubicDe = f => f._coord || p.porPadron.get(f.numeroOrden);
   const puntos = [], pon = (lat, lng, color) => { if (Number(lat) && Number(lng)) puntos.push({ lat: Number(lat), lng: Number(lng), color }); };
   if (reemplazar) p.quitar.forEach(o => pon(o.latitud, o.longitud, '#ef4444'));
-  p.existentes.forEach(({ f, o }) => { if (o.estado === 'cerrada') return; const u = !o.coordCorregida && puntoDe(f); u ? pon(u.lat, u.lng, '#60a5fa') : pon(o.latitud, o.longitud, '#60a5fa'); });
-  p.nuevas.forEach(f => { const u = puntoDe(f); if (u) pon(u.lat, u.lng, '#22c55e'); });
+  p.existentes.forEach(({ f, o }) => { if (o.estado === 'cerrada') return; const u = !o.coordCorregida && ubicDe(f); u ? pon(u.lat, u.lng, '#60a5fa') : pon(o.latitud, o.longitud, '#60a5fa'); });
+  p.nuevas.forEach(f => { const u = ubicDe(f); if (u) pon(u.lat, u.lng, '#22c55e'); });
   const hay = c => puntos.some(x => x.color === c);
   const ubicadas = p.conCoordArchivo + p.porPadron.size;
   const deDonde = [p.conCoordArchivo && `${p.conCoordArchivo} con las coordenadas del archivo`, ...Object.entries(p.porFuente).map(([f, k]) => `${k} por ${f}`)].filter(Boolean).join(' · ');
@@ -466,7 +466,7 @@ function pintarPlan() {
   quitarMapa();
   document.getElementById('fbi-plan').innerHTML = `
     <div class="fbi-arch"><span>${esc(archivo_)}</span><small>${n(filas_.length)} ${una(filas_.length, 'orden', 'órdenes')}</small><button type="button" id="fbi-otro">Cambiar</button></div>
-    <div class="fbi-modo" role="group" aria-label="Qué hacer con el mapa">
+    <div class="cp-modo" role="group" aria-label="Qué hacer con el mapa">
       <button type="button" class="${reemplazar ? 'on' : ''}" aria-pressed="${reemplazar}" data-modo="reemplazar">Reemplazar mapa</button>
       <button type="button" class="${reemplazar ? '' : 'on'}" aria-pressed="${!reemplazar}" data-modo="agregar">Solo agregar</button>
     </div>

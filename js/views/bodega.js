@@ -7,6 +7,7 @@
 import { db } from '../firebase.js';
 import { toast, escapeHtml, hoyLocal, guardarConEspera } from '../ui.js';
 import { xlsxListo } from '../libs.js';
+import { abrirCarga, elegirExcel, leerHoja, guardarLotes } from '../carga_previa.js';
 import { areaVisible } from '../areas_ocultas.js';
 import { abrirVale } from '../salida_vale.js';
 import { materialPendiente, abrirMaterialPendiente } from '../aviso_material.js';
@@ -2494,54 +2495,17 @@ async function exportarInventario() {
   toast('Existencias exportadas', 'ok');
 }
 
-function abrirImportar() {
-  const sheet=document.createElement('div');
-  sheet.className='sheet-backdrop open bod-scope';
-  sheet.innerHTML=`<div class="sheet"><div class="sheet-handle"></div>
-    <div class="sheet-title">Importar items (Excel)</div>
-    <div class="sheet-body">
-      <div class="form-field">
-        <div class="form-label">Campaña destino *</div>
-        <div class="select-row flex-wrap" id="imp-campana">
-          <div class="select-chip active" data-val="CAMBIOS">CAMBIOS</div>
-          ${areaVisible('AMI') ? '<div class="select-chip" data-val="AMI">AMI</div>' : ''}
-          <div class="select-chip" data-val="Caracterizacion">Caracterización</div>
-          <div class="select-chip" data-val="ReclamosSIGET">Reclamos SIGET</div>
-        </div>
-      </div>
-      <div style="font-size:11px;color:var(--text-4);line-height:1.6;margin-bottom:14px">
-        El Excel debe tener columnas: <b>Nombre</b>, <b>Unidad</b>, <b>SAP</b>, <b>AX</b>, <b>Stock</b>, <b>Minimo</b>.<br>
-        Si un código SAP o AX ya existe, se <b>suma</b> el stock. Si no, se crea el item.
-      </div>
-      <input type="file" id="imp-file" accept=".xlsx,.xls" style="display:none"/>
-      <button class="btn-primary full bod" id="imp-btn-file">Seleccionar archivo Excel</button>
-      <div id="imp-preview" style="margin-top:14px"></div>
-      <div id="imp-error" class="form-error"></div>
-    </div>
-  </div>`;
-  document.body.appendChild(sheet);
-  sheet.addEventListener('click',e=>{if(e.target===sheet){sheet.remove();renderInventario();}});
-  setupChipsDyn(sheet,'imp-campana');
+const CAMPANAS_IMP = [['CAMBIOS', 'Cambios'], ['AMI', 'AMI'], ['Caracterizacion', 'Caracterización'], ['ReclamosSIGET', 'Reclamos SIGET']];
 
-  let parsedRows=[];
-  const fileInput=sheet.querySelector('#imp-file');
-  sheet.querySelector('#imp-btn-file').addEventListener('click',()=>fileInput.click());
+function abrirImportar() { elegirExcel(importarItems); }
 
-  fileInput.addEventListener('change',async(e)=>{
-    const file=e.target.files[0];
-    if(!file) return;
-    if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-    const errEl=sheet.querySelector('#imp-error');
-    errEl.style.display='none';
-    try {
-      const data=await file.arrayBuffer();
-      const wb=XLSX.read(data,{type:'array'});
-      const ws=wb.Sheets[wb.SheetNames[0]];
-      const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
-      if(!rows.length){errEl.textContent='El archivo está vacío.';errEl.style.display='block';return;}
-
-      // Normalizar columnas (tolera variaciones de nombre)
-      parsedRows=rows.map(r=>{
+async function importarItems(file, otro) {
+  if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
+  const v = abrirCarga({ etiqueta: 'Bodega', titulo: 'Importar materiales', archivo: file.name, otro });
+  try {
+    const rows = await leerHoja(file);
+    // Normalizar columnas (tolera variaciones de nombre)
+    const parsedRows = rows.map(r => {
         // Coincidencia EXACTA primero; si no, por inclusión. Evita que
         // "stock actual" sea confundida con "stock", etc.
         const get=(...keys)=>{
@@ -2558,106 +2522,96 @@ function abrirImportar() {
           stock:  safeNum(get('stock','cantidad','existencia')),
           minStock:safeNum(get('minimo','mínimo','min','stock minimo')),
         };
-      }).filter(r=>r.name);
+      }).filter(r => r.name);
+    if (!parsedRows.length) throw new Error('No encontré materiales. El Excel debe llevar las columnas Nombre, Unidad, SAP, AX, Stock y Minimo.');
 
-      if(!parsedRows.length){errEl.textContent='No se encontraron filas válidas (falta columna Nombre).';errEl.style.display='block';return;}
+    const campanas = CAMPANAS_IMP.filter(([k]) => areaVisible(k));
+    let campana = campanas.some(([k]) => k === areaFiltro_) ? areaFiltro_ : 'CAMBIOS';
+    const una = (k, a, b) => (k === 1 ? a : b);
+    const pintar = () => {
+      const suman = parsedRows.filter(r => itemExistente(r, campana)), sinItem = parsedRows.filter(r => !itemExistente(r, campana));
+      // El mismo material dos veces en el archivo: se crea una vez y se suman
+      const clave = r => [r.sapCode && 's' + r.sapCode, r.axCode && 'a' + r.axCode].filter(Boolean).join() || r.name.toLowerCase();
+      const vistos = new Set(), nuevos = sinItem.filter(r => !vistos.has(clave(r)) && vistos.add(clave(r)));
+      const repes = sinItem.filter(r => !nuevos.includes(r)).map(r => r.name);
+      const sinCant = parsedRows.filter(r => !(safeNum(r.stock) > 0)).map(r => r.name);
+      const sinCod = nuevos.filter(r => !r.sapCode && !r.axCode).map(r => r.name);
+      const avance = { hechas: new Set(), movs: [], creados: 0, actualizados: 0 };
+      v.mostrar({
+        arriba: `<div class="cp-campo"><b>¿De qué campaña es?</b><div class="cp-ops" style="margin:0">${campanas.map(([k, t]) => `<button type="button" class="${k === campana ? 'on' : ''}" aria-pressed="${k === campana}" data-camp="${k}">${t}</button>`).join('')}</div></div>`,
+        total: parsedRows.length,
+        unidad: una(parsedRows.length, 'material en el archivo', 'materiales en el archivo'),
+        sub: `Para la bodega de ${CAMPANAS_IMP.find(([k]) => k === campana)[1]}`,
+        filas: [
+          suman.length && { n: suman.length, txt: 'Ya existen: se les suma', sub: 'La cantidad del Excel se agrega a la que hay', color: '#60a5fa' },
+          nuevos.length && { n: nuevos.length, txt: 'Se crean nuevos', sub: 'No hay ninguno con ese código o nombre en esta campaña', color: '#22c55e' },
+        ].filter(Boolean),
+        revisar: [
+          { n: repes.length, txt: una(repes.length, 'viene repetido en el archivo: se suman las cantidades', 'vienen repetidos en el archivo: se suman las cantidades'), lista: repes },
+          { n: sinCant.length, txt: una(sinCant.length, 'viene sin cantidad: entra en 0', 'vienen sin cantidad: entran en 0'), lista: sinCant },
+          { n: sinCod.length, txt: una(sinCod.length, 'nuevo no trae código SAP ni AX', 'nuevos no traen código SAP ni AX'), lista: sinCod },
+        ],
+        alPintar: ({ cuerpo }) => cuerpo.querySelectorAll('[data-camp]').forEach(b => { b.onclick = () => { campana = b.dataset.camp; pintar(); }; }),
+        boton: `Importar ${parsedRows.length}`,
+        alCargar: txt => ejecutarImport(parsedRows, campana, avance, txt),
+      });
+    };
+    pintar();
+  } catch (err) { v.error(err.message); }
+}
 
-      sheet.querySelector('#imp-preview').innerHTML=`
-        <div style="padding:12px;background:var(--bod-glass);border:1px solid var(--bod-border);border-radius:12px;margin-bottom:12px">
-          <div style="font-size:13px;font-weight:700;color:var(--bod-light);margin-bottom:4px">${parsedRows.length} material${parsedRows.length === 1 ? '' : 'es'} detectado${parsedRows.length === 1 ? '' : 's'}</div>
-          <div style="font-size:11px;color:var(--text-4)">Revisa y confirma la importación</div>
-        </div>
-        <button class="btn-primary full bod" id="imp-confirmar"><span id="imp-lbl">Importar ${parsedRows.length} material${parsedRows.length === 1 ? '' : 'es'}</span></button>`;
-
-      sheet.querySelector('#imp-confirmar').addEventListener('click',()=>ejecutarImport(sheet,parsedRows));
-    } catch(err){
-      errEl.textContent='Error al leer el Excel: '+err.message;
-      errEl.style.display='block';
-    }
+// Material ya registrado en la campaña que corresponde a una fila del Excel.
+// 1) Por código SAP o AX si el Excel los trae.
+// 2) Si no hay códigos, por NOMBRE (así no se duplica cuando el material no
+//    tiene SAP/AX, que es el caso de varias campañas).
+function itemExistente(r, campana) {
+  const rSap = safeStr(r.sapCode, '').trim(), rAx = safeStr(r.axCode, '').trim(), rName = safeStr(r.name, '').trim().toLowerCase();
+  return allItems_.find(i => {
+    if (i.area !== campana) return false;
+    const iSap = safeStr(i.sapCode, '').trim(), iAx = safeStr(i.axCode, '').trim();
+    if (rSap && iSap && iSap === rSap) return true;
+    if (rAx && iAx && iAx === rAx) return true;
+    return !rSap && !rAx && safeStr(i.name, '').trim().toLowerCase() === rName;
   });
 }
 
-async function ejecutarImport(sheet, rows) {
-  const campana=sheet.querySelector('#imp-campana .select-chip.active')?.dataset.val||'CAMBIOS';
-  const errEl=sheet.querySelector('#imp-error');
-  errEl.style.display='none';
-  setLoading('imp-lbl','Importando…',true);
+// `a` guarda lo que ya entró: si algo falla a la mitad, "Reintentar" sigue desde
+// ahí (antes volvía a empezar y sumaba dos veces el stock).
+async function ejecutarImport(rows, campana, a, avance) {
+  const col = db.collection('kardex').doc('inventario').collection('items');
+  const movCol = db.collection('kardex').doc('movimientos').collection('ajustes');
+  const now = firebase.firestore.FieldValue.serverTimestamp();
+  const mov = (id, nombre, cant, antes, motivo) => { if (cant > 0) a.movs.push({ ref: movCol.doc(), m: { tipo: 'entrada', origen: 'importacion', itemId: id, itemNombre: nombre, cantidad: cant, stockAntes: antes, stockDespues: antes + cant, area: campana, seriales: [], motivo, fecha: now, registradoPor: uid_, registradoPorNombre: session_.displayName } }); };
 
-  try {
-    const col=db.collection('kardex').doc('inventario').collection('items');
-    const movCol=db.collection('kardex').doc('movimientos').collection('ajustes');
-    const now=firebase.firestore.FieldValue.serverTimestamp();
-    let creados=0, actualizados=0;
-    const movimientos=[];  // se registran al final, en lote
-
-    for(const r of rows){
-      const rSap  = safeStr(r.sapCode,'').trim();
-      const rAx   = safeStr(r.axCode,'').trim();
-      const rName = safeStr(r.name,'').trim().toLowerCase();
-      const cant  = safeNum(r.stock);
-
-      // Buscar el material existente en la misma campaña.
-      // 1) Por código SAP o AX si el Excel los trae.
-      // 2) Si no hay códigos, por NOMBRE (así no se duplica cuando el
-      //    material no tiene SAP/AX, que es el caso de varias campañas).
-      const existente = allItems_.find(i => {
-        if (i.area !== campana) return false;
-        const iSap = safeStr(i.sapCode,'').trim();
-        const iAx  = safeStr(i.axCode,'').trim();
-        if (rSap && iSap && iSap === rSap) return true;
-        if (rAx  && iAx  && iAx  === rAx ) return true;
-        // Sin coincidencia de código: comparar por nombre solo si NINGUNO
-        // de los dos lados aporta un código que debiera haber coincidido.
-        if (!rSap && !rAx) {
-          return safeStr(i.name,'').trim().toLowerCase() === rName;
-        }
-        return false;
+  for (const [k, r] of rows.entries()) {
+    if (a.hechas.has(k)) continue;
+    const cant = safeNum(r.stock), existente = itemExistente(r, campana);
+    if (existente) {
+      const antes = safeNum(existente.stock);
+      await col.doc(existente.id).update({
+        // increment: si otro admin movió stock a la vez, no se pisa su cambio
+        stock: firebase.firestore.FieldValue.increment(cant),
+        name: r.name || existente.name,
+        unit: r.unit || existente.unit,
+        minStock: r.minStock || existente.minStock,
       });
-
-      if(existente){
-        const stockAntes=safeNum(existente.stock);
-        const nuevoStock=stockAntes+cant;
-        await col.doc(existente.id).update({
-          // increment: si otro admin movió stock a la vez, no se pisa su cambio
-          stock:firebase.firestore.FieldValue.increment(cant),
-          name:r.name||existente.name,
-          unit:r.unit||existente.unit,
-          minStock:r.minStock||existente.minStock,
-        });
-        existente.stock=nuevoStock;
-        actualizados++;
-        // Solo registrar movimiento si de verdad entró cantidad
-        if(cant>0) movimientos.push({tipo:'entrada',origen:'importacion',itemId:existente.id,itemNombre:existente.name,cantidad:cant,stockAntes,stockDespues:nuevoStock,area:campana,seriales:[],motivo:'Importación por Excel',fecha:now,registradoPor:uid_,registradoPorNombre:session_.displayName});
-      } else {
-        const nuevo={
-          name:r.name, unit:r.unit,
-          sapCode:r.sapCode, axCode:r.axCode,
-          stock:cant, minStock:safeNum(r.minStock)||5,
-          requiereSerial:false, area:campana,
-        };
-        const ref=await col.add(nuevo);
-        allItems_.push(normalizeItem({id:ref.id,...nuevo}));
-        creados++;
-        if(cant>0) movimientos.push({tipo:'entrada',origen:'importacion',itemId:ref.id,itemNombre:nuevo.name,cantidad:cant,stockAntes:0,stockDespues:cant,area:campana,seriales:[],motivo:'Importación por Excel (item nuevo)',fecha:now,registradoPor:uid_,registradoPorNombre:session_.displayName});
-      }
+      a.hechas.add(k); a.actualizados++;
+      existente.stock = antes + cant;
+      mov(existente.id, existente.name, cant, antes, 'Importación por Excel');
+    } else {
+      const nuevo = { name: r.name, unit: r.unit, sapCode: r.sapCode, axCode: r.axCode, stock: cant, minStock: safeNum(r.minStock) || 5, requiereSerial: false, area: campana };
+      const ref = await col.add(nuevo);
+      a.hechas.add(k); a.creados++;
+      allItems_.push(normalizeItem({ id: ref.id, ...nuevo }));
+      mov(ref.id, nuevo.name, cant, 0, 'Importación por Excel (item nuevo)');
     }
-
-    // Registrar todos los movimientos en lotes de 400
-    for(let i=0;i<movimientos.length;i+=400){
-      const batch=db.batch();
-      movimientos.slice(i,i+400).forEach(m=>batch.set(movCol.doc(),m));
-      await batch.commit();
-    }
-
-    toast(`Importados: ${creados} nuevos, ${actualizados} actualizados`,'ok');
-    sheet.remove();
-    areaFiltro_=campana;
-    renderInventario();
-  } catch(err){
-    errEl.textContent='Error al importar: '+err.message;
-    errEl.style.display='block';
-    setLoading('imp-lbl','Reintentar',false);
+    avance(`Importando ${a.hechas.size}/${rows.length}…`);
   }
+  await guardarLotes(db, a.movs.map(x => b => b.set(x.ref, x.m)));
+
+  toast(`Importados: ${a.creados} nuevos, ${a.actualizados} actualizados`, 'ok');
+  areaFiltro_ = campana;
+  if (document.querySelector('.bod-btn-ico')) renderInventario();
 }
 
 // ── Nuevo/Editar item ─────────────────────────────

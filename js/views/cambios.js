@@ -16,6 +16,7 @@ import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { geocodificar, leerClave, guardarClave } from '../geocodificar.js';
 import { etiquetaOrden, textoEspecial, esTelegestionado } from '../especiales.js';
 import { xlsxListo } from '../libs.js';
+import { abrirCarga, elegirExcel, leerHoja, guardarLotes } from '../carga_previa.js';
 import { metas, cargarMetas } from '../metas.js';
 import { abrirEditorMotivos } from '../motivos.js';
 
@@ -202,37 +203,7 @@ function renderShell() {
       </div>
     </div>
 
-    <!-- Sheet importar Excel (solo admin/asistente) -->
     ${!isTecnico ? `
-    <div class="sheet-backdrop" id="sheet-import">
-      <div class="sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-title">Subir mapa de órdenes</div>
-        <div class="sheet-body">
-          <div style="font-size:12px;color:var(--text-4);margin-bottom:14px;line-height:1.6">
-            Excel oficial de DELSUR o formato simple con <strong>WO</strong> al inicio. Antes de aplicar te muestro qué entra, qué se actualiza y qué se quita.
-          </div>
-          <div class="import-dropzone" id="import-dropzone">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="32" height="32" style="color:var(--text-4)">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-            <p>Toca para seleccionar archivo Excel</p>
-            <span>.xlsx · .xlsm · .xls</span>
-          </div>
-          <input type="file" id="import-file" accept=".xlsx,.xlsm,.xls" style="display:none"/>
-          <div id="import-preview" style="display:none">
-            <div class="import-info" id="import-info"></div>
-            <div id="import-error" class="form-error"></div>
-            <button class="btn-primary full" id="btn-confirmar-import">
-              <span id="btn-import-label">Reemplazar mapa</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Sheet gestionar lecturas -->
     <div class="sheet-backdrop" id="sheet-lecturas">
       <div class="sheet" style="max-height:90vh">
@@ -249,36 +220,6 @@ function renderShell() {
             <div id="lect-error" class="form-error" style="margin-bottom:8px"></div>
             <button class="btn-primary full" id="btn-guardar-lecturas">
               <span id="btn-lect-lbl">Guardar cambios</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Sheet importar calendario Excel -->
-    <div class="sheet-backdrop" id="sheet-import-lecturas">
-      <div class="sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-title">Importar calendario (Excel)</div>
-        <div class="sheet-body">
-          <div style="font-size:12px;color:var(--text-4);margin-bottom:14px;line-height:1.6">
-            Sube el Excel con columnas <strong>MRU</strong> y <strong>fechaLectura</strong>. Úsalo la primera vez para registrar todos los MRUs.
-          </div>
-          <div class="import-dropzone" id="lect-dropzone">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="32" height="32" style="color:var(--text-4)">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-              <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
-              <line x1="3" y1="10" x2="21" y2="10"/>
-            </svg>
-            <p>Toca para seleccionar archivo Excel</p>
-            <span>.xlsx · .xlsm · .xls</span>
-          </div>
-          <input type="file" id="lect-file" accept=".xlsx,.xlsm,.xls" style="display:none"/>
-          <div id="lect-preview" style="display:none">
-            <div class="import-info" id="lect-info"></div>
-            <div id="lect-import-error" class="form-error"></div>
-            <button class="btn-primary full" id="btn-confirmar-lecturas">
-              <span id="btn-lecturas-label">Guardar calendario</span>
             </button>
           </div>
         </div>
@@ -330,36 +271,6 @@ function renderShell() {
           <button class="btn-primary full" id="btn-confirmar-urgente" style="background:rgba(239,68,68,.2);border:1px solid rgba(239,68,68,.4);color:#f87171">
             <span id="btn-urg-lbl">Crear orden urgente</span>
           </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Sheet importar urgentes (Excel) -->
-    <div class="sheet-backdrop" id="sheet-urgentes-import">
-      <div class="sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-title" style="color:#ef4444">Órdenes urgentes (Excel)</div>
-        <div class="sheet-body">
-          <div style="font-size:12px;color:var(--text-4);margin-bottom:14px;line-height:1.6">
-            Sube un Excel con las WO urgentes (columna <strong>WO</strong> obligatoria; opcionales NC, nombre, dirección, DS, medidor, latitud, longitud). Las WO que ya estén en el mapa se marcarán en rojo; las nuevas se crearán como urgentes.
-          </div>
-          <div class="import-dropzone" id="urg-import-dropzone">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="32" height="32" style="color:var(--text-4)">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-            <p>Toca para seleccionar archivo Excel</p>
-            <span>.xlsx · .xlsm · .xls</span>
-          </div>
-          <input type="file" id="urg-import-file" accept=".xlsx,.xlsm,.xls" style="display:none"/>
-          <div id="urg-import-preview" style="display:none">
-            <div class="import-info" id="urg-import-info"></div>
-            <div id="urg-import-error" class="form-error"></div>
-            <button class="btn-primary full" id="btn-confirmar-urgentes-import" style="background:rgba(239,68,68,.2);border:1px solid rgba(239,68,68,.4);color:#f87171">
-              <span id="btn-urgentes-import-label">Marcar / crear urgentes</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>
@@ -460,7 +371,7 @@ function renderShell() {
   });
 
   // Cerrar sheets
-  ['sheet-orden', 'sheet-cm-acciones', 'sheet-cm-confirmar', 'sheet-campo', 'sheet-import', 'sheet-lecturas', 'sheet-import-lecturas', 'sheet-buscar', 'sheet-ya-cambiadas', 'sheet-urgente', 'sheet-urgentes-import', 'sheet-mal-ubicadas'].forEach(id => {
+  ['sheet-orden', 'sheet-cm-acciones', 'sheet-cm-confirmar', 'sheet-campo', 'sheet-lecturas', 'sheet-buscar', 'sheet-ya-cambiadas', 'sheet-urgente', 'sheet-mal-ubicadas'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener('click', e => { if (e.target === el) closeSheet(id); });
@@ -472,32 +383,9 @@ function renderShell() {
   // Orden en campo
   document.getElementById('btn-guardar-campo')?.addEventListener('click', guardarOrdenCampo);
 
-  // Import Excel
-  const dropzone = document.getElementById('import-dropzone');
-  const fileInput = document.getElementById('import-file');
-  dropzone?.addEventListener('click', () => fileInput.click());
-  fileInput?.addEventListener('change', handleFileSelect);
-  document.getElementById('btn-confirmar-import')?.addEventListener('click', confirmarImport);
-
-  // Import urgentes Excel
-  const urgDropzone = document.getElementById('urg-import-dropzone');
-  const urgFileInput = document.getElementById('urg-import-file');
-  urgDropzone?.addEventListener('click', () => urgFileInput.click());
-  urgFileInput?.addEventListener('change', handleUrgentesFileSelect);
-  document.getElementById('btn-confirmar-urgentes-import')?.addEventListener('click', confirmarUrgentesImport);
-
   // Exponer para onclick
   // Gestionar lecturas
   document.getElementById('btn-guardar-lecturas')?.addEventListener('click', guardarLecturas);
-
-  // Importar lecturas Excel
-  const lectDropzone = document.getElementById('lect-dropzone');
-  const lectInput    = document.getElementById('lect-file');
-  if (lectDropzone && lectInput) {
-    lectDropzone.addEventListener('click', () => lectInput.click());
-    lectInput.addEventListener('change', handleLecturasSelect);
-  }
-  document.getElementById('btn-confirmar-lecturas')?.addEventListener('click', confirmarLecturas);
 
   // Urgente — chips de pareja y botón
   document.getElementById('urg-pareja-row')?.addEventListener('click', e => {
@@ -2041,117 +1929,63 @@ async function marcarUrgente(id, urgente = true) {
 }
 
 // ── Órdenes urgentes en lote (Excel) ──────────────
-let urgentesImportData = [];
+function openUrgentesImport() { closeSheet('sheet-cm-acciones'); elegirExcel(importarUrgentes); }
 
-function openUrgentesImport() {
-  urgentesImportData = [];
-  document.getElementById('urg-import-preview').style.display = 'none';
-  document.getElementById('urg-import-error').style.display = 'none';
-  const inp = document.getElementById('urg-import-file');
-  if (inp) inp.value = '';
-  openSheet('sheet-urgentes-import');
-}
-
-async function handleUrgentesFileSelect(e) {
+async function importarUrgentes(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  const file = e.target.files[0];
-  if (!file) return;
-  const errEl = document.getElementById('urg-import-error');
-
-  const reader = new FileReader();
-  reader.onload = evt => {
-    try {
-      const wb   = XLSX.read(evt.target.result, { type: 'binary' });
-      const ws   = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-
-      const { error, data } = mapearOrdenesExcel(rows);
-      if (error) { errEl.textContent = error; errEl.style.display = 'block'; return; }
-      urgentesImportData = data;
-
-      document.getElementById('urg-import-info').innerHTML = `
-        <div class="import-info-box">
-          <div class="import-info-num">${urgentesImportData.length}</div>
-          <div class="import-info-label">WO urgentes en el archivo</div>
-          <div style="font-size:11px;color:var(--text-4);margin-top:4px">${escapeHtml(file.name)}</div>
-        </div>
-      `;
-      document.getElementById('urg-import-preview').style.display = '';
-      errEl.style.display = 'none';
-    } catch (err) {
-      console.error('[cambios] Error leyendo Excel urgentes:', err);
-      errEl.textContent = 'Error al leer el archivo. Verifica que sea un Excel válido.';
-      errEl.style.display = 'block';
-    }
-  };
-  reader.readAsBinaryString(file);
-}
-
-async function confirmarUrgentesImport() {
-  if (!urgentesImportData.length) return;
-  const errEl = document.getElementById('urg-import-error');
-  errEl.style.display = 'none';
-  setLoading('btn-urgentes-import-label', 'Procesando…', true);
-
+  const v = abrirCarga({ etiqueta: 'Cambios', titulo: 'Órdenes urgentes', archivo: file.name, otro });
   try {
-    // WOs existentes (por WO normalizada) para no duplicar.
-    const existSnap = await db.collection('cambios_ordenes').get();
-    const existentes = {};
-    existSnap.docs.forEach(d => {
-      const wo = String(d.data().wo ?? '').trim();
-      if (wo && existentes[wo] === undefined) existentes[wo] = d.id;
-    });
-
-    let batch = db.batch();
-    let count = 0;
-    const commits = [];
-    const flush = () => { if (count) { commits.push(batch.commit()); batch = db.batch(); count = 0; } };
-    const push = () => { if (++count === 499) flush(); };
-
-    let marcadas = 0, creadas = 0;
-    const vistas = new Set();   // evita procesar la misma WO dos veces dentro del archivo
-
-    for (const orden of urgentesImportData) {
-      const wo = String(orden.wo ?? '').trim();
-      if (!wo || vistas.has(wo)) continue;
+    const { error, data } = mapearOrdenesExcel(await leerHoja(file, { matriz: true }));
+    if (error) throw new Error(error);
+    // WO existentes para no duplicar; la misma WO dos veces en el archivo es una
+    const existentes = await leer('cambios_ordenes|*', () => db.collection('cambios_ordenes'));
+    const porWo = new Map();
+    existentes.forEach(o => { const wo = String(o.wo ?? '').trim(); if (wo && !porWo.has(wo)) porWo.set(wo, o); });
+    const vistas = new Set(), estan = [], nuevas = [];
+    let repetidas = 0;
+    data.forEach(o => {
+      const wo = String(o.wo ?? '').trim();
+      if (!wo) return;
+      if (vistas.has(wo)) { repetidas++; return; }
       vistas.add(wo);
-
-      const docId = existentes[wo];
-      if (docId) {
-        batch.update(db.collection('cambios_ordenes').doc(docId), { urgente: true });
-        marcadas++;
-      } else {
-        const ref = db.collection('cambios_ordenes').doc();
-        batch.set(ref, {
-          ...orden,
-          pareja:            null,
-          urgente:           true,
-          estadoCampo:       null,
-          actualizadaDelsur: false,
-          generadaEnCampo:   false,
-          importadaEn:       firebase.firestore.Timestamp.now(),
-          creadaPor:         session_.displayName,
-        });
-        creadas++;
-      }
-      push();
-    }
-    flush();
-    await Promise.all(commits);
-
-    invalidateOrdenes();
-    closeSheet('sheet-urgentes-import');
-    await loadOrdenes();
-
-    toast(`${marcadas} marcada${marcadas === 1 ? '' : 's'} en rojo · ${creadas} creada${creadas === 1 ? '' : 's'}`, 'ok');
-    urgentesImportData = [];
-  } catch (err) {
-    console.error('[cambios] Error importando urgentes:', err);
-    errEl.textContent = `Error: ${err.message}`;
-    errEl.style.display = 'block';
-  } finally {
-    setLoading('btn-urgentes-import-label', 'Marcar / crear urgentes', false);
-  }
+      porWo.has(wo) ? estan.push(porWo.get(wo)) : nuevas.push(o);
+    });
+    const total = estan.length + nuevas.length;
+    if (!total) throw new Error('No encontré ninguna WO en el archivo.');
+    if (!v.abierta) return;
+    const una = (k, a, b) => (k === 1 ? a : b), col = db.collection('cambios_ordenes');
+    const refs = nuevas.map(() => col.doc());   // fijas: si hay que reintentar no se duplican
+    const sinPunto = nuevas.filter(o => !coordsOrden(o)).map(o => 'WO ' + o.wo);
+    const hechas = estan.filter(o => HECHAS_.has(o.estadoCampo)).map(o => 'WO ' + o.wo);
+    v.mostrar({
+      total, unidad: una(total, 'orden urgente', 'órdenes urgentes'), sub: 'Salen en rojo en el mapa',
+      puntos: [...estan, ...nuevas].map(o => { const c = coordsOrden(o); return c && { ...c, color: '#ef4444' }; }).filter(Boolean),
+      leyenda: [['#ef4444', 'Urgentes']],
+      filas: [
+        estan.length && { n: estan.length, txt: 'Ya están en el mapa', sub: 'Se marcan como urgentes; conservan su pareja' },
+        nuevas.length && { n: nuevas.length, txt: 'Se crean nuevas', sub: 'Entran sin asignar', color: '#22c55e' },
+      ].filter(Boolean),
+      revisar: [
+        { n: hechas.length, txt: una(hechas.length, 'ya está hecha: marcarla no cambia nada', 'ya están hechas: marcarlas no cambia nada'), lista: hechas },
+        { n: sinPunto.length, txt: una(sinPunto.length, 'nueva sin coordenadas: no sale en el mapa', 'nuevas sin coordenadas: no salen en el mapa'), lista: sinPunto },
+        { n: repetidas, txt: una(repetidas, 'WO repetida en el archivo', 'WO repetidas en el archivo') },
+      ],
+      boton: `Marcar ${total} ${una(total, 'urgente', 'urgentes')}`,
+      alCargar: async avance => {
+        const ahora = firebase.firestore.Timestamp.now();
+        await guardarLotes(db, [
+          ...estan.map(o => b => b.update(col.doc(o.id), { urgente: true })),
+          ...nuevas.map((o, k) => b => b.set(refs[k], {
+            ...o, pareja: null, urgente: true, estadoCampo: null, actualizadaDelsur: false,
+            generadaEnCampo: false, importadaEn: ahora, creadaPor: session_.displayName,
+          })),
+        ], avance);
+        toast(`${estan.length} marcada${estan.length === 1 ? '' : 's'} en rojo · ${nuevas.length} creada${nuevas.length === 1 ? '' : 's'}`, 'ok');
+        invalidateOrdenes();
+        await loadOrdenes();
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 function openCampo() { openSheet('sheet-campo'); }
@@ -2211,7 +2045,6 @@ async function guardarOrdenCampo() {
 }
 
 // ── Import Excel ──────────────────────────────────
-let importData = [];
 
 // Mapea las filas crudas de un Excel a órdenes de Cambios. Acepta dos formatos
 // por nombre de columna (sin distinguir mayúsculas ni tildes):
@@ -2343,62 +2176,23 @@ function descargarEspecial() {
     .catch(err => toast('No se pudo descargar: ' + err.message, 'error'));
 }
 
-function openImport() {
-  // Empezar limpio: permite volver a elegir el mismo archivo.
-  importData = []; importPlan_ = null;
-  const inp = document.getElementById('import-file');
-  if (inp) inp.value = '';
-  document.getElementById('import-preview').style.display = 'none';
-  document.getElementById('import-error').style.display = 'none';
-  openSheet('sheet-import');
-}
+function openImport() { closeSheet('sheet-cm-acciones'); elegirExcel(importarMapa); }
 
-async function handleFileSelect(e) {
+async function importarMapa(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  const file = e.target.files[0];
-  if (!file) return;
-
-  const reader = new FileReader();
-  reader.onload = evt => {
-    try {
-      const wb   = XLSX.read(evt.target.result, { type: 'binary' });
-      const ws   = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-
-      const { error: err0, data, sinCoordenadas, esFactibilidades } = mapearOrdenesExcel(rows);
-      const error = err0 || (esFactibilidades
-        ? 'Este Excel es de Factibilidades (clientes nuevos con Aviso y Población). No se sube en Cambios: va en el área Factibilidades.'
-        : null);
-      if (error) {
-        document.getElementById('import-error').textContent = error;
-        document.getElementById('import-error').style.display = 'block';
-        return;
-      }
-      importData = data;
-      importArchivo_ = file.name;
-      // Un archivo sin columna de coordenadas (p. ej. el de clientes nuevos)
-      // es un listado aparte, no el mapa completo: por defecto solo se agrega,
-      // para no quitar las pendientes del mapa actual.
-      importModo_ = sinCoordenadas ? 'agregar' : 'reemplazar';
-      importPlan_ = null;
-      document.getElementById('import-info').innerHTML = `<div class="import-info-box"><div class="import-info-label">Comparando ${importData.length} órdenes con el mapa actual…</div></div>`;
-      document.getElementById('import-preview').style.display = '';
-      document.getElementById('import-error').style.display   = 'none';
-      document.getElementById('btn-confirmar-import').disabled = true;
-      analizarImport(importData)
-        .then(plan => { importPlan_ = plan; pintarPlanImport(); })
-        .catch(err => {
-          document.getElementById('import-error').textContent = 'No se pudo comparar con el mapa actual: ' + err.message;
-          document.getElementById('import-error').style.display = 'block';
-        });
-
-    } catch (err) {
-      console.error('[cambios] Error leyendo Excel:', err);
-      document.getElementById('import-error').textContent = 'Error al leer el archivo. Verifica que sea un Excel válido.';
-      document.getElementById('import-error').style.display = 'block';
-    }
-  };
-  reader.readAsBinaryString(file);
+  const v = abrirCarga({ etiqueta: 'Cambios', titulo: 'Subir mapa de órdenes', archivo: file.name, otro });
+  try {
+    const { error, data, sinCoordenadas, esFactibilidades } = mapearOrdenesExcel(await leerHoja(file, { matriz: true }));
+    if (error) throw new Error(error);
+    if (esFactibilidades) throw new Error('Este Excel es de Factibilidades (clientes nuevos con Aviso y Población). No se sube en Cambios: va en el área Factibilidades.');
+    // Un archivo sin columna de coordenadas (p. ej. el de clientes nuevos)
+    // es un listado aparte, no el mapa completo: por defecto solo se agrega,
+    // para no quitar las pendientes del mapa actual.
+    importModo_ = sinCoordenadas ? 'agregar' : 'reemplazar';
+    const plan = await analizarImport(data);
+    plan.refs = plan.nuevas.map(() => db.collection('cambios_ordenes').doc());   // fijas: si hay que reintentar no se duplican
+    if (v.abierta) pintarPlanImport(v, plan);
+  } catch (err) { v.error(err.message); }
 }
 
 function findCol(headers, options) {
@@ -2421,7 +2215,7 @@ function findCol(headers, options) {
 //     Las urgentes y las generadas en campo se conservan.
 //   · Las del archivo que no existían: entran como nuevas.
 // "Solo agregar" hace lo de antes: crea las nuevas y no toca nada más.
-let importPlan_ = null, importArchivo_ = '', importModo_ = 'reemplazar';
+let importModo_ = 'reemplazar';
 const HECHAS_ = new Set(['hecha', 'aprobada']);
 const CAMPOS_EXCEL_ = ['nc', 'cliente', 'direccion', 'latitud', 'longitud', 'serieActual', 'marca', 'dsct', 'unidadLectura', 'concepto', 'woClass', 'tarifa', 'lecturas', 'aviso', 'telefono', 'referencia'];
 
@@ -2471,61 +2265,57 @@ async function analizarImport(filas) {
   return plan;
 }
 
-function pintarPlanImport() {
-  const p = importPlan_;
-  if (!p) return;
-  const reemplazar = importModo_ === 'reemplazar';
-  const asignadas = p.quitar.filter(o => o.pareja).length;
-  const conVisita = p.quitar.filter(o => o.estadoCampo).length;
-  const fila = (n, txt, sub, color, apagada) => `
-    <div style="display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border);${apagada ? 'opacity:.4' : ''}">
-      <div style="min-width:46px;text-align:right;font-size:18px;font-weight:600;color:${color}">${n.toLocaleString('es-SV')}</div>
-      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">${txt}</div>${sub ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${sub}</div>` : ''}</div>
-    </div>`;
-  // Rediseño C "Vista en el mapa": las nuevas en verde, las que se quitan en rojo y
-  // las que se mueven con una línea; y lo que conviene revisar antes de subir.
+function pintarPlanImport(v, p) {
+  const reemplazar = importModo_ === 'reemplazar', una = (k, a, b) => (k === 1 ? a : b);
+  // Las nuevas en verde, las que se quitan en rojo y las que se mueven con una línea
   const mueven = reemplazar ? p.actualizar.map(u => {
     const nueva = coordsOrden({ latitud: u.cambios.latitud ?? u.antes?.lat, longitud: u.cambios.longitud ?? u.antes?.lng });
     return u.antes && nueva && (u.cambios.latitud != null || u.cambios.longitud != null) ? { de: u.antes, a: nueva, m: distM(u.antes, nueva) } : null;
   }).filter(Boolean) : [];
   const lejos = mueven.filter(x => x.m > 1000);
   const maxKm = lejos.length ? Math.max(...lejos.map(x => x.m)) / 1000 : 0;
-  const revisar = [
-    p.sinCoord ? `<li class="warn"><b>${p.sinCoord}</b> nueva${p.sinCoord > 1 ? 's' : ''} sin coordenadas${p.hayClave ? ' (se ubican por dirección)' : ''}</li>` : '',
-    lejos.length ? `<li class="warn"><b>${lejos.length}</b> se moverían más de 1 km (hasta ${maxKm.toFixed(1)} km)</li>` : '',
-    reemplazar && p.quitar.filter(o => o.pareja).length ? `<li><b>${p.quitar.filter(o => o.pareja).length}</b> de las que se quitan estaban asignadas</li>` : '',
-  ].filter(Boolean).join('');
-  document.getElementById('import-info').innerHTML = `
-    <div style="font-size:11px;color:var(--text-4);margin-bottom:8px">${escapeHtml(importArchivo_)} · ${importData.length.toLocaleString('es-SV')} filas</div>
-    <div class="imp-mapa-caja"><div id="imp-mapa"></div>
-      <div class="imp-ley"><span><i style="background:#22c55e"></i>Nuevas</span>${reemplazar ? '<span><i style="background:#ef4444"></i>Se quitan</span><span><i style="background:#60a5fa"></i>Se mueven</span>' : ''}</div></div>
-    <div class="imp-rev ${revisar ? '' : 'ok'}"><b>Revisar antes de subir</b>${revisar ? `<ul>${revisar}</ul>` : '<div>Todo en orden: nada raro en el archivo.</div>'}</div>
-    <div class="cm-seg-modo" style="display:flex;gap:6px;margin-bottom:10px">
-      <button class="cm-est ${reemplazar ? 'active' : ''}" data-modo="reemplazar" style="flex:1">Reemplazar mapa</button>
-      <button class="cm-est ${reemplazar ? '' : 'active'}" data-modo="agregar" style="flex:1">Solo agregar nuevas</button>
-    </div>
-    ${fila(p.nuevas.length, 'Órdenes nuevas', 'Entran al mapa sin asignar', '#2dd4bf')}
-    ${fila(p.actualizar.length, 'Se actualizan', `Siguen en el mapa con datos o ubicación distintos${p.sinCambios ? ` · ${p.sinCambios.toLocaleString('es-SV')} siguen igual` : ''}`, '#60a5fa', !reemplazar)}
-    ${fila(p.yaHechas + p.yaHechasNc, 'Ya las hicimos', `Se quedan como están${p.yaHechasNc ? ` · ${p.yaHechasNc} reconocidas por el NC (vienen con otra WO)` : ''}`, '#22c55e')}
-    ${fila(p.quitar.length, 'Pendientes que ya no vienen', reemplazar ? `Se quitan del mapa${asignadas ? ` · ${asignadas} estaban asignadas a una pareja` : ''}${conVisita ? ` · ${conVisita} con visita o reporte` : ''}` : 'Con "Solo agregar" se quedan', '#f87171', !reemplazar)}
-    ${p.conservadas ? fila(p.conservadas, 'Urgentes, de campo, de la ruta especial o telegestionados', 'Se conservan', 'var(--text-3)') : ''}
-    ${p.marcarTele.length ? fila(p.marcarTele.length, 'Ya estaban: se marcan como telegestionados', 'Para que se distingan en el mapa (hexágono)', '#22d3ee') : ''}
-    ${p.sinCoord ? fila(p.sinCoord, 'Nuevas sin coordenadas', p.hayClave
-      ? 'Se ubican por dirección con Google (aproximado)'
-      : 'Sin clave de Google no se pueden ubicar: entran sin punto en el mapa. <a href="#" id="imp-clave" style="color:#60a5fa">Poner clave</a>', '#fbbf24') : ''}
-    ${p.repetidas ? `<div style="font-size:11px;color:var(--text-4);margin-top:8px">${p.repetidas} WO repetidas en el archivo (se toma la primera).</div>` : ''}`;
-  document.querySelectorAll('#import-info [data-modo]').forEach(b => b.onclick = () => { importModo_ = b.dataset.modo; pintarPlanImport(); });
-  pintarMapaImport(p, reemplazar, mueven);
-  const lnk = document.getElementById('imp-clave');
-  if (lnk) lnk.onclick = async e => {
-    e.preventDefault();
-    if (await pedirClaveGoogle()) { importPlan_.hayClave = true; pintarPlanImport(); }
-  };
-  const btn = document.getElementById('btn-confirmar-import');
-  const hayAlgo = (reemplazar ? (p.nuevas.length + p.actualizar.length + p.quitar.length) : p.nuevas.length) + p.marcarTele.length;
-  btn.disabled = !hayAlgo;
-  document.getElementById('btn-import-label').textContent = !hayAlgo ? 'Nada que cambiar'
-    : reemplazar ? 'Reemplazar mapa' : !p.nuevas.length ? 'Marcar telegestionados' : `Agregar ${p.nuevas.length} nueva${p.nuevas.length > 1 ? 's' : ''}`;
+  const asignadas = p.quitar.filter(o => o.pareja).length, conVisita = p.quitar.filter(o => o.estadoCampo).length;
+  const color = (lista, c) => lista.map(o => { const x = coordsOrden(o); return x && { ...x, color: c }; }).filter(Boolean);
+  const puntos = [
+    ...(reemplazar ? color(p.quitar, '#ef4444') : []),
+    ...mueven.map(x => ({ ...x.a, color: '#60a5fa' })),
+    ...color(p.nuevas, '#22c55e'),
+  ];
+  const hay = c => puntos.some(x => x.color === c);
+  const yaHechas = p.yaHechas + p.yaHechasNc;
+  const algo = (reemplazar ? p.nuevas.length + p.actualizar.length + p.quitar.length : p.nuevas.length) + p.marcarTele.length;
+  v.mostrar({
+    arriba: `<div class="cp-modo" role="group" aria-label="Qué hacer con el mapa">
+      <button type="button" class="${reemplazar ? 'on' : ''}" aria-pressed="${reemplazar}" data-modo="reemplazar">Reemplazar mapa</button>
+      <button type="button" class="${reemplazar ? '' : 'on'}" aria-pressed="${!reemplazar}" data-modo="agregar">Solo agregar</button></div>`,
+    total: p.nuevas.length,
+    unidad: una(p.nuevas.length, 'orden nueva', 'órdenes nuevas'),
+    sub: p.nuevas.length ? 'Entran al mapa sin asignar' : 'Todas las del archivo ya estaban',
+    puntos, lineas: mueven, leyenda: [['#22c55e', 'Nuevas'], ['#ef4444', 'Se quitan'], ['#60a5fa', 'Se mueven']].filter(([c]) => hay(c)),
+    filas: [
+      reemplazar && p.actualizar.length && { n: p.actualizar.length, txt: 'Se actualizan', sub: 'Siguen en el mapa con datos o ubicación distintos', color: '#60a5fa' },
+      p.quitar.length && { n: p.quitar.length, txt: reemplazar ? 'Se quitan del mapa' : 'Ya no vienen, pero se quedan', sub: reemplazar ? 'Estaban pendientes y ya no vienen' : 'Con "Solo agregar" no se quita nada', color: reemplazar ? '#f87171' : '' },
+      reemplazar && p.sinCambios && { n: p.sinCambios, txt: 'Siguen igual' },
+      yaHechas && { n: yaHechas, txt: 'Ya las hicimos', sub: `Se quedan como están${p.yaHechasNc ? ` · ${p.yaHechasNc} reconocidas por el NC (vienen con otra WO)` : ''}`, color: '#22c55e' },
+      p.conservadas && { n: p.conservadas, txt: 'Se conservan', sub: 'Urgentes, de campo, de la ruta especial o telegestionados' },
+      p.marcarTele.length && { n: p.marcarTele.length, txt: 'Se marcan como telegestionados', sub: 'Ya estaban: salen como hexágono en el mapa', color: '#22d3ee' },
+    ].filter(Boolean),
+    revisar: [
+      { n: reemplazar ? asignadas : 0, txt: `de las que se quitan ${una(asignadas, 'estaba asignada', 'estaban asignadas')} a una pareja` },
+      { n: reemplazar ? conVisita : 0, txt: `de las que se quitan ${una(conVisita, 'tiene', 'tienen')} visita o reporte` },
+      { n: lejos.length, txt: `se ${una(lejos.length, 'movería', 'moverían')} más de 1 km (hasta ${maxKm.toFixed(1)} km)` },
+      { n: p.sinCoord, txt: `${una(p.sinCoord, 'nueva', 'nuevas')} sin coordenadas: ${p.hayClave ? 'se ubican por dirección con Google (aproximado)' : 'entran sin punto en el mapa'}` },
+      { n: p.repetidas, txt: una(p.repetidas, 'WO repetida en el archivo: se toma la primera', 'WO repetidas en el archivo: se toma la primera') },
+    ],
+    abajo: p.sinCoord && !p.hayClave ? '<a href="#" class="fbi-lnk" data-clave>Ubicarlas por dirección: poner clave de Google</a>' : '',
+    alPintar: ({ cuerpo }) => {
+      cuerpo.querySelectorAll('[data-modo]').forEach(b => { b.onclick = () => { importModo_ = b.dataset.modo; pintarPlanImport(v, p); }; });
+      const lnk = cuerpo.querySelector('[data-clave]');
+      if (lnk) lnk.onclick = async ev => { ev.preventDefault(); if (await pedirClaveGoogle()) { p.hayClave = true; pintarPlanImport(v, p); } };
+    },
+    boton: !algo ? '' : reemplazar ? 'Reemplazar mapa' : !p.nuevas.length ? 'Marcar telegestionados' : `Agregar ${p.nuevas.length} ${una(p.nuevas.length, 'nueva', 'nuevas')}`,
+    alCargar: avance => confirmarImport(p, reemplazar, avance),
+  });
 }
 
 function distM(a, b) {
@@ -2533,25 +2323,6 @@ function distM(a, b) {
   const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
-}
-
-let impMapa_ = null;
-function pintarMapaImport(p, reemplazar, mueven) {
-  if (impMapa_) { try { impMapa_.remove(); } catch {} impMapa_ = null; }
-  const el = document.getElementById('imp-mapa');
-  if (!el || typeof L === 'undefined') { el?.closest('.imp-mapa-caja')?.remove(); return; }
-  impMapa_ = L.map(el, { zoomControl: false, attributionControl: false, preferCanvas: true });
-  L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20, errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }).addTo(impMapa_).on('tileerror', () => {});
-  const pts = [];
-  const punto = (c, color) => { L.circleMarker([c.lat, c.lng], { radius: 4, weight: 1, color: '#0b1220', fillColor: color, fillOpacity: .95 }).addTo(impMapa_); pts.push([c.lat, c.lng]); };
-  p.nuevas.slice(0, 4000).forEach(o => { const c = coordsOrden(o); if (c) punto(c, '#22c55e'); });
-  if (reemplazar) {
-    p.quitar.slice(0, 4000).forEach(o => { const c = coordsOrden(o); if (c) punto(c, '#ef4444'); });
-    mueven.slice(0, 1500).forEach(x => { L.polyline([[x.de.lat, x.de.lng], [x.a.lat, x.a.lng]], { color: '#60a5fa', weight: 2, opacity: .8 }).addTo(impMapa_); punto(x.a, '#60a5fa'); });
-  }
-  if (pts.length) impMapa_.fitBounds(pts, { padding: [16, 16], maxZoom: 15 });
-  else impMapa_.setView([13.7, -89.2], 9);
-  setTimeout(() => impMapa_?.invalidateSize(), 80);
 }
 
 // Dirección para Google: solo calle/colonia/población, nunca el nombre.
@@ -2595,22 +2366,18 @@ async function ubicarSinCoordenadas() {
   }
 }
 
-async function confirmarImport() {
-  const p = importPlan_;
-  if (!p) return;
-  const reemplazar = importModo_ === 'reemplazar';
+// Devuelve false si no se confirmó (la ventana sigue abierta)
+async function confirmarImport(p, reemplazar, avance) {
   if (reemplazar && p.quitar.length) {
     const asignadas = p.quitar.filter(o => o.pareja).length;
-    if (!confirm(`Se quitarán ${p.quitar.length} órdenes pendientes que ya no vienen en el mapa${asignadas ? ` (${asignadas} asignadas a parejas)` : ''}.\n\nLo que ya hicimos no se toca. ¿Reemplazar el mapa?`)) return;
+    if (!confirm(`Se quitarán ${p.quitar.length} órdenes pendientes que ya no vienen en el mapa${asignadas ? ` (${asignadas} asignadas a parejas)` : ''}.\n\nLo que ya hicimos no se toca. ¿Reemplazar el mapa?`)) return false;
   }
-  setLoading('btn-import-label', 'Aplicando…', true);
-  try {
+  {
     // Nuevas sin coordenadas: ubicarlas por dirección (aproximado).
     const sinCoord = p.nuevas.filter(o => !o.latitud || !o.longitud);
     let ubicadas = 0;
     if (sinCoord.length && p.hayClave) {
-      const lbl = document.getElementById('btn-import-label');
-      const res = await geocodificar(sinCoord.map(direccionGeo), (i, t) => { if (lbl) lbl.textContent = `Ubicando ${i}/${t}…`; });
+      const res = await geocodificar(sinCoord.map(direccionGeo), (i, t) => avance(`Ubicando ${i}/${t}…`));
       res.forEach((r, i) => {
         if (!r) return;
         Object.assign(sinCoord[i], { latitud: r.lat, longitud: r.lng, ubicacionAprox: true, ubicacionTipo: r.tipo });
@@ -2619,7 +2386,7 @@ async function confirmarImport() {
     }
     const ahora = firebase.firestore.Timestamp.now();
     const col = db.collection('cambios_ordenes');
-    const ops = p.nuevas.map(o => b => b.set(col.doc(), {
+    const ops = p.nuevas.map((o, k) => b => b.set(p.refs[k], {
       ...o, pareja: null, estadoCampo: null, actualizadaDelsur: false, generadaEnCampo: false, importadaEn: ahora,
     }));
     p.marcarTele.forEach(id => ops.push(b => b.update(col.doc(id), { telegestionado: true })));
@@ -2627,15 +2394,9 @@ async function confirmarImport() {
       p.actualizar.forEach(u => ops.push(b => b.update(col.doc(u.id), { ...u.cambios, actualizadaMapaEn: ahora })));
       p.quitar.forEach(o => ops.push(b => b.delete(col.doc(o.id))));
     }
-    for (let i = 0; i < ops.length; i += 400) {
-      const batch = db.batch();
-      ops.slice(i, i + 400).forEach(op => op(batch));
-      await batch.commit();
-      setLoading('btn-import-label', `Aplicando… ${Math.min(i + 400, ops.length)}/${ops.length}`, true);
-    }
+    await guardarLotes(db, ops, avance);
 
     invalidateOrdenes();
-    closeSheet('sheet-import');
     await loadOrdenes();
     const partes = [`${p.nuevas.length} nuevas`];
     if (reemplazar) partes.push(`${p.actualizar.length} actualizadas`, `${p.quitar.length} quitadas`);
@@ -2643,13 +2404,6 @@ async function confirmarImport() {
     if (p.marcarTele.length) partes.push(`${p.marcarTele.length} marcadas como telegestionados`);
     if (p.sinCoord) partes.push(`${ubicadas} de ${p.sinCoord} ubicadas por dirección`);
     toast((reemplazar ? 'Mapa reemplazado: ' : 'Órdenes agregadas: ') + partes.join(' · '), 'ok', 5000);
-    importData = []; importPlan_ = null;
-  } catch (err) {
-    console.error('[cambios] Error importando:', err);
-    document.getElementById('import-error').textContent = `Error: ${err.message}. Lo que alcanzó a guardarse queda; puedes volver a subir el archivo.`;
-    document.getElementById('import-error').style.display = 'block';
-  } finally {
-    setLoading('btn-import-label', importModo_ === 'reemplazar' ? 'Reemplazar mapa' : 'Agregar nuevas', false);
   }
 }
 
@@ -2732,89 +2486,43 @@ function generarExcelOrdenes(lista, nombreArchivo) {
 // ── Menú de acciones ─────────────────────────────
 function toggleMenuAcciones() { openSheet('sheet-cm-acciones'); }
 
-function openImportLecturas() { openSheet('sheet-import-lecturas'); }
+function openImportLecturas() { closeSheet('sheet-cm-acciones'); elegirExcel(importarLecturas); }
 
-let lecturasData_ = [];
-
-async function handleLecturasSelect(e) {
+async function importarLecturas(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = evt => {
-    try {
-      const wb   = XLSX.read(evt.target.result, { type: 'binary' });
-      const ws   = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-
-      let headerIdx = -1;
-      for (let i = 0; i < Math.min(rows.length, 5); i++) {
-        const row = rows[i].map(h => String(h).toUpperCase().trim());
-        if (row.includes('MRU') && row.some(h => h.includes('FECHA'))) { headerIdx = i; break; }
-      }
-      if (headerIdx === -1) {
-        document.getElementById('lect-import-error').textContent = 'No se encontraron columnas MRU y fechaLectura.';
-        document.getElementById('lect-import-error').style.display = 'block';
-        return;
-      }
-
-      const headers  = rows[headerIdx].map(h => String(h).trim().toUpperCase());
-      const colMRU   = headers.findIndex(h => h === 'MRU');
-      const colFecha = headers.findIndex(h => h.includes('FECHA'));
-
-      lecturasData_ = rows.slice(headerIdx + 1)
-        .filter(r => r[colMRU])
-        .map(r => {
-          const mru = String(r[colMRU]).trim();
-          const rawFecha = r[colFecha];
-          let fecha = null;
-          if (typeof rawFecha === 'number') {
-            fecha = new Date(Math.round((rawFecha - 25569) * 86400 * 1000));
-          } else if (rawFecha) {
-            fecha = new Date(rawFecha);
-          }
-          return { mru, fecha: fecha && !isNaN(fecha) ? fecha.toISOString().split('T')[0] : null };
-        })
-        .filter(r => r.mru);
-
-      document.getElementById('lect-info').innerHTML = `
-        <div class="import-info-box">
-          <div class="import-info-num">${lecturasData_.length}</div>
-          <div class="import-info-label">MRUs encontrados en el archivo</div>
-          <div style="font-size:11px;color:var(--text-4);margin-top:4px">${escapeHtml(file.name)}</div>
-        </div>
-      `;
-      document.getElementById('lect-preview').style.display = '';
-      document.getElementById('lect-import-error').style.display = 'none';
-    } catch(err) {
-      document.getElementById('lect-import-error').textContent = 'Error al leer el archivo.';
-      document.getElementById('lect-import-error').style.display = 'block';
-    }
-  };
-  reader.readAsBinaryString(file);
-}
-
-async function confirmarLecturas() {
-  if (!lecturasData_.length) return;
-  setLoading('btn-lecturas-label', 'Guardando…', true);
+  const v = abrirCarga({ etiqueta: 'Cambios', titulo: 'Calendario de lecturas', archivo: file.name, otro });
   try {
-    const batch = db.batch();
-    for (const r of lecturasData_) {
-      batch.set(db.collection('cambios_calendario').doc(r.mru), {
-        mru: r.mru, fechaLectura: r.fecha || null, actualizadoEn: firebase.firestore.Timestamp.now()
-      });
-    }
-    await batch.commit();
-    await loadCalendario();
-    closeSheet('sheet-import-lecturas');
-    toast(`${lecturasData_.length} MRUs registrados`, 'ok');
-    lecturasData_ = [];
-  } catch(err) {
-    document.getElementById('lect-import-error').textContent = `Error: ${err.message}`;
-    document.getElementById('lect-import-error').style.display = 'block';
-  } finally {
-    setLoading('btn-lecturas-label', 'Guardar calendario', false);
-  }
+    const rows = await leerHoja(file, { matriz: true });
+    const hIdx = rows.slice(0, 5).findIndex(r => { const h = r.map(x => String(x).toUpperCase().trim()); return h.includes('MRU') && h.some(x => x.includes('FECHA')); });
+    if (hIdx === -1) throw new Error('No encontré las columnas MRU y fechaLectura.');
+    const headers = rows[hIdx].map(h => String(h).trim().toUpperCase());
+    const colMRU = headers.indexOf('MRU'), colFecha = headers.findIndex(h => h.includes('FECHA'));
+    const porMru = new Map();   // un MRU repetido: vale el último, como al guardar
+    rows.slice(hIdx + 1).forEach(r => {
+      const mru = String(r[colMRU] ?? '').trim(), raw = r[colFecha];
+      if (!mru) return;
+      const f = typeof raw === 'number' ? new Date(Math.round((raw - 25569) * 86400 * 1000)) : raw ? new Date(raw) : null;
+      porMru.set(mru, f && !isNaN(f) ? f.toISOString().split('T')[0] : null);
+    });
+    const lista = [...porMru.entries()].map(([mru, fecha]) => ({ mru, fecha }));
+    if (!lista.length) throw new Error('El archivo no trae ningún MRU.');
+    if (!v.abierta) return;
+    const fechas = lista.map(r => r.fecha).filter(Boolean).sort(), sinFecha = lista.filter(r => !r.fecha).map(r => 'MRU ' + r.mru);
+    const txt = f => f.split('-').reverse().join('/');
+    v.mostrar({
+      total: lista.length, unidad: lista.length === 1 ? 'MRU en el archivo' : 'MRU en el archivo',
+      sub: fechas.length ? (fechas[0] === fechas[fechas.length - 1] ? `Lectura el ${txt(fechas[0])}` : `Lecturas del ${txt(fechas[0])} al ${txt(fechas[fechas.length - 1])}`) : '',
+      revisar: [{ n: sinFecha.length, txt: 'sin fecha de lectura válida: quedan en blanco', lista: sinFecha }],
+      nota: 'Los que ya estaban se actualizan con la fecha del archivo.',
+      boton: 'Guardar calendario',
+      alCargar: async avance => {
+        const ahora = firebase.firestore.Timestamp.now();
+        await guardarLotes(db, lista.map(r => b => b.set(db.collection('cambios_calendario').doc(r.mru), { mru: r.mru, fechaLectura: r.fecha, actualizadoEn: ahora })), avance);
+        await loadCalendario();
+        toast(`${lista.length} MRU registrados`, 'ok');
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 async function openGestionarLecturas() {

@@ -28,6 +28,7 @@ import { claveEdificio } from './ami_condominio.js';
 import { abrirEditorMotivos } from '../motivos.js';
 import { fechaLecturaDe, enLectura, liberaEl, textoFecha } from '../lectura.js';
 import { xlsxListo } from '../libs.js';
+import { abrirCarga, elegirExcel, leerHoja, guardarLotes, puntoDe } from '../carga_previa.js';
 
 // ── Identidad del área ────────────────────────────
 const AREA = 'AMI';
@@ -264,9 +265,6 @@ function renderShell() {
       <div id="ami-content"><div class="loading-placeholder"><div class="loading-bar"></div><div class="loading-bar short"></div><div class="loading-bar"></div></div></div>
 
       ${esAdmin_ ? `
-      <input type="file" id="ami-file-importar" accept=".xlsx,.xls" style="display:none"/>
-      <input type="file" id="ami-file-historial" accept=".xlsx,.xls" style="display:none"/>
-      <input type="file" id="ami-file-condominio" accept=".xlsx,.xls" style="display:none"/>
       ${hoja('ami-sheet-acciones', 'Acciones de AMI', `<div class="flex-col gap-8">
         ${accionA('ami-a-ruta', ICO_A.subir, 'Cargar ruta del día', 'Excel con NC, nombre, dirección y coordenadas')}
         ${accionA('ami-a-condo', ICO_A.edif, 'Cargar condominio', 'Excel de un edificio, aparte de la ruta')}
@@ -289,18 +287,12 @@ function renderShell() {
   const abrirH = id => container_.querySelector('#' + id).classList.add('open');
   const cerrarH = id => container_.querySelector('#' + id).classList.remove('open');
   abrirAcciones_ = () => abrirH('ami-sheet-acciones');
-  const fRuta = container_.querySelector('#ami-file-importar');
-  const fHist = container_.querySelector('#ami-file-historial');
-  const fCondo = container_.querySelector('#ami-file-condominio');
-  container_.querySelector('#ami-a-ruta').onclick = () => { cerrarH('ami-sheet-acciones'); fRuta.click(); };
-  container_.querySelector('#ami-a-condo').onclick = () => { cerrarH('ami-sheet-acciones'); fCondo.click(); };
-  container_.querySelector('#ami-a-hist').onclick = () => { cerrarH('ami-sheet-acciones'); fHist.click(); };
+  container_.querySelector('#ami-a-ruta').onclick = () => { cerrarH('ami-sheet-acciones'); elegirExcel(importarRuta); };
+  container_.querySelector('#ami-a-condo').onclick = () => { cerrarH('ami-sheet-acciones'); elegirExcel(importarCondominio); };
+  container_.querySelector('#ami-a-hist').onclick = () => { cerrarH('ami-sheet-acciones'); elegirExcel(importarHistorial); };
   container_.querySelector('#ami-a-metas').onclick = () => { cerrarH('ami-sheet-acciones'); abrirMetas(); };
   container_.querySelector('#ami-a-motivos').onclick = () => { cerrarH('ami-sheet-acciones'); abrirEditorMotivos('AMI', 'Motivos de visita de AMI'); };
   container_.querySelector('#ami-a-excel').onclick = () => { cerrarH('ami-sheet-acciones'); abrirExportarDia(); };
-  fRuta.onchange = (e) => importarRuta(e.target.files[0]);
-  fHist.onchange = (e) => importarHistorial(e.target.files[0]);
-  fCondo.onchange = (e) => { const f = e.target.files[0]; fCondo.value = ''; importarCondominio(f); };
 }
 
 let abrirAcciones_ = () => {};
@@ -663,7 +655,7 @@ function renderPanel(cont) {
     if (a === 'confirmar') abrirConfirmar();
     else if (a === 'metas') abrirMetas();
     else if (a === 'usuarios') window.__router?.navigateTo('usuarios');
-    else if (a === 'cargar') container_.querySelector('#ami-file-importar').click();
+    else if (a === 'cargar') elegirExcel(importarRuta);
     else if (a === 'yc' || a === 'mu') abrirRevision(a);
     else if (a === 'arrastradas') irAOrdenes('arrastradas');
     else { parejaF_ = 'todas'; irAOrdenes(a); }   // pendientes, visitas, bloqueadas
@@ -1011,19 +1003,15 @@ async function buscarHistorial(nc) {
 // lectura la orden se bloquea esos días (ver js/lectura.js).
 // NC nuevo -> crea orden con fechaRuta = hoy. NC existente -> actualiza datos
 // pero CONSERVA su fechaRuta original (para no perder los días de arrastre).
-async function importarRuta(file) {
-  if (!file) return;
+async function importarRuta(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
+  const v = abrirCarga({ etiqueta: 'AMI', titulo: 'Cargar ruta del día', archivo: file.name, otro });
   try {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const matriz = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-    if (!matriz.length) { toast('El archivo está vacío', 'error'); return; }
-
+    const matriz = await leerHoja(file, { matriz: true });
     const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s._-]/g,'');
     // Buscar fila de encabezados (la que tenga "nc" o "contrato")
     let hIdx = matriz.findIndex(r => r.some(c => ['nc', 'contrato'].includes(norm(c))));
-    if (hIdx === -1) { toast('No se encontró la columna NC o Contrato', 'error'); return; }
+    if (hIdx === -1) throw new Error('No encontré la columna NC o Contrato.');
     const head = matriz[hIdx].map(norm);
     const col = (...alias) => head.findIndex(h => alias.includes(h));
     const idx = {
@@ -1040,10 +1028,12 @@ async function importarRuta(file) {
     };
 
     const filas = matriz.slice(hIdx + 1);
-    const registros = [];
+    const registros = [], repetidos = [], vistos = new Set();
     for (const r of filas) {
       const nc = String(r[idx.nc] ?? '').trim();
       if (!nc) continue;
+      if (vistos.has(nc)) { repetidos.push(nc); continue; }   // repetido en el archivo: una sola vez
+      vistos.add(nc);
       registros.push({
         nc,
         nombre: idx.nombre>=0 ? String(r[idx.nombre] ?? '').trim() : '',
@@ -1061,112 +1051,92 @@ async function importarRuta(file) {
     const conLectura = idx.fLectura >= 0;
     const datosLectura = r => conLectura ? { rutaLectura: r.rutaLectura, fechaLectura: r.fechaLectura } : {};
     const datosForma = r => idx.forma >= 0 ? { forma: r.forma } : {};
-    const bloqueadasHoy = registros.filter(r => enLectura(r.fechaLectura)).length;
-    const sinFecha = conLectura ? registros.filter(r => !r.fechaLectura).length : 0;
-    if (!registros.length) { toast('No se encontraron órdenes con NC', 'error'); return; }
+    if (!registros.length) throw new Error('No encontré órdenes con NC.');
 
     // Traer las órdenes existentes para saber cuáles ya están (por NC)
     const snap = await db.collection(COLECCION).get();
     const existentesPorNC = new Map();
-    snap.docs.forEach(d => { const nc = String(d.data().nc ?? '').trim(); if (nc) existentesPorNC.set(nc, d.id); });
+    snap.docs.forEach(d => { const nc = String(d.data().nc ?? '').trim(); if (nc) existentesPorNC.set(nc, { id: d.id, ...d.data() }); });
+    if (!v.abierta) return;
 
     const nuevos = registros.filter(r => !existentesPorNC.has(r.nc));
     const actualizar = registros.filter(r => existentesPorNC.has(r.nc));
+    const una = (k, a, b) => (k === 1 ? a : b);
+    const trabajadas = actualizar.filter(r => ['hecha', 'aprobada', 'ya_cambiado'].includes(existentesPorNC.get(r.nc).estadoCampo)).map(r => r.nc);
+    const bloqueadas = registros.filter(r => enLectura(r.fechaLectura)).map(r => r.nc);
+    const sinFecha = conLectura ? registros.filter(r => !r.fechaLectura).map(r => r.nc) : [];
+    const sinPunto = nuevos.filter(r => !puntoDe(r.latitud, r.longitud)).map(r => r.nc);
+    const refs = nuevos.map(() => db.collection(COLECCION).doc());   // fijas: si hay que reintentar no se duplican
 
     // Para qué fecha es la ruta (permite cargar hoy una ruta del sábado sin
     // que se marque como arrastrada). Por defecto: mañana.
-    const fechaRutaDate = await pedirFechaRuta({ total: registros.length, nuevas: nuevos.length, existentes: actualizar.length, conLectura, bloqueadasHoy, sinFecha });
-    if (!fechaRutaDate) return; // canceló
-
-    toast('Cargando ruta…', 'ok');
-    const ahora = firebase.firestore.Timestamp.now();
-    const fechaRutaTs = firebase.firestore.Timestamp.fromDate(fechaRutaDate);
-
-    // Crear nuevas
-    for (let i = 0; i < nuevos.length; i += 400) {
-      const batch = db.batch();
-      nuevos.slice(i, i + 400).forEach(r => {
-        const ref = db.collection(COLECCION).doc();
-        batch.set(ref, {
-          nc: r.nc, nombre: r.nombre, cliente: r.nombre,
-          direccion: r.direccion, ds: r.ds, medidor: r.medidor,
-          latitud: r.latitud, longitud: r.longitud,
-          ...datosLectura(r), ...datosForma(r),
-          pareja: null, estadoCampo: null,
-          fechaRuta: fechaRutaTs, importadaEn: ahora,
-        });
-      });
-      await batch.commit();
-    }
-    // Actualizar existentes (conservando fechaRuta y estado)
-    for (let i = 0; i < actualizar.length; i += 400) {
-      const batch = db.batch();
-      actualizar.slice(i, i + 400).forEach(r => {
-        // Solo lo que trae el archivo: una columna que no viene (por ejemplo
-        // DS en el Excel de clientes con fecha de lectura) no borra el dato.
-        const upd = { ...datosLectura(r), ...datosForma(r) };
-        if (idx.nombre >= 0) { upd.nombre = r.nombre; upd.cliente = r.nombre; }
-        if (idx.direccion >= 0) upd.direccion = r.direccion;
-        if (idx.ds >= 0) upd.ds = r.ds;
-        if (idx.medidor >= 0) upd.medidor = r.medidor;
-        if (idx.lat >= 0 && idx.lng >= 0) { upd.latitud = r.latitud; upd.longitud = r.longitud; }
-        if (Object.keys(upd).length) batch.update(db.collection(COLECCION).doc(existentesPorNC.get(r.nc)), upd);
-      });
-      await batch.commit();
-    }
-
-    toast(`Ruta cargada: ${nuevos.length} nuevas, ${actualizar.length} actualizadas`, 'ok');
-    await cargarOrdenes();
-    setTab('panel');
-    window.dispatchEvent(new CustomEvent('ami:updated'));
-  } catch (err) {
-    toast('Error al cargar: ' + err.message, 'error');
-  } finally {
-    const inp = container_.querySelector('#ami-file-importar');
-    if (inp) inp.value = '';
-  }
+    const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return claveDiaAMI(d); };
+    let clave = dia(1);
+    const fecha = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clave); return m ? new Date(+m[1], +m[2] - 1, +m[3], 6, 0, 0) : null; };
+    const textoBoton = () => { const d = fecha(); return !d ? 'Elige el día' : nuevos.length ? `Cargar para el ${d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'short' })}` : `Actualizar ${actualizar.length}`; };
+    v.mostrar({
+      arriba: !nuevos.length ? '' : `<div class="cp-campo"><b>¿De qué día es esta ruta?</b>
+        <div class="cp-ops"><button type="button" data-dia="${dia(0)}">Hoy</button><button type="button" data-dia="${dia(1)}">Mañana</button></div>
+        <input class="form-input" type="date" aria-label="Día de la ruta" value="${clave}"/></div>`,
+      total: nuevos.length,
+      unidad: una(nuevos.length, 'orden nueva', 'órdenes nuevas'),
+      sub: nuevos.length ? 'Entran sin pareja: se asignan en el mapa' : 'Todas las del archivo ya estaban en AMI',
+      puntos: nuevos.map(r => puntoDe(r.latitud, r.longitud, enLectura(r.fechaLectura) ? '#94a3b8' : '#22c55e')).filter(Boolean),
+      leyenda: [['#22c55e', 'Nuevas'], ...(nuevos.some(r => enLectura(r.fechaLectura)) ? [['#94a3b8', 'En lectura hoy']] : [])],
+      filas: [
+        actualizar.length && { n: actualizar.length, txt: 'Ya estaban: se actualizan sus datos', sub: 'Conservan su día de ruta, estado y pareja', color: '#60a5fa' },
+        bloqueadas.length && { n: bloqueadas.length, txt: 'Bloqueadas hoy por lectura' },
+      ].filter(Boolean),
+      revisar: [
+        { n: trabajadas.length, txt: una(trabajadas.length, 'ya está trabajada: no vuelve a salir pendiente', 'ya están trabajadas: no vuelven a salir pendientes'), lista: trabajadas },
+        { n: sinPunto.length, txt: una(sinPunto.length, 'nueva sin coordenadas: no sale en el mapa', 'nuevas sin coordenadas: no salen en el mapa'), lista: sinPunto },
+        { n: sinFecha.length, txt: 'sin fecha de lectura válida: no se bloquean', lista: sinFecha },
+        { n: repetidos.length, txt: una(repetidos.length, 'NC repetido en el archivo: se carga una vez', 'NC repetidos en el archivo: se cargan una vez'), lista: repetidos },
+      ],
+      alPintar: ({ cuerpo, boton }) => {
+        const inp = cuerpo.querySelector('input[type="date"]'), ops = cuerpo.querySelectorAll('[data-dia]');
+        const pintar = () => { ops.forEach(b => { b.classList.toggle('on', b.dataset.dia === clave); b.setAttribute('aria-pressed', b.dataset.dia === clave); }); boton(textoBoton(), !!fecha()); };
+        ops.forEach(b => { b.onclick = () => { clave = inp.value = b.dataset.dia; pintar(); }; });
+        if (inp) inp.oninput = () => { clave = inp.value; pintar(); };
+        pintar();
+      },
+      boton: textoBoton(),
+      alCargar: async avance => {
+        const ahora = firebase.firestore.Timestamp.now();
+        const fechaRutaTs = firebase.firestore.Timestamp.fromDate(fecha());
+        await guardarLotes(db, [
+          ...nuevos.map((r, k) => b => b.set(refs[k], {
+            nc: r.nc, nombre: r.nombre, cliente: r.nombre,
+            direccion: r.direccion, ds: r.ds, medidor: r.medidor,
+            latitud: r.latitud, longitud: r.longitud,
+            ...datosLectura(r), ...datosForma(r),
+            pareja: null, estadoCampo: null,
+            fechaRuta: fechaRutaTs, importadaEn: ahora,
+          })),
+          // Existentes (conservando fechaRuta y estado). Solo lo que trae el
+          // archivo: una columna que no viene (por ejemplo DS en el Excel de
+          // clientes con fecha de lectura) no borra el dato.
+          ...actualizar.map(r => {
+            const upd = { ...datosLectura(r), ...datosForma(r) };
+            if (idx.nombre >= 0) { upd.nombre = r.nombre; upd.cliente = r.nombre; }
+            if (idx.direccion >= 0) upd.direccion = r.direccion;
+            if (idx.ds >= 0) upd.ds = r.ds;
+            if (idx.medidor >= 0) upd.medidor = r.medidor;
+            if (idx.lat >= 0 && idx.lng >= 0) { upd.latitud = r.latitud; upd.longitud = r.longitud; }
+            return Object.keys(upd).length ? b => b.update(db.collection(COLECCION).doc(existentesPorNC.get(r.nc).id), upd) : null;
+          }).filter(Boolean),
+        ], avance);
+        toast(`Ruta cargada: ${nuevos.length} nuevas, ${actualizar.length} actualizadas`, 'ok');
+        await despuesDeCargar();
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
-// Hoja para revisar lo que trae el Excel y decir de qué día es la ruta.
-// Devuelve la fecha (6 a. m. de ese día) o null si se cancela.
-function pedirFechaRuta({ total, nuevas, existentes, conLectura, bloqueadasHoy, sinFecha }) {
-  return new Promise(resolver => {
-    const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return claveDiaAMI(d); };
-    const sh = document.createElement('div');
-    sh.className = 'sheet-backdrop open'; sh.id = 'ami-fecha-ruta';
-    const fila = (t, v) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:7px 0"><span style="color:var(--text-3)">${t}</span><b style="font-weight:600">${v}</b></div>`;
-    sh.innerHTML = `<div class="sheet"><div class="sheet-handle"></div>
-      <div class="sheet-title">Cargar ruta del día</div>
-      <div class="sheet-body flex-col gap-12">
-        <div class="ds-card" style="padding:8px 16px">
-          ${fila('Órdenes en el Excel', total)}${fila('Nuevas', nuevas)}${existentes ? fila('Ya existían (se actualizan sus datos)', existentes) : ''}
-          ${conLectura ? fila('Bloqueadas hoy por lectura', bloqueadasHoy) : ''}${sinFecha ? fila('Sin fecha de lectura válida', sinFecha) : ''}
-        </div>
-        <div class="form-field" style="margin:0">
-          <div class="form-label">¿De qué día es esta ruta?</div>
-          <div class="select-row" style="margin-bottom:8px"><div class="select-chip" data-dia="${dia(0)}">Hoy</div><div class="select-chip active" data-dia="${dia(1)}">Mañana</div></div>
-          <input class="form-input" type="date" value="${dia(1)}"/>
-        </div>
-        <button class="btn-primary full" data-ok></button>
-        <button class="btn-action outline" data-no style="height:44px">Cancelar</button>
-      </div></div>`;
-    document.body.appendChild(sh);
-    const inp = sh.querySelector('input'), ok = sh.querySelector('[data-ok]');
-    const valor = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value); return m ? new Date(+m[1], +m[2] - 1, +m[3], 6, 0, 0) : null; };
-    const pintar = () => {
-      const d = valor();
-      sh.querySelectorAll('[data-dia]').forEach(c => c.classList.toggle('active', c.dataset.dia === inp.value));
-      ok.disabled = !d;
-      ok.textContent = d ? `Cargar para el ${d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'short' })}` : 'Elige el día';
-    };
-    const cerrar = v => { sh.remove(); resolver(v); };
-    sh.querySelectorAll('[data-dia]').forEach(c => { c.onclick = () => { inp.value = c.dataset.dia; pintar(); }; });
-    inp.oninput = pintar;
-    ok.onclick = () => cerrar(valor());
-    sh.querySelector('[data-no]').onclick = () => cerrar(null);
-    sh.addEventListener('click', e => { if (e.target === sh) cerrar(null); });
-    pintar();
-  });
+// Con lo recién cargado: Panel al día y aviso al mapa
+async function despuesDeCargar() {
+  if (container_?.isConnected) { await cargarOrdenes(); setTab('panel'); }
+  window.dispatchEvent(new CustomEvent('ami:updated'));
 }
 
 // ══════════════════════════════════════════════════
@@ -1237,216 +1207,136 @@ function renderResumenCondominios() {
     </div>`;
 }
 
-async function importarCondominio(file) {
-  if (!file) return;
+async function importarCondominio(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
-  let matriz;
+  const v = abrirCarga({ etiqueta: 'AMI', titulo: 'Cargar condominio', archivo: file.name, otro });
   try {
-    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-    matriz = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-  } catch (err) { toast('No se pudo leer el archivo: ' + err.message, 'error'); return; }
-  if (!matriz.length) { toast('El archivo está vacío', 'error'); return; }
+    const matriz = await leerHoja(file, { matriz: true });
+    const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s._/-]/g, '');
+    // Encabezados: la fila que tenga NC o Contrato (en los Excel de condominio el NC viene como "Contrato")
+    const hIdx = matriz.findIndex(r => r.some(c => ['nc', 'contrato'].includes(norm(c))));
+    if (hIdx === -1) throw new Error('No encontré la columna NC o Contrato.');
+    const head = matriz[hIdx].map(norm);
+    const col = (...alias) => head.findIndex(h => alias.includes(h));
+    const colIncl = (...parts) => head.findIndex(h => parts.some(p => h.includes(p)));
+    const idx = {
+      nc:        col('nc', 'contrato'),
+      nivel:     colIncl('nivel', 'piso'),
+      edificio:  colIncl('edificio', 'torre'),
+      etiqueta:  colIncl('etiqueta', 'apartamento', 'apto', 'unidad', 'local'),
+      medidor:   col('medidor', 'serie'),
+      nombre:    col('nombre', 'cliente'),
+      forma:     colIncl('forma'),
+      direccion: col('direccion', 'direccin', 'direc'),
+      ds:        col('ds'),
+      lat:       col('latitud', 'lat'),
+      lng:       col('longitud', 'long', 'lng'),
+    };
+    if (idx.nivel === -1) throw new Error('No encontré la columna de Nivel o Piso.');
+    const val = (r, i) => i >= 0 ? String(r[i] ?? '').trim().replace(/\s+/g, ' ') : '';
 
-  const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s._/-]/g, '');
-  // Encabezados: la fila que tenga NC o Contrato (en los Excel de condominio el NC viene como "Contrato")
-  const hIdx = matriz.findIndex(r => r.some(c => ['nc', 'contrato'].includes(norm(c))));
-  if (hIdx === -1) { toast('No se encontró la columna NC / Contrato', 'error'); return; }
-  const head = matriz[hIdx].map(norm);
-  const col = (...alias) => head.findIndex(h => alias.includes(h));
-  const colIncl = (...parts) => head.findIndex(h => parts.some(p => h.includes(p)));
-  const idx = {
-    nc:        col('nc', 'contrato'),
-    nivel:     colIncl('nivel', 'piso'),
-    edificio:  colIncl('edificio', 'torre'),
-    etiqueta:  colIncl('etiqueta', 'apartamento', 'apto', 'unidad', 'local'),
-    medidor:   col('medidor', 'serie'),
-    nombre:    col('nombre', 'cliente'),
-    forma:     colIncl('forma'),
-    direccion: col('direccion', 'direccin', 'direc'),
-    ds:        col('ds'),
-    lat:       col('latitud', 'lat'),
-    lng:       col('longitud', 'long', 'lng'),
-  };
-  if (idx.nivel === -1) { toast('No se encontró la columna de Nivel / Piso', 'error'); return; }
-  const val = (r, i) => i >= 0 ? String(r[i] ?? '').trim().replace(/\s+/g, ' ') : '';
+    const filas = [];
+    for (const r of matriz.slice(hIdx + 1)) {
+      const nc = val(r, idx.nc);
+      if (!nc) continue;
+      filas.push({
+        nc, nivel: val(r, idx.nivel), edificio: val(r, idx.edificio), etiqueta: val(r, idx.etiqueta),
+        medidor: val(r, idx.medidor), nombre: val(r, idx.nombre), forma: val(r, idx.forma),
+        direccion: val(r, idx.direccion), ds: val(r, idx.ds), latitud: val(r, idx.lat), longitud: val(r, idx.lng),
+      });
+    }
+    if (!filas.length) throw new Error('No encontré medidores con NC.');
 
-  const filas = [];
-  for (const r of matriz.slice(hIdx + 1)) {
-    const nc = val(r, idx.nc);
-    if (!nc) continue;
-    filas.push({
-      nc, nivel: val(r, idx.nivel), edificio: val(r, idx.edificio), etiqueta: val(r, idx.etiqueta),
-      medidor: val(r, idx.medidor), nombre: val(r, idx.nombre), forma: val(r, idx.forma),
-      direccion: val(r, idx.direccion), ds: val(r, idx.ds), latitud: val(r, idx.lat), longitud: val(r, idx.lng),
-    });
-  }
-  if (!filas.length) { toast('No se encontraron medidores con NC', 'error'); return; }
-
-  // Lo que ya existe en AMI (por NC) para no duplicar
-  let existentesPorNC = new Map();
-  try {
+    // Lo que ya existe en AMI (por NC) para no duplicar
     const snap = await db.collection(COLECCION).get();
+    const existentesPorNC = new Map();
     snap.docs.forEach(d => { const nc = String(d.data().nc ?? '').trim(); if (nc) existentesPorNC.set(nc, { id: d.id, ...d.data() }); });
-  } catch (err) { toast('No se pudieron leer las órdenes actuales: ' + err.message, 'error'); return; }
+    if (!v.abierta) return;
 
-  // Edificio sugerido a partir del nombre del archivo: "Torre_A_clientes.xlsx" -> "Torre A"
-  const sugerido = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
-    .replace(/\b(clientes?|medidores|listado|lista)\b/gi, '').replace(/\s+/g, ' ').trim();
-  const traeEdificio = filas.some(f => f.edificio);
+    // Edificio sugerido a partir del nombre del archivo: "Torre_A_clientes.xlsx" -> "Torre A"
+    const sugerido = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
+      .replace(/\b(clientes?|medidores|listado|lista)\b/gi, '').replace(/\s+/g, ' ').trim();
+    const traeEdificio = filas.some(f => f.edificio);
+    const estado = { condominio: '', edificio: traeEdificio ? '' : sugerido, coords: '' };
 
-  const sheet = document.createElement('div');
-  sheet.className = 'sheet-backdrop open';
-  document.body.appendChild(sheet);
-  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.remove(); });
-
-  const estado = { condominio: '', edificio: traeEdificio ? '' : sugerido, coords: '' };
-
-  function analizar() {
-    const edifDe = f => f.edificio || estado.edificio.trim();
-    const vistos = new Set(), repetidos = new Set();
-    filas.forEach(f => { if (vistos.has(f.nc)) repetidos.add(f.nc); vistos.add(f.nc); });
-    const unicas = filas.filter((f, i) => filas.findIndex(x => x.nc === f.nc) === i);
-    const sinNivel = unicas.filter(f => !f.nivel).length;
-    const sinMedidor = unicas.filter(f => !f.medidor).length;
-    const yaExisten = unicas.filter(f => existentesPorNC.has(f.nc));
-    const existenFuera = yaExisten.filter(f => existentesPorNC.get(f.nc).tipoSitio !== 'condominio').length;
+    const vistos = new Set(), repetidos = [];
+    const unicas = filas.filter(f => { if (vistos.has(f.nc)) { repetidos.push(f.nc); return false; } vistos.add(f.nc); return true; });
+    const nombre = f => [f.nc, f.etiqueta].filter(Boolean).join(' · ');
+    const sinNivel = unicas.filter(f => !f.nivel).map(nombre), sinMedidor = unicas.filter(f => !f.medidor).map(nombre);
+    const sinEdificio = traeEdificio ? unicas.filter(f => !f.edificio).map(nombre) : [];
+    const nuevas = unicas.filter(f => !existentesPorNC.has(f.nc)), existentes = unicas.filter(f => existentesPorNC.has(f.nc));
+    const deRuta = existentes.filter(f => existentesPorNC.get(f.nc).tipoSitio !== 'condominio').map(nombre);
+    const faltaCoordsFila = unicas.some(f => !parseCoordenadas(`${f.latitud},${f.longitud}`));
     const porEdificio = new Map();
     unicas.forEach(f => {
-      const e = edifDe(f) || 'Sin edificio';
-      if (!porEdificio.has(e)) porEdificio.set(e, new Map());
-      const m = porEdificio.get(e); const n = f.nivel || 'Sin nivel';
+      const ed = f.edificio || (traeEdificio ? 'Sin edificio' : '');
+      if (!porEdificio.has(ed)) porEdificio.set(ed, new Map());
+      const m = porEdificio.get(ed), n = f.nivel || 'Sin nivel';
       m.set(n, (m.get(n) || 0) + 1);
     });
-    return { unicas, repetidos: repetidos.size, sinNivel, sinMedidor, yaExisten, existenFuera, porEdificio };
-  }
-
-  function pintar() {
-    const a = analizar();
-    const coords = parseCoordenadas(estado.coords);
-    const faltaCoordsFila = a.unicas.some(f => !parseCoordenadas(`${f.latitud},${f.longitud}`));
-    const calcListo = () => !!(estado.condominio.trim() && (traeEdificio || estado.edificio.trim())
-      && (parseCoordenadas(estado.coords) || !faltaCoordsFila) && !a.sinNivel);
-    const listo = calcListo();
-    const avisos = [
-      a.sinNivel ? `<div class="form-error fijo">${a.sinNivel} medidor${a.sinNivel > 1 ? 'es' : ''} sin nivel. Corrige el Excel antes de guardar.</div>` : '',
-      a.repetidos ? `<div style="font-size:12px;color:#fbbf24">${a.repetidos} NC repetido${a.repetidos > 1 ? 's' : ''} en el archivo: se guarda una sola vez.</div>` : '',
-      a.sinMedidor ? `<div style="font-size:12px;color:#fbbf24">${a.sinMedidor} sin número de medidor (no se podrán buscar por medidor).</div>` : '',
-      a.yaExisten.length ? `<div style="font-size:12px;color:var(--text-3)">${a.yaExisten.length} ya estaban en AMI: no se duplican, solo se les agrega condominio, edificio y nivel (conservan su estado y pareja).${a.existenFuera ? ` ${a.existenFuera} de ellas estaban en la ruta diaria y pasan al condominio.` : ''}</div>` : '',
-    ].filter(Boolean).join('');
-    const resumen = [...a.porEdificio.entries()].map(([e, niveles]) => `
-      <div style="margin-top:10px">
-        <div style="font-size:13px;font-weight:600;margin-bottom:6px">${escapeHtml(e)}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">
-          ${ordenarNiveles([...niveles.keys()]).map(n => `<span class="estado-badge muted" style="text-transform:none;letter-spacing:0;font-size:11px">${escapeHtml(n)} · ${niveles.get(n)}</span>`).join('')}
-        </div>
-      </div>`).join('');
-
-    sheet.innerHTML = `<div class="sheet" style="max-height:92vh">
-      <div class="sheet-handle"></div>
-      <div class="sheet-title">Cargar condominio</div>
-      <div class="sheet-body flex-col gap-12">
-        <div class="ds-card">
-          <div style="display:flex;align-items:baseline;gap:6px">
-            <span class="ds-num-md" style="color:${ACCENT}">${a.unicas.length}</span>
-            <span style="font-size:12px;color:var(--text-3)">medidores en ${escapeHtml(file.name)}</span>
-          </div>
-          ${resumen}
-        </div>
-        ${avisos ? `<div class="flex-col gap-8">${avisos}</div>` : ''}
-        <div class="form-field">
-          <div class="form-label">Nombre del condominio *</div>
-          <input class="form-input" id="cd-condo" value="${escapeHtml(estado.condominio)}" placeholder="Ej. Residencial Las Palmas" autocomplete="off"/>
-        </div>
-        ${traeEdificio ? '' : `
-        <div class="form-field">
-          <div class="form-label">Edificio / torre *</div>
-          <input class="form-input" id="cd-edif" value="${escapeHtml(estado.edificio)}" placeholder="Ej. Torre A" autocomplete="off"/>
-        </div>`}
-        <div class="form-field">
-          <div class="form-label">Ubicación del edificio ${faltaCoordsFila ? '*' : '(opcional)'}</div>
-          <input class="form-input" id="cd-coords" value="${escapeHtml(estado.coords)}" placeholder="13.6929, -89.2182" autocomplete="off" inputmode="decimal"/>
-          <div id="cd-coords-msg" style="font-size:11px;margin-top:6px;color:${estado.coords && !coords ? '#f87171' : 'var(--text-4)'}">${estado.coords && !coords ? 'No reconozco esas coordenadas. Pega latitud y longitud, por ejemplo desde Google Maps.' : coords ? `Se usará ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)} para todos los medidores.` : 'Pega latitud y longitud (en Google Maps: mantén presionado el edificio y copia los números).'}</div>
-        </div>
-        <button class="btn-primary full" id="cd-guardar" style="${listo ? '' : 'opacity:.45;'}" ${listo ? '' : 'disabled'}>
-          <span id="cd-guardar-lbl">Guardar ${a.unicas.length} medidores</span>
-        </button>
-      </div>
-    </div>`;
-
-    // Al escribir solo se actualizan el botón y el mensaje de coordenadas
-    // (repintar todo haría perder el foco o el toque en Guardar).
-    const refrescar = () => {
-      const ok = calcListo();
-      const b = sheet.querySelector('#cd-guardar');
-      if (b) { b.disabled = !ok; b.style.opacity = ok ? '' : '.45'; }
-      const c = parseCoordenadas(estado.coords);
-      const msg = sheet.querySelector('#cd-coords-msg');
-      if (msg) {
-        msg.style.color = estado.coords && !c ? '#f87171' : 'var(--text-4)';
-        msg.textContent = estado.coords && !c ? 'No reconozco esas coordenadas. Pega latitud y longitud, por ejemplo desde Google Maps.'
-          : c ? `Se usará ${c.lat.toFixed(6)}, ${c.lng.toFixed(6)} para todos los medidores.`
-          : 'Pega latitud y longitud (en Google Maps: mantén presionado el edificio y copia los números).';
-      }
-    };
-    const bind = (id, key) => {
-      const el = sheet.querySelector(id); if (!el) return;
-      el.addEventListener('input', () => { estado[key] = el.value; refrescar(); });
-    };
-    bind('#cd-condo', 'condominio'); bind('#cd-edif', 'edificio'); bind('#cd-coords', 'coords');
-    sheet.querySelector('#cd-guardar')?.addEventListener('click', () => guardar(a, parseCoordenadas(estado.coords)));
-  }
-
-  async function guardar(a, coords) {
-    const condominio = estado.condominio.trim();
-    const edificioGeneral = estado.edificio.trim();
-    if (!condominio) return;
-    const btn = sheet.querySelector('#cd-guardar'); if (btn) btn.disabled = true;
-    const lbl = sheet.querySelector('#cd-guardar-lbl'); if (lbl) lbl.textContent = 'Guardando…';
-    try {
-      const ahora = firebase.firestore.Timestamp.now();
-      const datos = f => {
-        const edificio = f.edificio || edificioGeneral;
-        const fila = parseCoordenadas(`${f.latitud},${f.longitud}`);
-        const c = coords || fila;
-        return {
-          tipoSitio: 'condominio', condominio, edificio, nivel: f.nivel,
-          etiqueta: f.etiqueta, forma: f.forma,
-          nombre: f.nombre, cliente: f.nombre, medidor: f.medidor, ds: f.ds,
-          direccion: f.direccion || [condominio, edificio, f.etiqueta].filter(Boolean).join(' · '),
-          latitud: c ? String(c.lat) : '', longitud: c ? String(c.lng) : '',
+    const una = (k, a, b) => (k === 1 ? a : b);
+    const refs = nuevas.map(() => db.collection(COLECCION).doc());   // fijas: si hay que reintentar no se duplican
+    const listo = () => !!(estado.condominio.trim() && (traeEdificio || estado.edificio.trim())
+      && (parseCoordenadas(estado.coords) || !faltaCoordsFila) && !sinNivel.length);
+    const campo = (id, titulo, valor, ej, extra = '') => `<label class="cp-campo" style="display:block"><b>${titulo}</b>
+      <input class="form-input" id="${id}" value="${escapeHtml(valor)}" placeholder="${ej}" autocomplete="off" ${extra}/></label>`;
+    v.mostrar({
+      arriba: `${campo('cd-condo', 'Nombre del condominio', '', 'Ej. Residencial Las Palmas')}
+        ${traeEdificio ? '' : campo('cd-edif', 'Edificio o torre', estado.edificio, 'Ej. Torre A')}
+        <div style="margin-top:-2px">${campo('cd-coords', `Ubicación del edificio${faltaCoordsFila ? '' : ' (opcional)'}`, '', '13.6929, -89.2182')}</div>
+        <div class="cp-campo" style="margin-top:-8px"><small id="cd-coords-msg"></small></div>`,
+      total: unicas.length,
+      unidad: una(unicas.length, 'medidor', 'medidores'),
+      sub: 'Van aparte de la ruta diaria',
+      filas: [...porEdificio.entries()].flatMap(([ed, niveles]) => ordenarNiveles([...niveles.keys()]).map(n => ({ n: niveles.get(n), txt: [ed, n].filter(Boolean).join(' · ') }))),
+      revisar: [
+        { n: sinNivel.length, grave: true, txt: 'sin nivel: corrige el Excel antes de guardar', lista: sinNivel },
+        { n: sinEdificio.length, txt: 'sin edificio en el archivo', lista: sinEdificio },
+        { n: deRuta.length, txt: una(deRuta.length, 'está en la ruta diaria y pasa al condominio', 'están en la ruta diaria y pasan al condominio'), lista: deRuta },
+        { n: existentes.length, txt: una(existentes.length, 'ya estaba en AMI: conserva su estado y pareja', 'ya estaban en AMI: conservan su estado y pareja') },
+        { n: sinMedidor.length, txt: 'sin número de medidor: no se podrán buscar por medidor', lista: sinMedidor },
+        { n: repetidos.length, txt: una(repetidos.length, 'NC repetido en el archivo: se guarda una vez', 'NC repetidos en el archivo: se guardan una vez'), lista: repetidos },
+      ],
+      alPintar: ({ cuerpo, boton }) => {
+        const msg = cuerpo.querySelector('#cd-coords-msg');
+        const refrescar = () => {
+          const c = parseCoordenadas(estado.coords), mal = !!estado.coords.trim() && !c;
+          boton(`Guardar ${unicas.length} ${una(unicas.length, 'medidor', 'medidores')}`, listo() && !mal);
+          msg.className = mal ? 'mal' : '';
+          msg.textContent = mal ? 'No reconozco esas coordenadas. Pega latitud y longitud, por ejemplo desde Google Maps.'
+            : c ? `Se usará ${c.lat.toFixed(6)}, ${c.lng.toFixed(6)} para todos los medidores.`
+            : 'En Google Maps, mantén presionado el edificio y copia los dos números.';
         };
-      };
-      const nuevas = a.unicas.filter(f => !existentesPorNC.has(f.nc));
-      const existentes = a.unicas.filter(f => existentesPorNC.has(f.nc));
-      for (let i = 0; i < nuevas.length; i += 400) {
-        const batch = db.batch();
-        nuevas.slice(i, i + 400).forEach(f => {
-          batch.set(db.collection(COLECCION).doc(), {
-            nc: f.nc, ...datos(f), pareja: null, estadoCampo: null, importadaEn: ahora,
-          });
+        [['#cd-condo', 'condominio'], ['#cd-edif', 'edificio'], ['#cd-coords', 'coords']].forEach(([id, k]) => {
+          const el = cuerpo.querySelector(id);
+          if (el) el.oninput = () => { estado[k] = el.value; refrescar(); };
         });
-        await batch.commit();
-      }
-      for (let i = 0; i < existentes.length; i += 400) {
-        const batch = db.batch();
-        existentes.slice(i, i + 400).forEach(f => {
-          batch.update(db.collection(COLECCION).doc(existentesPorNC.get(f.nc).id), datos(f));
-        });
-        await batch.commit();
-      }
-      sheet.remove();
-      toast(`Condominio cargado: ${nuevas.length} nuevas${existentes.length ? `, ${existentes.length} actualizadas` : ''}`, 'ok');
-      await cargarOrdenes();
-      setTab('panel');
-      window.dispatchEvent(new CustomEvent('ami:updated'));
-    } catch (err) {
-      toast('Error al guardar: ' + err.message, 'error');
-      if (btn) btn.disabled = false;
-      if (lbl) lbl.textContent = `Guardar ${a.unicas.length} medidores`;
-    }
-  }
-
-  pintar();
+        refrescar();
+      },
+      boton: 'Guardar',
+      alCargar: async avance => {
+        const condominio = estado.condominio.trim(), edificioGeneral = estado.edificio.trim();
+        const coords = parseCoordenadas(estado.coords), ahora = firebase.firestore.Timestamp.now();
+        const datos = f => {
+          const edificio = f.edificio || edificioGeneral;
+          const c = coords || parseCoordenadas(`${f.latitud},${f.longitud}`);
+          return {
+            tipoSitio: 'condominio', condominio, edificio, nivel: f.nivel,
+            etiqueta: f.etiqueta, forma: f.forma,
+            nombre: f.nombre, cliente: f.nombre, medidor: f.medidor, ds: f.ds,
+            direccion: f.direccion || [condominio, edificio, f.etiqueta].filter(Boolean).join(' · '),
+            latitud: c ? String(c.lat) : '', longitud: c ? String(c.lng) : '',
+          };
+        };
+        await guardarLotes(db, [
+          ...nuevas.map((f, k) => b => b.set(refs[k], { nc: f.nc, ...datos(f), pareja: null, estadoCampo: null, importadaEn: ahora })),
+          ...existentes.map(f => b => b.update(db.collection(COLECCION).doc(existentesPorNC.get(f.nc).id), datos(f))),
+        ], avance);
+        toast(`Condominio cargado: ${nuevas.length} nuevas${existentes.length ? `, ${existentes.length} actualizadas` : ''}`, 'ok');
+        await despuesDeCargar();
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 // ══════════════════════════════════════════════════
@@ -1623,9 +1513,9 @@ function normalizaTexto(s) {
   return t;
 }
 
-async function importarHistorial(file) {
-  if (!file) return;
+async function importarHistorial(file, otro) {
   if (!await xlsxListo()) return;   // Excel se carga al usarlo (js/libs.js)
+  const v = abrirCarga({ etiqueta: 'AMI', titulo: 'Cargar historial', archivo: file.name, otro });
   try {
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array' });
@@ -1669,42 +1559,29 @@ async function importarHistorial(file) {
         });
       }
     }
-    if (!registros.length) { toast('No se encontraron registros con NC', 'error'); return; }
-
-    const ncsUnicos = new Set(registros.map(r => r.nc));
-    if (!confirm(`Historial con ${registros.length} registros (${ncsUnicos.size} NC distintos).\n\nSe guardarán en el historial y esos NC se agregarán al padrón de "ya cambiados".\n\n¿Continuar?`)) return;
-
-    toast('Cargando historial…', 'ok');
-    const ahora = firebase.firestore.Timestamp.now();
-
-    for (let i = 0; i < registros.length; i += 400) {
-      const batch = db.batch();
-      registros.slice(i, i + 400).forEach(r => {
-        batch.set(db.collection('ami_historial').doc(), { ...r, cargadoEn: ahora });
-      });
-      await batch.commit();
-    }
-    const listaNC = [...ncsUnicos];
-    for (let i = 0; i < listaNC.length; i += 400) {
-      const batch = db.batch();
-      listaNC.slice(i, i + 400).forEach(nc => {
-        batch.set(db.collection('ami_cambiados').doc(nc), {
-          nc, cargadoEn: ahora, cargadoPor: session_.displayName, origen: 'historial',
-        }, { merge: true });
-      });
-      await batch.commit();
-    }
-
-    toast(`Historial: ${registros.length} registros, ${ncsUnicos.size} NC al padrón`, 'ok');
-    await cargarOrdenes();
-    setTab('panel');
-    window.dispatchEvent(new CustomEvent('ami:updated'));
-  } catch (err) {
-    toast('Error al cargar historial: ' + err.message, 'error');
-  } finally {
-    const inp = container_.querySelector('#ami-file-historial');
-    if (inp) inp.value = '';
-  }
+    if (!registros.length) throw new Error('No encontré registros. El Excel debe llevar una columna Contrato u Orden.');
+    if (!v.abierta) return;
+    const listaNC = [...new Set(registros.map(r => r.nc))], una = (k, a, b) => (k === 1 ? a : b);
+    const refs = registros.map(() => db.collection('ami_historial').doc());   // fijas: si hay que reintentar no se duplican
+    v.mostrar({
+      total: registros.length,
+      unidad: una(registros.length, 'trabajo anterior', 'trabajos anteriores'),
+      sub: 'Se podrán consultar buscando el NC',
+      filas: [{ n: listaNC.length, txt: una(listaNC.length, 'NC pasa a "ya cambiados"', 'NC pasan a "ya cambiados"'), sub: 'Si vienen en una ruta, ya no le salen al técnico' }],
+      revisar: [{ n: registros.filter(r => !r.fecha).length, txt: 'sin fecha' }],
+      nota: 'Sube cada archivo una sola vez: si lo repites, los trabajos quedan dobles en el historial.',
+      boton: `Cargar ${registros.length} ${una(registros.length, 'trabajo', 'trabajos')}`,
+      alCargar: async avance => {
+        const ahora = firebase.firestore.Timestamp.now();
+        await guardarLotes(db, [
+          ...registros.map((r, k) => b => b.set(refs[k], { ...r, cargadoEn: ahora })),
+          ...listaNC.map(nc => b => b.set(db.collection('ami_cambiados').doc(nc), { nc, cargadoEn: ahora, cargadoPor: session_.displayName, origen: 'historial' }, { merge: true })),
+        ], avance);
+        toast(`Historial: ${registros.length} registros, ${listaNC.length} NC al padrón`, 'ok');
+        await despuesDeCargar();
+      },
+    });
+  } catch (err) { v.error(err.message); }
 }
 
 function bloquePreparacion(titulo, texto) {

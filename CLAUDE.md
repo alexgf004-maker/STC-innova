@@ -398,11 +398,16 @@ avance del día y las listas, pero `condosPorConfirmar()` (ami.js) los suma en e
 Panel, el filtro "Por confirmar" y la hoja (ahí, por edificio), porque Áreas e
 Inicio cuentan todo `ami_ordenes` y tiene que salir el mismo número.
 
-**Caracterización, subir Excel** (instalaciones, retiros y BDTH): la vista previa
-es una ventana (`js/carga_previa.js`), nunca dentro de la página. El importador
-de Factibilidades usa las mismas piezas (total, mapa, filas, revisar). El número grande
-son los que de verdad se crean (`planOrdenes` / `faltantes`); los NC repetidos en el
-archivo se cargan una vez y una coordenada vacía es "sin ubicación", no 0.
+**Subir cualquier Excel: ventana única `js/carga_previa.js`** (Cambios: mapa,
+urgentes, calendario, ruta especial y marcar en azul; AMI: ruta, condominio,
+historial y ya cambiados; Caracterización, Reclamos y Bodega; Factibilidades usa
+sus piezas). `elegirExcel(fn)` abre el selector, `abrirCarga()` la ventana y
+`v.mostrar({ total, filas, puntos, revisar, alCargar })` lo que va a pasar. Nunca
+dentro de la página ni con `confirm()`. El número grande es lo que de verdad se
+crea; los repetidos del archivo se cargan una vez y una coordenada vacía es "sin
+ubicación", no 0. **"Reintentar" vuelve a llamar a `alCargar`**: las referencias
+`.doc()` de lo nuevo se crean ANTES, para no duplicar (en Bodega, `avance.hechas`
+guarda qué filas ya sumaron stock).
 
 **AMI es distinto a Cambios en el origen del trabajo**: en Cambios, DELSUR
 da el listado completo y el equipo decide qué trabajar cuando quiere. En
