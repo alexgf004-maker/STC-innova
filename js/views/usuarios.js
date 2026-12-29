@@ -6,6 +6,7 @@
 
 import { db, llamar, mensajeServidor } from '../firebase.js';
 import { toast, escapeHtml, hoyLocal } from '../ui.js';
+import { areaVisible } from '../areas_ocultas.js';
 
 const AREAS    = ['CAMBIOS', 'Caracterizacion', 'Reclamos', 'AMI', 'Factibilidades', 'Mantenimiento'];
 // Áreas donde el técnico trabaja solo (sin pareja): se guarda un destino fijo
@@ -451,10 +452,10 @@ function asignar(uid) {
 
   // Resetear selección
   document.querySelectorAll('#asig-area-row .select-chip').forEach(c => c.classList.remove('active'));
-  // AMI está oculta (js/areas_ocultas.js): su opción solo aparece si este
+  // Si AMI está oculta (js/areas_ocultas.js), su opción solo aparece si este
   // técnico todavía está asignado ahí, para poder moverlo a otra área.
   const chipAmi = document.querySelector('#asig-area-row [data-val="AMI"]');
-  if (chipAmi) chipAmi.hidden = u.asignacionActual?.area !== 'AMI';
+  if (chipAmi) chipAmi.hidden = !areaVisible('AMI') && u.asignacionActual?.area !== 'AMI';
   document.getElementById('asig-destino-wrap').style.display = 'none';
   document.getElementById('asig-error').textContent = '';
 
@@ -565,7 +566,7 @@ function renderTablero(list) {
       <div class="ad-zona-t">${escapeHtml(titulo)}${lista.length ? `<span>${lista.length}</span>` : ''}</div>
       <div class="ad-zona-chips">${lista.map(chip).join('') || '<span class="ad-suelta">Suelta aquí</span>'}</div></div>`;
   const sinAsig = tecs.filter(u => !u.asignacionActual?.area || !AREA_TXT[u.asignacionActual.area]);
-  const areas = AREAS.filter(a => a !== 'AMI' || tecs.some(u => u.asignacionActual?.area === 'AMI'));
+  const areas = AREAS.filter(a => areaVisible(a) || tecs.some(u => u.asignacionActual?.area === a));
   const elegido = elegido_ && usuarios.find(u => u.id === elegido_);
   list.innerHTML = `
     <div class="ad-cab"><div class="ad-ayuda">${elegido ? `<b>${escapeHtml(elegido.displayName || '')}</b>: toca la pareja donde va hoy. <button class="us-mini-btn" id="ad-cancelar">Cancelar</button>` : 'Arrastra a cada técnico a su pareja de hoy (en el teléfono: tócalo y luego toca la pareja). Se guarda al soltar.'}</div>

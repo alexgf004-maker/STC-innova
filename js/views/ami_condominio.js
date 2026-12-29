@@ -16,6 +16,7 @@
 
 import { db } from '../firebase.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
+import { parejaDeHoy, pedirPareja } from '../pareja_dia.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
 
 const COL = 'ami_ordenes';
@@ -46,7 +47,7 @@ function claveNivel(n) {
 const esHecha = o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada';
 const numMedidor = m => String(m ?? '').split('-')[0].trim();
 
-export function abrirVistaCondominio({ key, session, parejas, obtener, alCerrar }) {
+export function abrirVistaCondominio({ key, session, parejas, obtener, alCerrar, busq = '' }) {
   cerrarVistaCondominio();
   const ov = document.createElement('div');
   ov.className = 'cd-flow';
@@ -56,7 +57,7 @@ export function abrirVistaCondominio({ key, session, parejas, obtener, alCerrar 
     esAdmin: session.role !== 'tecnico',
     parejas: parejas || [],
     abiertos: null,
-    busq: '',
+    busq,
   };
   pintar();
 }
@@ -277,6 +278,7 @@ function abrirAccion(o) {
   ].filter(x => x && x[1]);
 
   const puedeMarcar = !v.esAdmin && (!o.estadoCampo || o.estadoCampo === 'visita');
+  if (puedeMarcar) pedirPareja(v.session);
 
   sh.innerHTML = `<div class="sheet" style="max-height:90vh">
     <div class="sheet-handle"></div>
@@ -368,19 +370,9 @@ function formYaCambiado(o, sh) {
 // ── Escrituras ────────────────────────────────────
 async function marcarHecha(o, sh) {
   const s = vista_.session;
-  // Pareja del día: misma pareja Y misma área (regla del CLAUDE.md)
-  let parejaDelDia = [s.displayName];
-  try {
-    const destino = s.asignacionActual?.destino;
-    const area = s.asignacionActual?.area;
-    if (destino && area) {
-      const snap = await db.collection('users')
-        .where('asignacionActual.destino', '==', destino)
-        .where('asignacionActual.area', '==', area)
-        .where('active', '==', true).get();
-      parejaDelDia = snap.docs.map(d => d.data().displayName);
-    }
-  } catch { /* sin conexión: queda solo quien marca */ }
+  // Quiénes andan hoy en la pareja; no detiene el guardado aunque no haya señal
+  sh?.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  const parejaDelDia = await parejaDeHoy(s);
   await guardar(o, {
     estadoCampo: 'hecha',
     fechaHecha: firebase.firestore.Timestamp.now(),

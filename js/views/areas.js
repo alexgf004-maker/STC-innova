@@ -80,7 +80,7 @@ const AREAS_DISPONIBLES = [
 ];
 
 export function init(container, session) {
-  const disponibles = AREAS_DISPONIBLES.filter(a => areaVisible(a.label)); // AMI oculta (js/areas_ocultas.js)
+  const disponibles = AREAS_DISPONIBLES.filter(a => areaVisible(a.label)); // ver js/areas_ocultas.js
 
   // Una sola área -> entrar directo, sin pantalla intermedia
   if (disponibles.length === 1) {
@@ -127,6 +127,7 @@ const AREA_DE = { cambios: 'CAMBIOS', caracterizacion: 'Caracterizacion', ami: '
 const POR_REVISAR = {
   cambios: { col: 'cambios_ordenes', campo: 'estadoCampo', valor: 'hecha', txt: 'por aprobar' },
   caracterizacion: { col: 'caracterizacion_ordenes', campo: 'estado', valor: 'por_confirmar', txt: 'por confirmar' },
+  ami: { col: 'ami_ordenes', campo: 'estadoCampo', valor: 'hecha', txt: 'por confirmar' },
 };
 
 async function cargarDatos(disponibles) {

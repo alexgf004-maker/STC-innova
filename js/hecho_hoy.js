@@ -8,6 +8,7 @@ const FUENTES = [
   { area: 'CAMBIOS',         col: 'cambios_ordenes',         fecha: 'fechaHecha', ok: o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada', txt: o => `marcó ${o.wo ? 'WO ' + o.wo : 'NC ' + (o.nc || '')} como realizada` },
   { area: 'Caracterizacion', col: 'caracterizacion_ordenes', fecha: 'fechaHecha', ok: o => o.estado === 'por_confirmar' || o.estado === 'confirmada', txt: o => `instaló en NC ${o.nc || o.ncTitular || ''}` },
   { area: 'Caracterizacion', col: 'caracterizacion_retiros', fecha: 'fechaHecho', ok: o => o.estado === 'retirado' || o.estado === 'no_retirado', txt: o => o.estado === 'retirado' ? 'registró un retiro' : 'marcó un retiro como no retirado' },
+  { area: 'AMI',             col: 'ami_ordenes',             fecha: 'fechaHecha', ok: o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada', txt: o => `cambió el medidor AMI del NC ${o.nc || ''}` },
   { area: 'Factibilidades',  col: 'factibilidades_ordenes',  fecha: 'fechaHecha', ok: o => !!o.resultado, txt: o => `cerró la factibilidad ${o.orden || o.nc || ''}`.trim(), porTec: true },
   { area: 'Reclamos',        col: 'reclamos_siget',          fecha: 'fecha',      ok: () => true, txt: o => `registró ${o.wo ? 'WO ' + o.wo : 'un reclamo'}`, porTec: true },
 ];

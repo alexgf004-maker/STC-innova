@@ -6,6 +6,7 @@
 
 import { getNavIcon, activarPestanasAnimadas } from './ui.js';
 import { esConsultaTransformadores } from './transformadores.js';
+import { areaVisible } from './areas_ocultas.js';
 
 const NAV_CONFIGS = {
   admin: [
@@ -285,7 +286,7 @@ export function aplicarTemaArea(tabId, ses) {
 // Menú lateral de la oficina en PC (rediseño): Revisiones, accesos directos a
 // cada área, interruptor de modo claro y la tarjeta de la cuenta abajo.
 function navExtrasOficina() {
-  const AREAS_NAV = [['cambios', 'Cambios', '#2dd4bf'], ['caracterizacion', 'Caracterización', '#f87171'], ['reclamos', 'Reclamos SIGET', '#fbbf24'], ['factibilidades', 'Factibilidades', '#f472b6'], ['mantenimiento', 'Mantenimiento', '#fb923c']];
+  const AREAS_NAV = [['cambios', 'Cambios', '#2dd4bf'], ['caracterizacion', 'Caracterización', '#f87171'], ...(areaVisible('AMI') ? [['ami', 'AMI', '#a78bfa']] : []), ['reclamos', 'Reclamos SIGET', '#fbbf24'], ['factibilidades', 'Factibilidades', '#f472b6'], ['mantenimiento', 'Mantenimiento', '#fb923c']];
   return `
     <div class="nav-item solo-pc" data-tab="revisiones" onclick="window.__router.navigateTo('revisiones')">
       <div class="nav-ico">${getNavIcon('truck')}</div><span class="nav-lbl">Revisiones</span>

@@ -5089,3 +5089,7 @@ html[data-modo="claro"] .pau-av i, html[data-modo="claro"] .pau-adm i { color: #
 .mp-varias b { font-size: 15px; font-weight: 700; }
 .mp-varias small { margin-top: 2px; font-size: 12.5px; color: var(--text-3); }
 .mp-varias em { flex-shrink: 0; max-width: 84px; font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--text-2); text-align: right; }
+/* Mapa de AMI: arrastrada (pendiente de la ruta de un día anterior) = borde ámbar, como sale en el mapa */
+.bm-sim.arrastra { border-color: #f59e0b; box-shadow: none; }
+/* AMI: arrastrada (se quedó de la ruta de un día anterior) */
+.cm-ord.arr { border-color: rgba(245,158,11,.4); box-shadow: inset 3px 0 0 #f59e0b, var(--sh-card); }

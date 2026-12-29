@@ -8,6 +8,10 @@
  *   admin/asistente → todas las parejas, asignación por zona
  */
 
+import { crearCapaBase, selectorCapa } from '../capa_mapa.js';
+import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
+import { crearBarra, senalar, simbolo } from '../barra_mapa.js';
+import { cabeza, placa, lugar, lista, accesos, aviso, estado, telefono, metros, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
 import { leerPadron } from '../padrones.js';
 import { suscribir, leer, tecnicosActivos } from '../vivo.js';
@@ -20,6 +24,10 @@ import { avisoOrdenDuplicada } from './orden_duplicada.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
 import { abrirVistaCondominio, refrescarVistaCondominio, cerrarVistaCondominio, claveEdificio } from './ami_condominio.js';
 import { xlsxListo } from '../libs.js';
+import { mostrarListo } from '../listo.js';
+import { parejaDeHoy, pedirPareja } from '../pareja_dia.js';
+import { HECHA, puntoHecho } from '../punto_hecho.js';
+import { pintarMotivos, anotarUso } from '../motivos.js';
 
 const PAREJA_COLORS = {
   'Pareja 1': '#2dd4bf',
@@ -32,8 +40,8 @@ const PAREJA_COLORS = {
 };
 
 const ESTADO_COLORS = {
-  'hecha':        '#22c55e',
-  'aprobada':     '#22c55e',
+  'hecha':        HECHA,
+  'aprobada':     HECHA,
   'visita':       '#111827',
   'ya_cambiado':  '#f97316',
   'mal_ubicado':  '#8b5cf6',
@@ -93,6 +101,8 @@ let drawnItems_ = null;
 let drawControl_ = null;
 let session_, role_, pareja_;
 let ordenes_ = [];
+let sinPunto_ = [];                 // órdenes sin coordenadas: no salen en el mapa, pero sí al buscar
+let barra_ = null;                  // Buscar | Filtrar | Arrastradas (js/barra_mapa.js)
 let condoOrdenes_ = [];             // órdenes de condominio: una gota por edificio, no pines sueltos
 let padronCambiados_ = new Set();   // NC ya cambiados (padrón permanente)
 let parejasActivas_ = [];           // parejas con técnico activo en AMI
@@ -109,11 +119,15 @@ export async function init(container, session) {
   if (map_) { map_.remove(); map_ = null; markers_ = []; markersContiguos_ = []; }
   lienzo_ = null;   // el lienzo de canvas pertenece al mapa anterior
   yaCentrado_ = false;
+  barra_ = null; ordenes_ = []; sinPunto_ = []; condoOrdenes_ = []; todasAmi_ = null;
 
-  // Cargar parejas activas y padrón ANTES de render/suscribir, para que
-  // los selectores de pareja salgan con las cuadrillas reales.
-  await cargarParejasActivas();
-  await cargarPadronCambiados();
+  // Cargar parejas activas y padrón ANTES de render/suscribir, para que los
+  // selectores de pareja salgan con las cuadrillas reales. Solo la oficina: al
+  // técnico no le hacen falta y, con mala señal, le tardaban el mapa.
+  if (role_ !== 'tecnico') {
+    await cargarParejasActivas();
+    await cargarPadronCambiados();
+  } else cargarMeta();
 
   renderShell(container);
 
@@ -132,17 +146,27 @@ export async function init(container, session) {
   initMap();
 }
 
+// Desde la lista de órdenes: entrar al mapa ya con una orden abierta o con
+// "Generar orden". Se atiende una sola vez, cuando el mapa termina de armarse.
+let entrada_ = null;
+export function alEntrar(que) { entrada_ = { ...que, cuando: Date.now() }; }
+function atenderEntrada() {
+  const e = entrada_; entrada_ = null;
+  if (!e || Date.now() - e.cuando > 20000) return;
+  if (e.generar) { abrirGenerarOrden(); return; }
+  const o = ordenPorId(e.orden);
+  if (!o) { toast('Esa orden ya no está en tu ruta', 'warn'); return; }
+  const p = sinPunto_.includes(o) ? null : puntoDe(o);
+  yaCentrado_ = true;   // que no se vuelva a alejar a toda la ruta
+  if (p) { map_.setView(p, 18, { animate: false }); senalar(map_, p); }
+  verOrden(o.id);
+}
+
 // ── Shell ─────────────────────────────────────────
 function renderShell(container) {
   const isTecnico = role_ === 'tecnico';
 
   container.innerHTML = `
-    <style>
-      /* Ocultar contenedores de control de Leaflet vacíos (arriba-izq),
-         que dejan un recuadro blanco fantasma. El zoom vive abajo-derecha. */
-      #leaflet-map .leaflet-top.leaflet-left { display: none; }
-      #leaflet-map .leaflet-control-attribution { display: none; }
-    </style>
     <div id="mapa-wrapper" style="
       position:fixed;
       top: calc(var(--topbar-h, 62px) + var(--avisos-h, 0px));
@@ -155,109 +179,22 @@ function renderShell(container) {
 
       <!-- Controles superiores -->
       <div class="mapa-controls-top">
-        <div class="mapa-stat-chip" id="mapa-stat" style="border-color:rgba(139,92,246,.4);background:rgba(139,92,246,.12)">
-          <div class="mapa-stat-dot" style="background:#a78bfa"></div>
-          <span style="font-weight:800;color:#a78bfa;letter-spacing:.04em;margin-right:2px">AMI</span>
-          <span id="mapa-stat-txt">Cargando…</span>
-        </div>
+        <div class="bm-res" id="mapa-stat"><b>Cargando…</b></div>
         ${!isTecnico ? `
-        <button class="mapa-btn-icon" id="btn-asignar-zona" title="Asignar zona a pareja" style="border-color:rgba(139,92,246,.4);color:#a78bfa">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>
-          </svg>
+        <button class="bm-acc" id="btn-asignar-zona" title="Asignar zona a pareja" aria-label="Asignar zona">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polygon points="12 2 22 9 18 21 6 21 2 9 12 2"/></svg><span>Asignar zona</span>
         </button>
-        <button class="mapa-btn" id="btn-subir-cambiados" title="Subir NC ya cambiados" style="background:rgba(22,163,74,.2);border-color:rgba(22,163,74,.4);color:#16a34a">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-          </svg>
-          NC
+        <button class="bm-acc" id="btn-subir-cambiados" title="Subir los NC ya cambiados (Excel)" aria-label="Subir NC ya cambiados">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>NC ya cambiados</span>
         </button>
         <input type="file" id="file-cambiados" accept=".xlsx,.xls" style="display:none"/>` : ''}
-        <button class="mapa-btn-icon" id="btn-mi-ubicacion" title="Mi ubicación">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
-          </svg>
-        </button>
-        <button class="mapa-btn-icon" id="btn-buscar-medidor" title="Buscar orden o medidor" style="border-color:rgba(139,92,246,.4);color:#a78bfa">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-        </button>
-        ${role_ === 'tecnico' ? `
-        <button class="mapa-btn-icon" id="btn-reset-norte" title="Volver al norte" style="display:none">
-          <svg id="brujula-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-          </svg>
+        ${isTecnico ? `<button class="mapa-btn-icon" id="btn-reset-norte" title="Volver al norte" aria-label="Volver al norte" style="display:none">
+          <svg id="brujula-svg" viewBox="0 0 24 24" width="20" height="20"><polygon points="12 2.5 16 12 8 12" fill="#ef4444"/><polygon points="12 21.5 16 12 8 12" fill="currentColor" opacity=".55"/></svg>
         </button>` : ''}
-      </div>
-
-      <!-- Buscador por NC o número de medidor (oculto hasta tocar la lupa) -->
-      <div id="buscar-medidor-box" style="display:none;position:absolute;top:64px;left:12px;right:12px;z-index:1000;background:var(--sheet-bg);border:1px solid rgba(139,92,246,.4);border-radius:12px;padding:10px">
-        <div style="display:flex;gap:8px;align-items:center">
-          <input id="input-buscar-medidor" type="text" inputmode="numeric" placeholder="NC o número de medidor"
-            style="flex:1;padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:var(--glass);color:#f1f5f9;font-size:13px;font-family:inherit;outline:none"/>
-          <button id="btn-cerrar-buscar-medidor" style="padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:var(--glass);color:#94a3b8;font-size:12px;cursor:pointer;font-family:inherit">Cerrar</button>
-        </div>
-        <div id="resultado-buscar-medidor" style="margin-top:8px"></div>
-      </div>
-
-      ${isTecnico ? `
-      <!-- Botón flotante generar orden -->
-      <button id="btn-generar-orden-mapa" onclick="window.__mapa.abrirGenerarOrden()"
-        style="
-          position:absolute;
-          bottom:calc(var(--nav-espacio, 0px) + 16px);left:50%;transform:translateX(-50%);
-          z-index:800;
-          display:flex;align-items:center;gap:8px;
-          height:44px;padding:0 20px;
-          border-radius:22px;
-          border:1px solid rgba(139,92,246,.4);
-          background:var(--sheet-bg);
-          color:#a78bfa;
-          font-size:13px;font-weight:600;
-          font-family:'Outfit',sans-serif;
-          cursor:pointer;
-          box-shadow:0 4px 16px rgba(0,0,0,.4);
-          backdrop-filter:blur(8px);
-        ">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
-          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
-        Generar orden
-      </button>` : ''}
-
-      <!-- Leyenda -->
-      <div class="mapa-leyenda plegada" id="mapa-leyenda" onclick="this.classList.toggle('plegada')" style="border-radius:12px;padding:10px 12px">
-        <div class="leyenda-tit"><span>Leyenda</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><polyline points="18 15 12 9 6 15"/></svg></div>
-        ${isTecnico ? '' : Object.entries(PAREJA_COLORS)
-          .filter(([k]) => k !== 'null')
-          .map(([p, c]) => `
-            <div class="leyenda-item" style="display:flex;align-items:center;gap:7px;margin-bottom:5px">
-              <div class="leyenda-dot" style="width:11px;height:11px;border-radius:50%;background:${c}"></div>
-              <span style="font-size:12px;color:rgba(255,255,255,.85);font-weight:500">${p}</span>
-            </div>
-          `).join('')}
-        <div class="leyenda-item" style="display:flex;align-items:center;gap:7px;margin-bottom:5px">
-          <div class="leyenda-dot" style="width:11px;height:11px;border-radius:50%;background:#22c55e"></div>
-          <span style="font-size:12px;color:rgba(255,255,255,.85);font-weight:500">Realizada</span>
-        </div>
-        <div class="leyenda-item" style="display:flex;align-items:center;gap:7px;margin-bottom:5px">
-          <div class="leyenda-dot" style="width:11px;height:11px;border-radius:50%;background:#111827;border:1.5px solid #6b7280"></div>
-          <span style="font-size:12px;color:rgba(255,255,255,.85);font-weight:500">Visita</span>
-        </div>
-        <div class="leyenda-item" style="display:flex;align-items:center;gap:7px;margin-bottom:5px">
-          <div class="leyenda-dot" style="width:11px;height:11px;border-radius:3px;background:#f97316"></div>
-          <span style="font-size:12px;color:rgba(255,255,255,.85);font-weight:500">Ya cambiado</span>
-        </div>
-        <div class="leyenda-item" style="display:flex;align-items:center;gap:7px">
-          <div class="leyenda-dot" style="width:11px;height:11px;border-radius:3px;background:#8b5cf6"></div>
-          <span style="font-size:12px;color:rgba(255,255,255,.85);font-weight:500">Mal ubicado</span>
-        </div>
       </div>
 
       <!-- Panel inferior (detalle orden) -->
       <div class="mapa-panel" id="mapa-panel">
-        <div class="mapa-panel-handle" onclick="document.getElementById('mapa-panel').classList.remove('open')"></div>
         <div id="mapa-panel-content"></div>
       </div>
 
@@ -303,46 +240,20 @@ function renderShell(container) {
   const fileCambiados = document.getElementById('file-cambiados');
   document.getElementById('btn-subir-cambiados')?.addEventListener('click', () => fileCambiados?.click());
   if (fileCambiados) fileCambiados.onchange = (e) => procesarCambiadosExcel(e.target.files[0]);
-  document.getElementById('btn-mi-ubicacion')?.addEventListener('click', () => {
-    if (geoMarker_) {
-      map_.setView(geoMarker_.getLatLng(), 17);
-    } else {
-      toast('Obteniendo ubicación…', 'ok');
-    }
-  });
-  // Buscador por NC o número de medidor (técnico y admin)
-  document.getElementById('btn-buscar-medidor')?.addEventListener('click', () => {
-    const box = document.getElementById('buscar-medidor-box');
-    if (!box) return;
-    const visible = box.style.display !== 'none';
-    box.style.display = visible ? 'none' : 'block';
-    if (!visible) document.getElementById('input-buscar-medidor')?.focus();
-  });
-  document.getElementById('btn-cerrar-buscar-medidor')?.addEventListener('click', () => {
-    const box = document.getElementById('buscar-medidor-box');
-    if (box) box.style.display = 'none';
-  });
-  {
-    const inpMed = document.getElementById('input-buscar-medidor');
-    if (inpMed) {
-      let tm = null;
-      inpMed.oninput = () => { clearTimeout(tm); const v = inpMed.value; tm = setTimeout(() => buscarPorMedidor(v), 400); };
-    }
-  }
   // Cerrar panel al tocar fuera
   document.getElementById('mapa-panel')?.addEventListener('click', e => {
     if (e.target === document.getElementById('mapa-panel')) closePanel();
   });
+  // X, deslizar abajo para volver al mapa y arriba para ver todo (js/hoja_mapa.js)
+  engancharHoja(document.getElementById('mapa-panel'), { cerrar: closePanel });
 
   // Eventos de sheets (ahora ya existen en el DOM)
   document.getElementById('btn-confirmar-zona')?.addEventListener('click', confirmarZona);
   document.getElementById('btn-cancelar-zona')?.addEventListener('click', cancelarZona);
   document.getElementById('btn-confirmar-visita')?.addEventListener('click', confirmarVisita);
-  document.getElementById('btn-confirmar-realizada')?.addEventListener('click', () => confirmarRealizada());
 
   // Select chips
   setupSelectChips('zona-pareja-row');
-  setupSelectChips('visita-motivo-row');
   setupSelectChips('indiv-pareja-row');
 
   // Cerrar sheets al tocar backdrop
@@ -390,28 +301,33 @@ function suscribirOrdenes() {
     if (err) { console.error('[mapa] Error en listener:', err); return; }
     const sec = ++secuencia;
     // Técnico: el padrón se consulta solo para los NC de su ruta
+    // (con mala señal no se espera: el mapa sale ya y se corrige al llegar).
     if (role_ === 'tecnico') {
-      try { padronCambiados_ = await padronAmi(false, lista.map(o => o.nc)); } catch {}
+      const consulta = padronAmi(false, lista.map(o => o.nc)).catch(() => null);
+      const listo = await Promise.race([consulta, new Promise(r => setTimeout(() => r(undefined), 1500))]);
       if (sec !== secuencia) return;
+      if (listo) padronCambiados_ = listo;
+      else if (listo === undefined) consulta.then(p => { if (p?.size && sec === secuencia && unsubscribe_) { padronCambiados_ = p; repartir(lista); } });
     }
-    const todos = lista;
+    repartir(lista);
+  });
+}
+
+// Separa condominios, órdenes con punto y órdenes sin coordenadas, y redibuja.
+function repartir(todos) {
+    const conPunto = o => {
+      const lat = parseFloat(o.latitud), lng = parseFloat(o.longitud);
+      // Coordenadas dentro del rango de El Salvador/Centroamérica
+      return lat > 12 && lat < 16 && lng > -92 && lng < -87;
+    };
     // Condominios: se agrupan por edificio (gota propia + Vista Condominio).
     condoOrdenes_ = todos.filter(o => o.tipoSitio === 'condominio');
     condoOrdenes_.forEach(o => { o._yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim()); });
     if (role_ === 'tecnico') condoOrdenes_ = condoOrdenes_.filter(o => !o._yaCambiada);
-    ordenes_ = todos
-      .filter(o => {
-        // Condominios: cientos de medidores en el mismo punto. No se pintan
-        // como pines sueltos; tendrán su propia gota y vista (fases 2 y 4).
-        if (o.tipoSitio === 'condominio') return false;
-        const lat = parseFloat(o.latitud);
-        const lng = parseFloat(o.longitud);
-        // Validar coordenadas dentro del rango de El Salvador/Centroamérica
-        return !isNaN(lat) && !isNaN(lng)
-          && lat !== 0 && lng !== 0
-          && lat > 12 && lat < 16
-          && lng > -92 && lng < -87;
-      });
+    // Condominios: cientos de medidores en el mismo punto. No se pintan como
+    // pines sueltos; tienen su propia gota y vista.
+    ordenes_ = todos.filter(o => o.tipoSitio !== 'condominio' && conPunto(o));
+    sinPunto_ = todos.filter(o => o.tipoSitio !== 'condominio' && !conPunto(o));
 
     // Cruce con el padrón de NC ya cambiados: marcar y (para el técnico) esconder.
     ordenes_.forEach(o => { o._yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim()); });
@@ -423,7 +339,6 @@ function suscribirOrdenes() {
     centrarEnOrdenes();
     updateStatChip();
     refrescarVistaCondominio();
-  });
 }
 
 // Cargar el padrón de NC ya cambiados (colección ami_cambiados)
@@ -542,16 +457,8 @@ function initMap() {
     ...(conRotacion ? { rotate: true, touchRotate: true, rotateControl: false } : {}),
   });
 
-  // Google Maps Hybrid tiles
-  const tileLayer_ = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
-    maxZoom: 20,
-    attribution: '© Google',
-    errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', // tile transparente en error
-    keepBuffer: 4, // mantener más tiles en buffer
-  }).addTo(map_);
-
-  // Si falla un tile, no hacer nada — marcadores y GPS siguen visibles
-  tileLayer_.on('tileerror', () => {});
+  // Capa base: calle (sigue el modo) o satélite; selector "Mapa | Satélite" sobre el zoom
+  const tileLayer_ = crearCapaBase(map_);
 
   // Cuando se recupera la señal, recargar tiles sin tocar marcadores
   window.addEventListener('online', () => {
@@ -559,7 +466,9 @@ function initMap() {
   });
 
   // Zoom control en posición correcta
-  L.control.zoom({ position: 'bottomright' }).addTo(map_);
+  const zoomCtl = L.control.zoom({ position: 'bottomright' }).addTo(map_);
+  const capaCtl = selectorCapa(map_, tileLayer_);
+  armarBarra(zoomCtl.getContainer(), capaCtl.getContainer());
 
 
   // Cerrar panel al tocar el mapa
@@ -632,6 +541,7 @@ function initMap() {
   setTimeout(refrescarMapa, 150);
   setTimeout(refrescarMapa, 400);
   setTimeout(refrescarMapa, 900);
+  if (entrada_) setTimeout(() => { if (map_) atenderEntrada(); }, 420);
 }
 
 // Centra el mapa en las órdenes. Se hace una sola vez (la primera con datos),
@@ -776,6 +686,57 @@ function ordenMasCercana(e, porDefecto) {
   return mejor;
 }
 
+// De cerca, cuando varias órdenes caen en el mismo punto, un numerito dice
+// cuántas hay (si no, parecía una sola). No mueve ni agrupa las gotas.
+function ponerCuantas(puntos) {
+  const pts = puntos.map(o => ({ p: map_.latLngToContainerPoint(o.latlng), ...o })), visto = new Set();
+  pts.forEach((a, i) => {
+    if (visto.has(i)) return;
+    const grupo = pts.map((b, j) => j).filter(j => j >= i && !visto.has(j) && pts[j].p.distanceTo(a.p) <= 7);
+    if (grupo.length < 2) return;
+    grupo.forEach(j => visto.add(j));
+    const d = Math.max(...grupo.map(j => pts[j].radio)) * .72;
+    const listas = grupo.filter(j => pts[j].hecha).length, parte = listas > 0 && listas < grupo.length;   // 1/2: una hecha de dos
+    markers_.push(L.marker(a.latlng, { interactive: false, keyboard: false, zIndexOffset: 950, icon: L.divIcon({ className: '', iconSize: [0, 0],
+      html: `<div class="mk-cuantas${parte ? ' parte' : ''}" style="left:${Math.round(d)}px;top:${-Math.round(d)}px">${parte ? listas + '/' : ''}${grupo.length}</div>` }) }).addTo(map_));
+  });
+}
+
+// Tocar una gota: si hay varias encimadas, primero una lista para elegir (antes
+// se abría siempre la misma y la de abajo no se podía marcar).
+function tocarPunto(id) {
+  const o = ordenPorId(id), centro = o && puntoDe(o);
+  if (!centro || !map_) return;
+  const p = map_.latLngToContainerPoint(centro), radio = map_.getZoom() >= 13 ? 18 : 10;
+  const solo = barra_?.enUrgentes() && barra_.esUrgenteVista(id);   // viendo arrastradas, lo demás está atenuado
+  const ids = new Set(markers_.filter(m => m._ordenId && map_.latLngToContainerPoint(m.getLatLng()).distanceTo(p) <= radio
+    && (!solo || barra_.esUrgenteVista(m._ordenId))).map(m => m._ordenId));
+  if (ids.size <= 1) { verOrden(id); return; }
+  const lugar1 = x => (x.estadoCampo === 'hecha' ? 1 : 0);   // lo que falta por hacer, primero
+  elegirOrden(ordenes_.filter(x => ids.has(x.id)).sort((a, b) => lugar1(a) - lugar1(b)));
+}
+
+function elegirOrden(varias) {
+  selectedOrden_ = null;
+  const panel = document.getElementById('mapa-panel'), content = document.getElementById('mapa-panel-content');
+  const est = x => estadoTxt(x);
+  content.innerHTML = `
+    ${cabeza({ titulo: `${varias.length} órdenes aquí`, sub: [`Están juntas. Elige cuál abrir${map_.getZoom() < 16 ? ' o acércate más' : ''}`] })}
+    <div class="panel-scroll-info"><div class="mp-varias">
+      ${varias.map(x => `<button type="button" data-id="${escapeHtml(x.id)}">
+        ${simbolo(simboloDe(x))}
+        <span><b>${escapeHtml(x.cliente || etiquetaOrden(x))}</b>
+        <small>${escapeHtml([x.cliente ? etiquetaOrden(x) : '', numSerie(x) ? `Medidor ${numSerie(x)}` : '', role_ === 'tecnico' ? '' : x.pareja || 'Sin asignar'].filter(Boolean).join(' · '))}</small></span>
+        <em>${escapeHtml(est(x))}</em>
+      </button>`).join('')}
+    </div></div>`;
+  content.querySelectorAll('.mp-varias button').forEach(b => { b.onclick = () => verOrden(b.dataset.id); });
+  panel.classList.remove('mp-abierta');
+  panel.classList.add('mp-desl', 'open');
+  const c = puntoDe(varias[0]);
+  if (c) mostrarPunto(map_, c, panel);
+}
+
 function plotMarkers() {
   // Si el mapa aún no existe (el snapshot llegó antes de initMap), no hacer
   // nada: initMap llamará a plotMarkers al terminar y dibujará lo que haya.
@@ -793,18 +754,25 @@ function plotMarkers() {
   const mostrarLabels = z >= 16;
   const vista = mostrarLabels ? map_.getBounds().pad(0.2) : null;
   const etiquetas = [], puntos = [];
-  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
+  // Viendo las arrastradas: esas a la vista (aunque el filtro las esconda) y lo demás tenue
+  const enArr = !!barra_?.enUrgentes(), foco = barra_?.urgente();
+  const lista1 = o => (yaHecha(o) ? 0 : 1);
+  const visibles = ordenes_.filter(o => o.estadoCampo !== 'aprobada' && (pasaFiltro(o) || (enArr && barra_.esUrgenteVista(o.id))))
+    .sort((a, b) => lista1(a) - lista1(b));   // lo pendiente queda encima de lo ya realizado
 
   visibles.forEach(orden => {
-    if (!orden.latitud || !orden.longitud) return;
     // Las coordenadas pueden venir como texto (del Excel): con texto,
     // vista.contains() de Leaflet entra en recursión infinita al acercar
     // (zoom 16+, cuando se ponen las etiquetas) y no se dibujaba ningún punto.
-    const latlng = [parseFloat(orden.latitud), parseFloat(orden.longitud)];
-    if (!isFinite(latlng[0]) || !isFinite(latlng[1])) return;
-    const bloqueada = (!orden.estadoCampo || orden.estadoCampo === 'visita') && isBlocked_(orden);
+    const latlng = puntoDe(orden);
+    if (!latlng) return;
+    const hecha = yaHecha(orden);
+    const visita = !hecha && orden.estadoCampo === 'visita';
+    const bloqueada = !hecha && estaBloqueada(orden);
     const yaCambiado  = orden.estadoCampo === 'ya_cambiado';
     const esMalUbicado = orden.estadoCampo === 'mal_ubicado';
+    const residuo = !hecha && esResiduoAMI(orden);
+    const enfocada = enArr && foco === orden.id;
     let marker;
 
     if (yaCambiado || esMalUbicado) {
@@ -813,40 +781,43 @@ function plotMarkers() {
         <div style="width:${t}px;height:${t}px;border-radius:${cerca ? 6 : 4}px;display:flex;align-items:center;justify-content:center;
           background:${yaCambiado ? '#f97316' : '#8b5cf6'};border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45);
           font-size:${cerca ? 12 : 9}px;font-weight:800;color:#fff;line-height:1;font-family:'Outfit',sans-serif">${yaCambiado ? '!' : '?'}</div>` }) });
+    } else if (bloqueada) {
+      // Bloqueada por lectura: candado, como en Cambios
+      const t = cerca ? 22 : 15;
+      marker = L.marker(latlng, { zIndexOffset: -200, icon: L.divIcon({ className: '', iconSize: [t, t], iconAnchor: [t / 2, t / 2],
+        html: `<div class="mk-lock${cerca ? ' cerca' : ''}" style="width:${t}px;height:${t}px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div>` }) });
     } else {
-      const hecha = orden.estadoCampo === 'hecha';
-      const visita = orden.estadoCampo === 'visita';
-      const residuo = esResiduoAMI(orden);
-      const color = orden._yaCambiada ? '#16a34a'
-        : bloqueada ? '#64748b'
-        : visita ? '#0f172a'
-        : ESTADO_COLORS[orden.estadoCampo] || PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
-      marker = L.circleMarker(latlng, {
+      const color = hecha ? HECHA : visita ? '#0f172a' : PAREJA_COLORS[orden.pareja] || PAREJA_COLORS[null];
+      // Realizada: verde lleno con palomita (js/punto_hecho.js); de lejos, solo el verde.
+      marker = (hecha && cerca ? puntoHecho : L.circleMarker)(latlng, {
         renderer: lienzo_,
         bubblingMouseEvents: false,   // que el toque no cierre el panel al abrirlo
-        radius: hecha || bloqueada ? Math.max(2, r - 1) : r,
+        radius: enfocada ? r + 5 : hecha && cerca ? r + 1 : r,
         fillColor: color,
-        fillOpacity: hecha ? 0.6 : bloqueada ? 0.8 : 1,
-        // Bloqueada: gris pizarra con borde claro fino (antes punteado, que a
-        // radio chico se veía como un pentágono).
-        color: bloqueada ? (cerca ? '#cbd5e1' : 'rgba(203,213,225,.7)') : residuo ? '#f59e0b' : visita ? '#cbd5e1' : cerca ? '#ffffff' : 'rgba(5,10,20,.55)',
-        weight: bloqueada ? (cerca ? 1.5 : 1) : residuo ? (cerca ? 3 : 2) : cerca ? 2 : 1,
+        fillOpacity: 1,
+        color: residuo ? '#f59e0b' : visita ? '#cbd5e1' : cerca ? '#ffffff' : 'rgba(5,10,20,.55)',
+        weight: residuo ? (cerca ? 3 : 2) : cerca ? 2 : 1,
         opacity: 1,
       });
     }
+    const tenue = enArr && !barra_.esUrgenteVista(orden.id);
+    if (tenue && marker.setStyle) marker.setStyle({ opacity: .2, fillOpacity: .22 });
     marker._ordenId = orden.id;
     marker.on('click', e => tocarPunto(ordenMasCercana(e, orden.id)));
     marker.addTo(map_);
+    if (tenue && marker.setOpacity) marker.setOpacity(.25);
     markers_.push(marker);
+    if (tenue) return;
 
     // Etiqueta con el NC de cerca (solo lo que está en pantalla); se ponen
     // después, sin encimarse (ver etiquetas_mapa.js).
     if (mostrarLabels && orden.nc && !bloqueada && vista.contains(latlng)) {
       etiquetas.push({ latlng, texto: orden.nc, prioridad: orden.estadoCampo ? 1 : 0 });
     }
-    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, radio: marker instanceof L.CircleMarker ? r + 2 : 11 });
+    if (mostrarLabels && vista.contains(latlng)) puntos.push({ latlng, hecha, radio: marker instanceof L.CircleMarker ? r + 2 : 11 });
   });
   if (etiquetas.length) markers_.push(...ponerEtiquetas(map_, etiquetas, puntos, r));
+  if (puntos.length > 1) ponerCuantas(puntos);
 
   plotCondominios();
 
@@ -856,339 +827,225 @@ function plotMarkers() {
   });
 }
 
-function updateStatChip() {
-  const activas  = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
-  const total    = activas.length;
-  const hechas   = activas.filter(o => o.estadoCampo === 'hecha').length;
-  const sinAsig  = activas.filter(o => !o.pareja).length;
-  const aprobadas = ordenes_.filter(o => o.estadoCampo === 'aprobada').length;
+// ── Barra: buscar, filtrar (que también es la leyenda) y arrastradas ──
+const pasaFiltro = o => !barra_ || barra_.pasa(o);
+const ordenPorId = id => ordenes_.find(x => x.id === id) || sinPunto_.find(x => x.id === id);
+const puntoDe = o => { const p = [parseFloat(o.latitud), parseFloat(o.longitud)]; return isFinite(p[0]) && isFinite(p[1]) && p[0] && p[1] ? p : null; };
+const medidorDe = o => String(o.medidor || o.serieActual || o.serie || '').trim();
+const numSerie = o => medidorDe(o).split('-')[0].trim();   // "1261964-EM-10 (120V)" -> 1261964
+const etiquetaOrden = o => `NC ${o.nc || '—'}`;
+const yaHecha = o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada' || !!o._yaCambiada;
+const estaBloqueada = o => (!o.estadoCampo || o.estadoCampo === 'visita') && isBlocked_(o);
+const ESTADO_TXT = { aprobada: 'Confirmada', hecha: 'Realizada', visita: 'Visita', mal_ubicado: 'Mal ubicada', ya_cambiado: 'Reportada ya cambiada' };
+const estadoTxt = o => o._yaCambiada ? 'Ya cambiada' : estaBloqueada(o) ? 'Bloqueada por lectura' : ESTADO_TXT[o.estadoCampo] || (esResiduoAMI(o) ? 'Arrastrada' : 'Pendiente');
 
-  const txt = document.getElementById('mapa-stat-txt');
-  if (!txt) return;
-
-  if (sinAsig > 0) {
-    txt.textContent = `${sinAsig} sin asig · ${total} pend`;
-    document.querySelector('.mapa-stat-dot').style.background = '#f59e0b';
-  } else if (total === 0) {
-    txt.textContent = `${aprobadas} aprob`;
-    document.querySelector('.mapa-stat-dot').style.background = '#22c55e';
-  } else {
-    txt.textContent = `${hechas} hechas · ${total - hechas} pend`;
-    document.querySelector('.mapa-stat-dot').style.background = '#22c55e';
-  }
+function tipoDe(o) {
+  if (o._yaCambiada) return 'padron';
+  if (estaBloqueada(o)) return 'bloqueada';
+  if (o.estadoCampo) return o.estadoCampo === 'aprobada' ? 'hecha' : o.estadoCampo;
+  return esResiduoAMI(o) ? 'arrastrada' : 'pendiente';
+}
+function simboloDe(o) {
+  const t = tipoDe(o);
+  return { c: { bloqueada: '#334155', visita: '#0f172a', hecha: HECHA, padron: HECHA, ya_cambiado: '#f97316', mal_ubicado: '#8b5cf6' }[t] || PAREJA_COLORS[o.pareja] || PAREJA_COLORS[null],
+    t: t === 'bloqueada' ? 'candado' : t === 'hecha' || t === 'padron' ? 'hecha' : t === 'ya_cambiado' || t === 'mal_ubicado' ? 'signo' : t === 'arrastrada' ? 'arrastra' : '', s: t === 'ya_cambiado' ? '!' : '?' };
+}
+function gruposFiltro() {
+  const tec = role_ === 'tecnico';
+  const mio = PAREJA_COLORS[pareja_] || PAREJA_COLORS[null];
+  const mezcla = 'conic-gradient(#2dd4bf 0 25%,#f472b6 0 50%,#a78bfa 0 75%,#fbbf24 0)';
+  const parejas = [...new Set([...parejasActivas_, ...ordenes_.map(o => o.pareja).filter(Boolean)])]
+    .sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true }));
+  return [
+    { clave: 'tipo', titulo: 'Órdenes', items: [
+      { k: 'pendiente', texto: 'Pendientes', simbolo: { c: tec ? mio : mezcla } },
+      { k: 'arrastrada', texto: 'Arrastradas', simbolo: { c: tec ? mio : mezcla, t: 'arrastra' } },
+      { k: 'visita', texto: 'Visita', simbolo: { c: '#0f172a' } },
+      { k: 'hecha', texto: 'Realizadas', simbolo: { c: HECHA, t: 'hecha' } },
+      { k: 'padron', texto: 'En el padrón', simbolo: { c: HECHA, t: 'hecha' } },
+      { k: 'ya_cambiado', texto: 'Ya cambiado', simbolo: { c: '#f97316', t: 'signo', s: '!' } },
+      { k: 'mal_ubicado', texto: 'Mal ubicado', simbolo: { c: '#8b5cf6', t: 'signo', s: '?' } },
+      { k: 'bloqueada', texto: 'Bloqueadas', simbolo: { c: '#334155', t: 'candado' } },
+    ] },
+    ...(tec ? [] : [{ clave: 'pareja', titulo: 'Parejas', items: [
+      ...parejas.map(p => ({ k: p, texto: p, simbolo: { c: PAREJA_COLORS[p] || PAREJA_COLORS[null] } })),
+      { k: 'sin', texto: 'Sin asignar', simbolo: { c: PAREJA_COLORS[null] } },
+    ] }]),
+  ];
 }
 
-// ── Panel inferior de detalle ─────────────────────
-// Al tocar una gota: si hay varias muy cerca (encimadas), mostrar una lista
-// para elegir cuál abrir. Si hay una sola, abrir su detalle directamente.
-function tocarPunto(id) {
-  const o = ordenes_.find(x => x.id === id);
-  if (!o || !map_) { verOrden(id); return; }
-
-  // Punto tocado en coordenadas de pantalla (pixeles)
-  const ptTocado = map_.latLngToContainerPoint([o.latitud, o.longitud]);
-  const RADIO_PX = 22;   // qué tan cerca cuenta como "encimada"
-
-  // Buscar todas las órdenes visibles cuyo pin esté dentro del radio
-  const cercanas = ordenes_.filter(x => {
-    if (!x.latitud || !x.longitud) return false;
-    if (x.estadoCampo === 'aprobada') return false;   // esas no se dibujan
-    const p = map_.latLngToContainerPoint([x.latitud, x.longitud]);
-    const dist = Math.hypot(p.x - ptTocado.x, p.y - ptTocado.y);
-    return dist <= RADIO_PX;
-  });
-
-  if (cercanas.length <= 1) { verOrden(id); return; }
-
-  // Varias encimadas: mostrar lista para elegir
-  mostrarSelectorEncimadas(cercanas);
+// El técnico puede preguntar por cualquier NC o medidor de la campaña ("¿quién
+// lleva este?"): la lista completa se pide hasta que escribe la primera búsqueda.
+let todasAmi_ = null, pidiendoTodas_ = null;
+function pedirTodas() {
+  if (role_ !== 'tecnico' || todasAmi_ || pidiendoTodas_) return;
+  pidiendoTodas_ = leer('ami_ordenes|*', () => db.collection('ami_ordenes')).then(l => {
+    todasAmi_ = l;
+    const c = document.querySelector('.bm-hoja[data-h="buscar"] input');
+    if (c?.value.trim()) c.dispatchEvent(new Event('input'));   // completar lo que ya está buscando
+  }).catch(e => console.warn('[ami] búsqueda en toda la campaña:', e.message)).finally(() => { pidiendoTodas_ = null; });
 }
 
-// Lista de órdenes encimadas en el panel, para elegir cuál abrir.
-function mostrarSelectorEncimadas(lista) {
-  const panel   = document.getElementById('mapa-panel');
-  const content = document.getElementById('mapa-panel-content');
-  if (!panel || !content) { verOrden(lista[0].id); return; }
-
-  const estadoTxt = (x) => x._yaCambiada ? 'Ya cambiada'
-    : (!x.estadoCampo || x.estadoCampo === 'visita') && isBlocked_(x) ? 'Bloqueada por lectura'
-    : x.estadoCampo === 'hecha' ? 'Realizada'
-    : x.estadoCampo === 'visita' ? 'Visita'
-    : x.estadoCampo === 'ya_cambiado' ? 'Ya cambiado'
-    : x.estadoCampo === 'mal_ubicado' ? 'Mal ubicado'
-    : 'Pendiente';
-
-  content.innerHTML = `
-    <div style="padding:4px 4px 10px">
-      <div style="font-size:14px;font-weight:800;margin-bottom:2px;color:#f1f5f9">${lista.length} órdenes aquí</div>
-      <div style="font-size:11px;color:#94a3b8;margin-bottom:12px">Están muy juntas. Elige cuál quieres abrir.</div>
-      <div style="display:flex;flex-direction:column;gap:8px">
-        ${lista.map(x => {
-          const col = PAREJA_COLORS[x.pareja] || '#6b7280';
-          return `
-          <button class="ami-encimada-item" data-id="${x.id}"
-            style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--glass);cursor:pointer;font-family:inherit">
-            <span style="width:10px;height:10px;border-radius:50%;background:${col};flex-shrink:0"></span>
-            <div style="flex:1;min-width:0">
-              <div style="font-size:13px;font-weight:700;color:#f1f5f9">NC ${escapeHtml(x.nc || '—')}</div>
-              <div style="font-size:11px;color:#94a3b8">${x.pareja || 'Sin asignar'} · ${estadoTxt(x)}</div>
-            </div>
-          </button>`;
-        }).join('')}
-      </div>
-    </div>`;
-  panel.classList.add('open');
-
-  content.querySelectorAll('.ami-encimada-item').forEach(btn => {
-    btn.onclick = () => verOrden(btn.dataset.id);
-  });
+// Por NC o medidor: primero la que coincide completa, luego la que empieza igual
+function hallarOrden(q) {
+  pedirTodas();
+  const tec = role_ === 'tecnico', sal = [], mias = new Set();
+  const revisar = (o, extra) => {
+    const nc = String(o.nc ?? '').trim(), serie = numSerie(o);
+    const v = [nc, serie].find(x => x.includes(q));
+    if (v === undefined) return;
+    sal.push({
+      titulo: v === nc ? `NC ${nc}` : `Medidor ${serie}`, punto: puntoDe(o), simbolo: simboloDe(o), hecha: yaHecha(o) || o.estadoCampo === 'ya_cambiado',
+      peso: (v === q ? 0 : v.startsWith(q) ? 1 : 2) + (extra.peso || 0),
+      id: extra.id || o.id, sub: [extra.sub, o.cliente, tec ? '' : o.pareja || 'Sin asignar', estadoTxt(o)].filter(Boolean).join(' · '),
+    });
+  };
+  ordenes_.forEach(o => { mias.add(o.id); revisar(o, {}); });
+  sinPunto_.forEach(o => { mias.add(o.id); revisar(o, { id: 'sin:' + o.id }); });
+  condoOrdenes_.forEach(o => { mias.add(o.id); revisar(o, { id: 'condo:' + o.id, sub: o.edificio }); });
+  (todasAmi_ || []).forEach(o => { if (!mias.has(o.id)) revisar(o, { id: 'otra:' + o.id, peso: 5, sub: o.pareja === pareja_ ? 'Ya está cambiado' : o.pareja ? `La lleva ${o.pareja}` : 'Sin asignar aún' }); });
+  return sal;
 }
-
-// Buscar por número de medidor en TODA la campaña AMI (técnico).
-// El medidor viene como "1261964-EM-10 (120V)": el número es lo de antes
-// del primer guion. Dice si es del técnico, de otra pareja, ya cambiado, o no está.
-let todasAmiCache_ = null;
-async function buscarPorMedidor(texto) {
-  const cont = document.getElementById('resultado-buscar-medidor');
-  if (!cont) return;
-  const q = String(texto || '').trim();
-  if (!q) { cont.innerHTML = ''; return; }
-
-  cont.innerHTML = `<div style="padding:10px;color:#94a3b8;font-size:12px;text-align:center">Buscando…</div>`;
-
-  // Cargar todas las órdenes de AMI una vez (cache en memoria por sesión de mapa)
-  try {
-    if (!todasAmiCache_) {
-      // Sin condominios por ahora: no tienen pin propio al que llevar (fase 2).
-      todasAmiCache_ = (await leer('ami_ordenes|*', () => db.collection('ami_ordenes'))).filter(o => o.tipoSitio !== 'condominio');
-    }
-  } catch (e) {
-    cont.innerHTML = `<div style="padding:10px;color:#f87171;font-size:12px">Error al consultar. Intenta de nuevo.</div>`;
+function abrirHallada(id) {
+  const [clase, real] = id.includes(':') ? [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)] : ['', id];
+  if (clase === 'sin') { verOrden(real); toast('Esa orden no tiene coordenadas: guíate por la dirección', 'warn'); return; }
+  if (clase === 'otra') {
+    const o = (todasAmi_ || []).find(x => x.id === real);
+    toast(!o ? 'Esa orden no es tuya' : o.pareja === pareja_ ? `NC ${o.nc || ''}: ya está cambiado` : o.pareja ? `NC ${o.nc || ''}: la lleva ${o.pareja}` : `NC ${o.nc || ''}: todavía sin asignar`, 'warn');
     return;
   }
-
-  const numDe = (med) => String(med ?? '').split('-')[0].trim();
-  const esAdminMapa = role_ !== 'tecnico';
-  // Coincide por número de medidor (antes del guion) o por NC, exacto o por
-  // prefijo para permitir escribir de a poco.
-  const coincidencias = todasAmiCache_.filter(o => {
-    const med = numDe(o.medidor);
-    const nc  = String(o.nc ?? '').trim();
-    return med === q || nc === q || med.startsWith(q) || nc.startsWith(q);
-  }).slice(0, 25);
-
-  if (!coincidencias.length) {
-    cont.innerHTML = `<div style="padding:12px;background:var(--glass);border-radius:9px;font-size:12px;color:#94a3b8"><b style="color:#f1f5f9">${q}</b> no coincide con ninguna NC ni medidor cargado en AMI.</div>`;
+  if (clase === 'condo') {
+    const o = condoOrdenes_.find(x => x.id === real);
+    if (o) abrirVistaCondominio({ key: claveEdificio(o), session: session_, parejas: parejasActivas_, obtener: () => condoOrdenes_, busq: numSerie(o) });
     return;
   }
-
-  const miPareja = session_.asignacionActual?.destino || null;
-
-  // Vista admin/asistente: cualquier resultado se puede ubicar en el mapa.
-  if (esAdminMapa) {
-    cont.innerHTML = coincidencias.map(o => {
-      const yaCambiada = o._yaCambiada || padronCambiados_.has(String(o.nc ?? '').trim());
-      const est = yaCambiada ? 'Ya cambiada'
-        : o.estadoCampo === 'aprobada' ? 'Aprobada'
-        : o.estadoCampo === 'hecha' ? 'Realizada'
-        : o.estadoCampo === 'visita' ? 'Visita'
-        : o.estadoCampo === 'mal_ubicado' ? 'Mal ubicada'
-        : o.estadoCampo === 'ya_cambiado' ? 'Reportada ya cambiada'
-        : 'Pendiente';
-      const sinCoords = !o.latitud || !o.longitud;
-      return `
-        <div style="padding:12px;background:var(--glass);border:1px solid var(--border);border-radius:9px;margin-bottom:8px">
-          <div style="font-size:13px;font-weight:800;color:#f1f5f9">NC ${escapeHtml(o.nc || '—')}</div>
-          <div style="font-size:11px;color:#94a3b8;margin:2px 0 6px">Medidor ${escapeHtml(o.medidor || '—')} · ${escapeHtml(o.pareja || 'Sin asignar')} · ${est}</div>
-          ${sinCoords
-            ? `<div style="font-size:11px;color:#fbbf24">Sin coordenadas — no se puede ubicar en el mapa</div>`
-            : `<button class="btn-ir-medidor" data-id="${o.id}" style="width:100%;padding:8px;border-radius:9px;border:1px solid rgba(167,139,250,.4);background:rgba(167,139,250,.14);color:#a78bfa;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Ver en el mapa</button>`}
-        </div>`;
-    }).join('');
-  } else {
-    // Vista técnico: dice si es suyo, de otra pareja, o ya cambiado.
-    cont.innerHTML = coincidencias.map(o => {
-      const yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim());
-      let estado, color, accion = '';
-      if (yaCambiada) {
-        estado = 'Ya está cambiado'; color = '#16a34a';
-      } else if (!o.pareja) {
-        estado = 'Sin asignar aún'; color = '#94a3b8';
-      } else if (o.pareja === miPareja) {
-        estado = 'Es tuyo — lo llevas'; color = '#22c55e';
-        accion = `<button class="btn-ir-medidor" data-id="${o.id}" style="margin-top:8px;width:100%;padding:8px;border-radius:9px;border:1px solid rgba(34,197,94,.4);background:rgba(34,197,94,.14);color:#22c55e;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Ver en el mapa</button>`;
-      } else {
-        estado = `Lo lleva ${o.pareja}`; color = '#fbbf24';
-      }
-      return `
-        <div style="padding:12px;background:var(--glass);border:1px solid ${color}55;border-radius:9px;margin-bottom:8px">
-          <div style="font-size:13px;font-weight:800;color:#f1f5f9">NC ${escapeHtml(o.nc || '—')}</div>
-          <div style="font-size:11px;color:#94a3b8;margin:2px 0 6px">Medidor ${escapeHtml(o.medidor || '—')}</div>
-          <div style="font-size:12px;font-weight:700;color:${color}">${estado}</div>
-          ${accion}
-        </div>`;
-    }).join('');
-  }
-
-  cont.querySelectorAll('.btn-ir-medidor').forEach(b => {
-    b.onclick = () => {
-      const o = coincidencias.find(x => x.id === b.dataset.id);
-      if (o && o.latitud && o.longitud) {
-        document.getElementById('buscar-medidor-box').style.display = 'none';
-        map_.setView([o.latitud, o.longitud], 19);
-        verOrden(o.id);
-      }
-    };
-  });
+  const o = ordenes_.find(x => x.id === real), p = o && puntoDe(o);
+  if (!p) return;
+  if (!pasaFiltro(o)) { barra_.limpiar(); plotMarkers(); }
+  map_.setView(p, 19);
+  senalar(map_, p);
+  verOrden(real);
 }
 
+function armarBarra(zoom, capas) {
+  barra_ = crearBarra(document.getElementById('mapa-wrapper'), {
+    map: () => map_, zoom, controles: [capas], chip: document.getElementById('mapa-stat'),
+    pos: () => { const p = geoMarker_?.getLatLng(); return p ? [p.lat, p.lng] : null; },
+    gps: () => { if (geoMarker_) map_.setView(geoMarker_.getLatLng(), 17); else toast('Obteniendo ubicación…', 'ok'); },
+    nueva: role_ === 'tecnico' ? abrirGenerarOrden : null,
+    resumen: () => {
+      const act = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
+      const hechas = act.filter(yaHecha).length, sin = role_ === 'tecnico' ? 0 : act.filter(o => !o.pareja && !yaHecha(o)).length;
+      const pend = act.length - hechas;
+      return [pend ? `${pend} pendiente${pend !== 1 ? 's' : ''}` : 'Sin pendientes',
+        sin ? `${sin} sin asignar` : hechas ? `${hechas} realizada${hechas !== 1 ? 's' : ''}` : ''];
+    },
+    buscar: { pista: 'NC o medidor', teclado: 'numeric', hallar: hallarOrden, abrir: abrirHallada },
+    filtro: { que: ['orden', 'órdenes'], datos: () => ordenes_.filter(o => o.estadoCampo !== 'aprobada'), grupos: gruposFiltro, punto: puntoDe,
+      valor: (o, g) => (g === 'tipo' ? tipoDe(o) : o.pareja || 'sin') },
+    // Lo que quedó pendiente de rutas de días anteriores: tarjeta por tarjeta, la más cerca primero
+    urgentes: { uno: 'arrastrada', varios: 'arrastradas', titulo: 'Arrastradas', ver: verOrden,
+      lista: () => ordenes_.filter(o => tipoDe(o) === 'arrastrada').map(o => ({
+        id: o.id, punto: puntoDe(o), titulo: o.cliente || etiquetaOrden(o), etiqueta: `Arrastrada · ruta del ${fechaCorta(o.fechaRuta)}`,
+        lineas: [[etiquetaOrden(o), role_ === 'tecnico' ? '' : o.pareja || 'Sin asignar'].filter(Boolean).join(' · '), o.direccion],
+      })) },
+    repintar: plotMarkers, cerrarFicha: closePanel,
+  });
+}
+const aFecha = ts => (ts?.toDate ? ts.toDate() : ts ? new Date(ts) : null);
+const fechaCorta = ts => { const d = aFecha(ts); return d && !isNaN(d) ? d.toLocaleDateString('es-SV', { day: 'numeric', month: 'short' }) : 'día anterior'; };
+
+const updateStatChip = () => barra_?.refrescar();
+
+// ── Ventana de la orden ("Placa del medidor", js/ficha_mapa.js) ──
 function verOrden(id) {
-  const o = ordenes_.find(x => x.id === id);
+  const o = ordenPorId(id);
   if (!o) return;
   selectedOrden_ = o;
 
   const isTecnico = role_ === 'tecnico';
   const c = PAREJA_COLORS[o.pareja] || '#6b7280';
-
   const panel   = document.getElementById('mapa-panel');
   const content = document.getElementById('mapa-panel-content');
 
   // Bloqueada por lectura (pendiente o visita): el técnico solo ve el
   // candado; la oficina ve la ficha con el aviso, pero no se puede marcar.
-  const bloqueada = (!o.estadoCampo || o.estadoCampo === 'visita') && isBlocked_(o);
-  const fechasLect = o.fechaLectura && enLectura(o.fechaLectura)
-    ? `Lectura el ${escapeHtml(textoFecha(o.fechaLectura))}${o.rutaLectura ? ' (ruta ' + escapeHtml(o.rutaLectura) + ')' : ''}. Se libera el ${escapeHtml(textoFecha(liberaEl(o.fechaLectura)))}.`
-    : '';
+  const bloqueada = estaBloqueada(o);
   if (bloqueada && isTecnico) {
     content.innerHTML = fichaBloqueada({
-      titulo: `NC ${o.nc || '—'}`, cliente: o.cliente, direccion: o.direccion,
-      fechaLectura: o.fechaLectura, ruta: o.rutaLectura, extra: [['Medidor', o.medidor]],
+      titulo: etiquetaOrden(o), cliente: o.cliente, direccion: o.direccion,
+      fechaLectura: o.fechaLectura, ruta: o.rutaLectura, extra: [['Medidor', medidorDe(o)]],
     });
+    panel.classList.remove('mp-desl', 'mp-abierta');
     panel.classList.add('open');
     return;
   }
+  const fechasLect = o.fechaLectura && enLectura(o.fechaLectura)
+    ? `Lectura el ${escapeHtml(textoFecha(o.fechaLectura))}${o.rutaLectura ? ' (ruta ' + escapeHtml(o.rutaLectura) + ')' : ''}. Se libera el ${escapeHtml(textoFecha(liberaEl(o.fechaLectura)))}.`
+    : 'Está en período de lectura.';
+
+  let dist = '';
+  const p = puntoDe(o);
+  try { if (geoMarker_ && p) dist = metros(map_.distance(geoMarker_.getLatLng(), p)); } catch (e) { dist = ''; }
+  const tono = { hecha: 'ok', aprobada: 'ok', visita: 'warn', ya_cambiado: 'warn', mal_ubicado: 'warn' }[o.estadoCampo];
+  const est = o._yaCambiada ? estado('Ya cambiada', 'ok') : tono ? estado(ESTADO_TXT[o.estadoCampo], tono)
+    : bloqueada ? 'Bloqueada' : esResiduoAMI(o) ? estado('Arrastrada', 'warn') : 'Pendiente';
+  const puedeCerrar = isTecnico && (!o.estadoCampo || o.estadoCampo === 'visita');
+  const serie = numSerie(o), resto = medidorDe(o).slice(serie.length).replace(/^[\s-]+/, '');
+  const hecha = o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada';
+  const cuadrilla = Array.isArray(o.parejaDelDia) && o.parejaDelDia.length ? o.parejaDelDia.join(', ') : '';
+  const cuando = d => (d ? d.toLocaleString('es-SV', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
   content.innerHTML = `
+    ${cabeza({ titulo: o.cliente || etiquetaOrden(o), sub: [
+      o.cliente ? etiquetaOrden(o) : '',
+      est,
+      !isTecnico ? (o.pareja ? { html: `<em class="fm-par" style="--c:${c}">${escapeHtml(o.pareja)}</em>` } : estado('Sin asignar', 'warn')) : '',
+    ] })}
     <div class="panel-scroll-info">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:11px">
-      <div style="flex:1;min-width:0">
-        <div style="font-size:17px;font-weight:800;color:#fff;letter-spacing:-.01em">NC ${escapeHtml(o.nc || '—')}</div>
-        <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.85);margin-top:2px">${escapeHtml(o.cliente || '—')}</div>
-      </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
-        ${o.pareja ? `<div class="pareja-chip" style="color:${c};border-color:${c}33;background:${c}15">${o.pareja}</div>` : ''}
-        ${o._yaCambiada ? `<div class="estado-badge ok" style="background:rgba(22,163,74,.15);border-color:rgba(22,163,74,.4);color:#16a34a">Ya cambiada</div>` : ''}
-        ${esResiduoAMI(o) && !bloqueada ? `<div class="estado-badge warn">Arrastrada</div>` : ''}
-        ${o.estadoCampo === 'hecha'  ? '<div class="estado-badge ok">Realizada</div>'    : ''}
-        ${o.estadoCampo === 'visita' ? '<div class="estado-badge warn">Visita</div>'     : ''}
-        ${!o.estadoCampo             ? `<div class="estado-badge muted">${bloqueada ? 'Bloqueada' : 'Pendiente'}</div>` : ''}
-      </div>
+    <div class="hoja-corta" data-clave="${escapeHtml(o.id)}">
+      ${placa({ numero: serie, detalle: [resto, o.marca] })}
+      ${lugar({ direccion: o.direccion, detalle: [dist], lat: o.latitud, lng: o.longitud })}
+    </div><!-- fin hoja-corta -->
+    <div class="hoja-mas">
+      ${bloqueada ? aviso(`<b>Bloqueada por lectura.</b> ${fechasLect} El técnico no puede marcarla estos días.`) : ''}
+      ${o.motivoVisita ? aviso(`<b>Motivo de visita</b>: ${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}`, 'warn') : ''}
+      ${lista([
+        ['DS', o.ds || o.dsct], ['Ruta del', o.fechaRuta ? fechaCorta(o.fechaRuta) : ''], ['Observación', o.observacion],
+        ['Teléfono', telefono(o.telefono)],
+        ...(hecha ? [['Marcó', o.hechaPor], ['Cuadrilla', cuadrilla], ['Cuándo', cuando(aFecha(o.fechaHecha))], ['Confirmó', o.estadoCampo === 'aprobada' ? o.aprobadoPor : '']] : []),
+      ])}
+      ${accesos(puedeCerrar ? [
+        !o.estadoCampo && { icono: 'reloj', texto: 'Registrar visita', clic: `window.__mapa.marcarVisita('${o.id}')` },
+        { icono: 'cambio', texto: 'Ya estaba cambiado', tono: 'ambar', clic: `window.__mapa.abrirYaCambiado('${o.id}')` },
+        { icono: 'ayuda', texto: 'Pedir ayuda', tono: 'rojo', clic: `window.__mapa.abrirPedirAyuda('${o.id}')` },
+      ] : !isTecnico ? [
+        o.estadoCampo === 'hecha' && { icono: 'persona', texto: o.pareja ? 'Cambiar pareja' : 'Asignar pareja', clic: `window.__mapa.asignarIndividual('${o.id}')` },
+        puedeDevolverse(o) && { icono: 'atras', texto: 'Devolver a pendiente', tono: 'ambar', clic: `window.__mapa.devolverOrden('${o.id}')` },
+      ] : [])}
     </div>
-    ${bloqueada ? `
-    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(100,116,139,.16);border:1px solid rgba(148,163,184,.35);border-radius:11px;padding:9px 12px;margin-bottom:11px;font-size:12px;color:#cbd5e1;line-height:1.4">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0;margin-top:1px"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-      <span><b>Bloqueada por lectura.</b> ${fechasLect || 'Está en período de lectura.'} El técnico no puede marcarla estos días.</span>
-    </div>` : ''}
-
-    <!-- Dirección — legible bajo el sol sin exagerar -->
-    ${o.direccion ? `
-    <div style="display:flex;align-items:flex-start;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:10px 12px;margin-bottom:11px">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;margin-top:1px"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-      <div style="font-size:13px;font-weight:500;color:rgba(255,255,255,.95);line-height:1.4">${escapeHtml(o.direccion)}</div>
-    </div>` : ''}
-
-    <!-- Info técnica -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px">
-      ${(o.medidor || o.serieActual || o.serie) ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">Medidor</div>
-        <div style="font-size:15px;font-weight:700;color:#c4b5fd;font-family:monospace">${escapeHtml(o.medidor || o.serieActual || o.serie)}</div>
-      </div>` : ''}
-      ${o.nc ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">NC</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.nc)}</div>
-      </div>` : ''}
-      ${(o.ds || o.dsct) ? `<div style="background:var(--glass);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:3px">DS</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text)">${escapeHtml(o.ds || o.dsct)}</div>
-      </div>` : ''}
-      ${o.motivoVisita ? `<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:9px 11px;grid-column:1 / -1">
-        <div style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#fbbf24;margin-bottom:3px">Motivo visita</div>
-        <div style="font-size:13px;font-weight:500;color:#fff">${escapeHtml(o.motivoVisita)}${o.observacionVisita ? ' — ' + escapeHtml(o.observacionVisita) : ''}</div>
-      </div>` : ''}
-    </div>
-
-    ${(o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada') ? (() => {
-      const fmt = (ts) => { const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null); return d ? d.toLocaleString('es-SV', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''; };
-      const pareja = Array.isArray(o.parejaDelDia) && o.parejaDelDia.length ? o.parejaDelDia.join(', ') : (o.pareja || '');
-      return `
-      <div style="margin-top:12px;padding:10px 12px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);border-radius:10px">
-        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#22c55e;margin-bottom:6px">Trazabilidad</div>
-        ${o.hechaPor ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:3px"><span style="color:#94a3b8">Marcó</span><span style="color:#e2e8f0;text-align:right">${escapeHtml(o.hechaPor)}</span></div>` : ''}
-        ${pareja ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:3px"><span style="color:#94a3b8">Cuadrilla</span><span style="color:#e2e8f0;text-align:right">${pareja}</span></div>` : ''}
-        ${o.fechaHecha ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:3px"><span style="color:#94a3b8">Cuándo</span><span style="color:#e2e8f0;text-align:right">${fmt(o.fechaHecha)}</span></div>` : ''}
-        ${o.estadoCampo === 'aprobada' && o.aprobadoPor ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:3px"><span style="color:#94a3b8">Confirmó</span><span style="color:#22c55e;text-align:right">${escapeHtml(o.aprobadoPor)}${o.fechaAprobacion ? ' · ' + fmt(o.fechaAprobacion) : ''}</span></div>` : ''}
-      </div>`;
-    })() : ''}
-
-    ${o.telefono ? `
-    <div class="panel-orden-tel">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13">
-        <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 014.17 9.82a19.79 19.79 0 01-3.07-8.59A2 2 0 013.08 1h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L7.09 8.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>
-      </svg>
-      <a href="tel:${escapeHtml(o.telefono)}">${escapeHtml(o.telefono)}</a>
-    </div>` : ''}
     </div><!-- fin panel-scroll-info -->
 
-    <div class="panel-orden-actions panel-actions-fixed">
-      ${isTecnico && (!o.estadoCampo || o.estadoCampo === 'visita') ? `
-        <button class="btn-action am" onclick="window.__mapa.marcarHecha('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          Realizada
-        </button>` : ''}
-      <button class="btn-action outline" onclick="window.__mapa.abrirGoogleMaps(${o.latitud},${o.longitud})">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-        Navegar
-      </button>
-      ${!isTecnico ? `
-        <button class="btn-action am" onclick="window.__mapa.asignarIndividual('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-          Asignar pareja
-        </button>` : ''}
-      ${!isTecnico && o.estadoCampo === 'hecha' ? `
-        <button class="btn-action" style="background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.4);color:#22c55e" onclick="window.__mapa.confirmarOrden('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
-          Confirmar
-        </button>` : ''}
-      ${!isTecnico && puedeDevolverse(o) ? `
-        <button class="btn-action" style="background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);color:#fbbf24" onclick="window.__mapa.devolverOrden('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 00-4-4H4"/></svg>
-          Devolver
-        </button>` : ''}
-      ${!isTecnico ? `
-        <button class="icon-btn" title="Eliminar orden" style="color:#f87171;border-color:rgba(239,68,68,.3)" onclick="window.__mapa.eliminarOrden('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-        </button>` : ''}
-      ${isTecnico && !o.estadoCampo ? `
-        <button class="icon-btn" title="Registrar visita" onclick="window.__mapa.marcarVisita('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        </button>` : ''}
-      ${isTecnico && (!o.estadoCampo || o.estadoCampo === 'visita') ? `
-        <button class="icon-btn" title="Ya estaba cambiado" style="color:#fb923c;border-color:rgba(249,115,22,.3)" onclick="window.__mapa.abrirYaCambiado('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        </button>
-        <button class="icon-btn" title="Pedir ayuda" style="color:#fbbf24;border-color:rgba(251,191,36,.3)" onclick="window.__mapa.abrirPedirAyuda('${o.id}')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </button>` : ''}
+    <div class="hoja-pie">
+      ${puedeCerrar ? `<button class="fm-btn marca" onclick="window.__mapa.marcarHecha('${o.id}')">${icono('check', 18, 2.8)}Realizada</button>` : ''}
+      ${!isTecnico ? `<div class="fm-fila">
+        ${o.estadoCampo === 'hecha'
+          ? `<button class="fm-btn marca" onclick="window.__mapa.confirmarOrden('${o.id}')">${icono('check', 18, 2.8)}Confirmar</button>`
+          : `<button class="fm-btn marca" onclick="window.__mapa.asignarIndividual('${o.id}')">${icono('persona')}${o.pareja ? 'Cambiar pareja' : 'Asignar pareja'}</button>`}
+        <button class="fm-btn rojo solo" title="Eliminar orden" aria-label="Eliminar orden" onclick="window.__mapa.eliminarOrden('${o.id}')">${icono('basura')}</button>
+      </div>` : ''}
+      ${PISTA}
     </div>
   `;
-
+  panel.classList.add('mp-desl');
   panel.classList.add('open');
+  if (p) mostrarPunto(map_, p, panel);
 }
 
 // Confirmar (aprobar) una orden hecha — solo admin/asistente.
 // Admin: devolver a pendiente una orden marcada por error (realizada o visita)
 async function devolverOrden(id) {
-  const o = ordenes_.find(x => x.id === id);
+  const o = ordenPorId(id);
   if (!o) return;
   if (await devolverAPendiente(o, session_)) {
     closePanel();
@@ -1198,7 +1055,7 @@ async function devolverOrden(id) {
 }
 
 async function confirmarOrden(id) {
-  const o = ordenes_.find(x => x.id === id);
+  const o = ordenPorId(id);
   if (!o) return;
   if (!confirm(`Confirmar NC ${o.nc} como aprobada?`)) return;
   try {
@@ -1219,19 +1076,18 @@ async function confirmarOrden(id) {
 }
 
 function closePanel() {
-  document.getElementById('mapa-panel')?.classList.remove('open');
+  document.getElementById('mapa-panel')?.classList.remove('open', 'mp-abierta');
   selectedOrden_ = null;
 }
 
 // Eliminar una orden — solo admin/asistente, con confirmación (evita miss-clicks).
 async function eliminarOrden(id) {
-  const o = ordenes_.find(x => x.id === id) || (todasAmiCache_ || []).find(x => x.id === id);
+  const o = ordenPorId(id);
   const ref = `NC ${o?.nc || '—'}${o?.medidor ? ' · medidor ' + o.medidor : ''}`;
   if (!confirm(`¿Eliminar esta orden?\n\n${ref}\n\nSe borra de forma permanente y desaparece del mapa. Esta acción no se puede deshacer.`)) return;
   try {
     await db.collection('ami_ordenes').doc(id).delete();
     ordenes_ = ordenes_.filter(x => x.id !== id);
-    if (todasAmiCache_) todasAmiCache_ = todasAmiCache_.filter(x => x.id !== id);
     closePanel();
     plotMarkers();
     updateStatChip();
@@ -1244,11 +1100,12 @@ async function eliminarOrden(id) {
 
 // ── Acciones desde mapa ───────────────────────────
 function marcarHecha(id) {
-  const o = ordenes_.find(x => x.id === id);
+  const o = ordenPorId(id);
   if (!o) return;
   if (bloqueadaParaTecnico(o)) return;
   closePanel();           // limpia panel pero también pone selectedOrden_ = null
   selectedOrden_ = o;     // restaurar después de closePanel
+  pedirPareja(session_);
   openSheet('sheet-realizada');
 }
 
@@ -1260,20 +1117,8 @@ async function confirmarRealizada() {
   closeSheet('sheet-realizada');
   selectedOrden_ = null;
 
-  // Obtener pareja del día (misma pareja Y misma área, para no mezclar
-  // gente de otras campañas que use el mismo nombre de pareja).
-  let parejaDelDia = [session_.displayName];
-  try {
-    const destino = session_.asignacionActual?.destino;
-    const area = session_.asignacionActual?.area;
-    if (destino && area) {
-      const snap = await db.collection('users')
-        .where('asignacionActual.destino', '==', destino)
-        .where('asignacionActual.area', '==', area)
-        .where('active', '==', true).get();
-      parejaDelDia = snap.docs.map(d => d.data().displayName);
-    }
-  } catch { /* sin conexión */ }
+  // Quiénes andan hoy en la pareja; no detiene el guardado aunque no haya señal
+  const parejaDelDia = await parejaDeHoy(session_);
 
   try {
     const now = firebase.firestore.Timestamp.now();
@@ -1283,41 +1128,71 @@ async function confirmarRealizada() {
       hechaPor:          session_.displayName,
       parejaDelDia,
     }));
-    const o = ordenes_.find(x => x.id === id);
-    if (o) { o.estadoCampo = 'hecha'; o.parejaDelDia = parejaDelDia; }
+    const o = ordenPorId(id);
+    if (o) { o.estadoCampo = 'hecha'; o.fechaHecha = now; o.hechaPor = session_.displayName; o.parejaDelDia = parejaDelDia; }
     plotMarkers();
     updateStatChip();
     window.dispatchEvent(new CustomEvent('ami:updated'));
-    toast('Orden realizada', 'ok');
+    if (role_ === 'tecnico') pantallaListo(o); else toast('Orden realizada', 'ok');
   } catch (err) {
     console.error('[mapa] Error marcando hecha:', err);
     toast('Error al guardar', 'error');
   }
 }
 
+// "¡Listo!" tras marcar realizada: avance de la meta de la pareja (la de AMI la
+// pone la oficina pareja por pareja) y la siguiente más cercana.
+let meta_ = 0;
+async function cargarMeta() {
+  meta_ = 0;
+  try { meta_ = Number(((await db.collection('ami_config').doc('metas').get()).data()?.parejas || {})[pareja_] || 0); } catch (e) { /* sin señal: solo dice cuántas lleva */ }
+}
+function pantallaListo(hecha) {
+  const hoy = new Date().toDateString();
+  const hechasHoy = [...ordenes_, ...sinPunto_, ...condoOrdenes_].filter(x => (x.estadoCampo === 'hecha' || x.estadoCampo === 'aprobada') && aFecha(x.fechaHecha)?.toDateString() === hoy).length;
+  const yo = geoMarker_ ? geoMarker_.getLatLng() : null, desde = yo || (hecha && puntoDe(hecha));
+  let sig = null, mejor = Infinity;
+  ordenes_.forEach(x => {
+    if (x.estadoCampo || x._yaCambiada || (hecha && x.id === hecha.id) || isBlocked_(x)) return;
+    const d = desde ? map_.distance(desde, puntoDe(x)) : 0;
+    if (d < mejor) { mejor = d; sig = x; }
+  });
+  mostrarListo({
+    sub: hecha ? `${etiquetaOrden(hecha)} quedó realizada` : 'Orden realizada',
+    hechasHoy, meta: meta_,
+    siguiente: sig ? { titulo: etiquetaOrden(sig), cliente: sig.cliente || '', dist: yo ? metros(mejor).replace('a ', '') : '' } : null,
+    onSiguiente: sig ? () => { try { map_.setView(puntoDe(sig), 17); } catch (e) {} verOrden(sig.id); } : null,
+  });
+}
+
 function marcarVisita(id) {
-  const o = ordenes_.find(x => x.id === id);
+  const o = ordenPorId(id);
   if (!o) return;
   if (bloqueadaParaTecnico(o)) return;
   closePanel();           // limpia panel pero también pone selectedOrden_ = null
   selectedOrden_ = o;     // restaurar después de closePanel
 
-  document.querySelectorAll('#visita-motivo-row .select-chip').forEach(c => c.classList.remove('active'));
   document.getElementById('visita-obs').value = '';
   document.getElementById('visita-error').style.display = 'none';
+  // Motivos de la oficina (js/motivos.js): los que más usa este técnico primero
+  motivoElegido_ = () => null;
+  pintarMotivos(document.getElementById('visita-motivo-row'), 'AMI', {
+    alElegir: () => { document.getElementById('visita-error').style.display = 'none'; },
+  }).then(fn => { motivoElegido_ = fn; });
 
   openSheet('sheet-visita');
 }
+let motivoElegido_ = () => null;
 
 async function confirmarVisita() {
   if (!selectedOrden_) return;
 
-  const motivo = getSelectedChip('visita-motivo-row');
+  const motivo = motivoElegido_();
   const obs    = document.getElementById('visita-obs').value.trim();
   const errEl  = document.getElementById('visita-error');
 
   if (!motivo) {
-    errEl.textContent = 'Selecciona un motivo de visita.';
+    errEl.textContent = 'Selecciona un motivo de visita (o escribe uno en "Otro").';
     errEl.style.display = 'block';
     return;
   }
@@ -1334,8 +1209,9 @@ async function confirmarVisita() {
       motivoVisita:      motivo,
       observacionVisita: obs || null,
     }));
+    anotarUso('AMI', motivo);
 
-    const o = ordenes_.find(x => x.id === id);
+    const o = ordenPorId(id);
     if (o) {
       o.estadoCampo       = 'visita';
       o.motivoVisita      = motivo;
@@ -1359,7 +1235,7 @@ async function confirmarVisita() {
 
 // ── Ya estaba cambiado ────────────────────────────
 function abrirYaCambiado(id) {
-  selectedOrden_ = ordenes_.find(x => x.id === id) || selectedOrden_;
+  selectedOrden_ = ordenPorId(id) || selectedOrden_;
   document.getElementById('ya-cambiado-comentario').value = '';
   document.getElementById('ya-cambiado-error').style.display = 'none';
   openSheet('sheet-ya-cambiado');
@@ -1376,7 +1252,7 @@ async function confirmarYaCambiado() {
       yaCambiadoEn:  firebase.firestore.Timestamp.now(),
       yaCambiadoComentario: comentario || null,
     }));
-    const o = ordenes_.find(x => x.id === selectedOrden_.id);
+    const o = ordenPorId(selectedOrden_.id);
     if (o) o.estadoCampo = 'ya_cambiado';
     closeSheet('sheet-ya-cambiado');
     closePanel();
@@ -1392,7 +1268,7 @@ async function confirmarYaCambiado() {
 
 // ── Pedir ayuda por WhatsApp ──────────────────────
 function abrirPedirAyuda(id) {
-  selectedOrden_ = ordenes_.find(x => x.id === id) || selectedOrden_;
+  selectedOrden_ = ordenPorId(id) || selectedOrden_;
   openSheet('sheet-pedir-ayuda');
 }
 
@@ -1410,7 +1286,7 @@ function enviarAyudaWhatsApp(motivo) {
   // Si el motivo es punto mal ubicado, marcar en Firestore
   if (motivo.toLowerCase().includes('mal ubicado')) {
     // Actualizar local primero para feedback inmediato
-    const orden = ordenes_.find(x => x.id === o.id);
+    const orden = ordenPorId(o.id);
     if (orden) orden.estadoCampo = 'mal_ubicado';
     plotMarkers();
 
@@ -1562,30 +1438,15 @@ function verContiguo(c) {
   const etiqueta = esCentro ? 'NC buscado'
     : c.offset < 0 ? Math.abs(c.offset) + ' antes en la ruta'
     : c.offset + ' después en la ruta';
-  const colorEtiqueta = esCentro ? 'var(--cm-light)' : '#fbbf24';
 
   content.innerHTML = `
-    <div class="panel-orden-header">
-      <div style="flex:1;min-width:0">
-        <div class="panel-orden-wo">NC ${escapeHtml(c.nc)}</div>
-        <div class="panel-orden-cliente">${escapeHtml(c.nombre || '—')}</div>
-        <div class="panel-orden-dir">${escapeHtml(c.direccion || '')}</div>
-      </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
-        <div class="pareja-chip" style="color:${colorEtiqueta};border-color:${colorEtiqueta}33;background:${colorEtiqueta}15">${etiqueta}</div>
-      </div>
-    </div>
-    <div class="panel-detail-grid">
-      ${c.aparato ? `<div class="panel-detail-item"><div class="panel-detail-key">Medidor</div><div class="panel-detail-val" style="font-family:monospace;font-weight:700;color:var(--cm-light)">${c.aparato}</div></div>` : ''}
-      ${c.marca ? `<div class="panel-detail-item"><div class="panel-detail-key">Marca</div><div class="panel-detail-val">${escapeHtml(c.marca)}</div></div>` : ''}
-    </div>
-    <div class="panel-orden-actions">
-      <button class="btn-action outline" onclick="window.__mapa.abrirGoogleMaps(${c.lat},${c.lng})">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-        Navegar
-      </button>
+    ${cabeza({ titulo: c.nombre || `NC ${c.nc}`, sub: [c.nombre ? `NC ${c.nc}` : '', estado(etiqueta, esCentro ? 'on' : 'warn')] })}
+    <div class="panel-scroll-info">
+      ${placa({ numero: c.aparato, detalle: [c.marca] })}
+      ${lugar({ direccion: c.direccion, lat: c.lat, lng: c.lng })}
     </div>
   `;
+  panel.classList.remove('mp-desl', 'mp-abierta');
   panel.classList.add('open');
 }
 
@@ -1669,7 +1530,7 @@ function abrirGoogleMaps(lat, lng) {
 
 // ── Asignación individual ─────────────────────────
 function asignarIndividual(id) {
-  const o = ordenes_.find(x => x.id === id);
+  const o = ordenPorId(id);
   if (!o) return;
   closePanel();
   selectedOrden_ = o;
@@ -1701,7 +1562,7 @@ async function confirmarIndividual() {
       pareja,
       asignadoEn: firebase.firestore.FieldValue.serverTimestamp(),
     }));
-    const o = ordenes_.find(x => x.id === id);
+    const o = ordenPorId(id);
     if (o) o.pareja = pareja;
     selectedOrden_ = null;
     plotMarkers();
@@ -1749,16 +1610,17 @@ function activarModoZona() {
   puntos_ = [];
   limpiarPoligono();
   map_.getContainer().style.cursor = 'crosshair';
-  toast('Toca para agregar puntos · Cierra el polígono con el botón o doble toque', 'ok', 5000);
+  barra_?.ocultar(true);   // vuelve en limpiarPoligono()
 
-  let btnCerrar = document.getElementById('btn-cerrar-poligono');
-  if (!btnCerrar) {
-    btnCerrar = document.createElement('button');
-    btnCerrar.id = 'btn-cerrar-poligono';
-    btnCerrar.textContent = 'Cerrar polígono';
-    btnCerrar.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);z-index:500;background:#a78bfa;color:#0d1117;border:none;border-radius:20px;padding:10px 24px;font-size:13px;font-weight:700;font-family:Outfit,sans-serif;cursor:pointer;display:none;box-shadow:0 4px 20px rgba(0,0,0,.4)';
-    document.body.appendChild(btnCerrar);
-    btnCerrar.addEventListener('click', cerrarPoligono);
+  let ctrl = document.getElementById('mapa-zona-ctrl');
+  if (!ctrl) {
+    ctrl = document.createElement('div');
+    ctrl.id = 'mapa-zona-ctrl';
+    ctrl.className = 'bm-zona';
+    ctrl.innerHTML = '<p>Toca el mapa para marcar las esquinas de la zona.</p><button type="button" class="bm-b">Cancelar</button><button type="button" class="bm-b p" id="btn-cerrar-poligono" disabled>Cerrar zona</button>';
+    ctrl.querySelector('.bm-b').addEventListener('click', cancelarZona);
+    ctrl.lastChild.addEventListener('click', cerrarPoligono);
+    document.getElementById('mapa-wrapper').appendChild(ctrl);
   }
 
   map_.on('click', onMapClick_);
@@ -1785,7 +1647,7 @@ function onMapClick_(e) {
   }
 
   const btnCerrar = document.getElementById('btn-cerrar-poligono');
-  if (btnCerrar) btnCerrar.style.display = puntos_.length >= 3 ? '' : 'none';
+  if (btnCerrar) btnCerrar.disabled = puntos_.length < 3;
 }
 
 function onMapDblClick_(e) {
@@ -1800,8 +1662,7 @@ function cerrarPoligono() {
   map_.off('dblclick', onMapDblClick_);
   map_.getContainer().style.cursor = '';
 
-  const btnCerrar = document.getElementById('btn-cerrar-poligono');
-  if (btnCerrar) btnCerrar.style.display = 'none';
+  document.getElementById('mapa-zona-ctrl')?.remove();
 
   if (poliPreview_) { map_.removeLayer(poliPreview_); poliPreview_ = null; }
 
@@ -1811,7 +1672,7 @@ function cerrarPoligono() {
   zonaActual_ = zonaPoligono_;
 
   const dentro = ordenes_.filter(o =>
-    esAsignableZona(o) &&
+    esAsignableZona(o) && pasaFiltro(o) &&
     o.latitud && o.longitud &&
     pointInPolygon(L.latLng(parseFloat(o.latitud), parseFloat(o.longitud)), puntos_)
   );
@@ -1826,8 +1687,8 @@ function cerrarPoligono() {
 function limpiarPoligono() {
   if (zonaPoligono_) { map_.removeLayer(zonaPoligono_); zonaPoligono_ = null; }
   if (poliPreview_)  { map_.removeLayer(poliPreview_);  poliPreview_  = null; }
-  const btn = document.getElementById('btn-cerrar-poligono');
-  if (btn) btn.style.display = 'none';
+  document.getElementById('mapa-zona-ctrl')?.remove();
+  barra_?.ocultar(false);
 }
 
 function cancelarZona() {
@@ -1857,7 +1718,7 @@ async function confirmarZona() {
 
   const pareja = parejaVal === 'null' ? null : parejaVal;
   const dentro = ordenes_.filter(o =>
-    esAsignableZona(o) &&
+    esAsignableZona(o) && pasaFiltro(o) &&
     o.latitud && o.longitud &&
     pointInPolygon(L.latLng(parseFloat(o.latitud), parseFloat(o.longitud)), puntos_)
   );
@@ -1919,8 +1780,8 @@ export function cleanup() {
   });
   document.getElementById('btn-limpiar-contiguos')?.remove();
   markersContiguos_ = [];
-  const btn = document.getElementById('btn-cerrar-poligono');
-  if (btn) btn.remove();
+  document.getElementById('mapa-zona-ctrl')?.remove();
+  barra_ = null;
 }
 
 function setupSelectChips(rowId) {
@@ -2020,7 +1881,7 @@ function sheetsMapaHTML() {
               <div style="font-size:11px;color:var(--text-4);margin-top:2px">Especifica en el mensaje de WhatsApp</div>
             </button>
           </div>
-          <button class="btn-action" style="width:100%;margin-top:12px;height:44px;background:rgba(45,212,191,.12);border:1px solid rgba(45,212,191,.35);color:var(--cm-light)" onclick="window.__mapa.buscarContiguos()">
+          <button class="btn-action" style="width:100%;margin-top:12px;height:44px;background:rgba(167,139,250,.14);border:1px solid rgba(167,139,250,.38);color:var(--am-light)" onclick="window.__mapa.buscarContiguos()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             Buscar contiguos
           </button>
@@ -2048,12 +1909,7 @@ function sheetsMapaHTML() {
         <div class="sheet-title">Motivo de visita</div>
         <div class="sheet-body">
           <div class="form-label" style="margin-bottom:8px">Motivo principal</div>
-          <div class="select-row flex-wrap" id="visita-motivo-row" style="margin-bottom:16px">
-            <div class="select-chip" data-val="Medidor interno">Medidor interno</div>
-            <div class="select-chip" data-val="Medidor sobre techo">Medidor sobre techo</div>
-            <div class="select-chip" data-val="Panal de abejas cerca">Panal de abejas</div>
-            <div class="select-chip" data-val="Cliente ausente">Cliente ausente</div>
-          </div>
+          <div id="visita-motivo-row" class="mv-caja" style="margin-bottom:16px"></div>
           <div class="form-label" style="margin-bottom:8px">Observación adicional (opcional)</div>
           <input class="form-input" id="visita-obs" type="text" placeholder="Describe la situación…" style="margin-bottom:16px"/>
           <div id="visita-error" class="form-error"></div>
@@ -2068,13 +1924,14 @@ function sheetsMapaHTML() {
     <div class="sheet-backdrop" id="sheet-realizada">
       <div class="sheet">
         <div class="sheet-handle"></div>
-        <div class="sheet-title">¿Marcar como realizada?</div>
+        <div class="sheet-confirma-ic ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" width="30" height="30"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="sheet-title" style="text-align:center">¿Marcar como realizada?</div>
         <div class="sheet-body">
-          <p style="font-size:13px;color:var(--text-3);margin-bottom:20px;line-height:1.6">
-            Confirma que el medidor de esta orden ya quedó cambiado.
+          <p style="font-size:13.5px;color:var(--text-3);margin-bottom:20px;line-height:1.6;text-align:center">
+            La orden queda como realizada y pasa a confirmación de la oficina.
           </p>
           <div style="display:flex;flex-direction:column;gap:8px">
-            <button class="btn-action am" id="btn-confirmar-realizada">
+            <button class="btn-action am" id="btn-confirmar-realizada" onclick="window.__mapa.confirmarRealizada()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               Sí, marcar realizada
             </button>

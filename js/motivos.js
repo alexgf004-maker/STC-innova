@@ -7,6 +7,7 @@ import { escapeHtml, toast } from './ui.js';
 
 export const MOTIVOS_DEFECTO = {
   CAMBIOS: ['Medidor interno', 'Medidor sobre techo', 'Panal de abejas cerca', 'Cliente ausente'],
+  AMI: ['Medidor interno', 'Medidor sobre techo', 'Panal de abejas cerca', 'Cliente ausente'],
 };
 const DOC = () => db.collection('config').doc('motivos_visita');
 let cache_ = null;

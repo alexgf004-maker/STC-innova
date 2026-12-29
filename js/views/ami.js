@@ -7,12 +7,11 @@
  *   - Las órdenes NO traen WO; se identifican solo por NC.
  *   - Versión más sencilla: sin órdenes urgentes ni cargas de listados aparte.
  *
- * Este archivo es por ahora el CASCARÓN del área: deja el espacio creado,
- * las pestañas y la identidad visual (morado) listas, pero la lógica de
- * órdenes (importador, mapa, marcar hechas) se conecta cuando tengamos el
- * archivo real de órdenes de AMI. Así el área ya existe sin cargar todo de una.
+ * Campaña temporal: se muestra u oculta en js/areas_ocultas.js.
+ * Mismo diseño que Cambios: Panel de la oficina con números y parejas en campo,
+ * y para el técnico "Mis órdenes" (la siguiente destacada y el resto por cercanía).
  *
- * Exporta: init(container, session)
+ * Exporta: init(container, session), cleanup()
  *
  * Roles:
  *   admin / asistente → Panel de gestión + todas las parejas
@@ -20,10 +19,12 @@
  */
 
 import { db } from '../firebase.js';
-import { leer, tecnicosActivos } from '../vivo.js';
+import { leer, suscribir, tecnicosActivos } from '../vivo.js';
 import { padronAmi } from './ami_padron.js';
 import { toast, escapeHtml } from '../ui.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
+import { claveEdificio } from './ami_condominio.js';
+import { abrirEditorMotivos } from '../motivos.js';
 import { fechaLecturaDe, enLectura, liberaEl, textoFecha } from '../lectura.js';
 import { xlsxListo } from '../libs.js';
 
@@ -85,6 +86,9 @@ let activeTab_ = 'panel';   // 'panel' | 'resumen' | 'ordenes' | 'mapa'
 let esAdmin_ = false;
 let metas_ = {};            // { "Pareja 1": 25, ... } — meta diaria por pareja
 let parejasActivas_ = [];   // parejas con al menos un técnico activo en AMI
+let nombresPareja_ = {};    // { "Pareja 1": ['Nombre', ...] }
+let errorCarga_ = '';
+let off_ = null, clave_ = null, repintarTm_ = null, vista_ = 0;   // actualización en vivo
 let filtroOrd_ = 'pendientes', parejaF_ = 'todas', busq_ = '', limite_ = 40;
 let revTipo_ = 'yc';        // hoja de revisión abierta: 'yc' (ya cambiadas) | 'mu' (mal ubicadas)
 
@@ -100,6 +104,9 @@ const ICO_A = {
   reloj:  '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   edif:   '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
   mapa:   '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>',
+  mas:    '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  nav:    '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
+  lista:  '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
   chev:   '<polyline points="9 18 15 12 9 6"/>',
   candado: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
 };
@@ -131,13 +138,46 @@ export async function init(container, session) {
   role_      = session.role;
   esAdmin_   = role_ === 'admin' || role_ === 'asistente';
   pareja_    = session.asignacionActual?.destino || null;
-  activeTab_ = esAdmin_ ? 'panel' : 'resumen';
+  activeTab_ = esAdmin_ ? 'panel' : 'ordenes';
   filtroOrd_ = 'pendientes'; parejaF_ = 'todas'; busq_ = ''; limite_ = 40;
 
+  posTec_ = null; errorCarga_ = '';
+  const mia = ++vista_;
   renderShell();
   await cargarOrdenes();
+  if (mia !== vista_) return;   // ya salió de AMI mientras cargaba
+  setTab(activeTab_);
+  seguirEnVivo(mia);
+}
+
+export function cleanup() {
+  vista_++;
+  clearTimeout(repintarTm_);
+  if (off_) { try { off_(); } catch {} off_ = null; }
+  if (activeTab_ === 'mapa') import('./ami_mapa.js').then(m => m.cleanup?.()).catch(() => {});
+  posTec_ = null;   // al volver a Órdenes se toma la posición de nuevo
+}
+
+// Lo que marcan los técnicos (o asigna la oficina) aparece solo, como en Cambios.
+function seguirEnVivo(mia) {
+  if (off_) { try { off_(); } catch {} off_ = null; }
+  if (!esAdmin_ && !pareja_) return;
+  let primera = true;   // la primera llamada repite lo que ya se pintó
+  off_ = suscribir(claveVivo(), consultaVivo, async (lista, _c, err) => {
+    if (err || !lista || mia !== vista_) return;
+    if (primera) { primera = false; return; }
+    await repartirOrdenes(lista);
+    clearTimeout(repintarTm_);
+    repintarTm_ = setTimeout(() => repintarEnVivo(mia), 700);
+  });
+}
+function repintarEnVivo(mia) {
+  if (mia !== vista_ || activeTab_ === 'mapa' || !container_?.querySelector('#ami-content')) return;
+  if (document.querySelector('.sheet-backdrop.open, .cd-flow')) { clearTimeout(repintarTm_); repintarTm_ = setTimeout(() => repintarEnVivo(mia), 2000); return; }
   setTab(activeTab_);
 }
+const claveVivo = () => (esAdmin_ ? `${COLECCION}|*` : `${COLECCION}|${pareja_}`);
+const consultaVivo = () => (esAdmin_ ? db.collection(COLECCION) : db.collection(COLECCION).where('pareja', '==', pareja_));
 
 // ── Cargar órdenes ────────────────────────────────
 // Admin: toda la colección. Técnico: SOLO las de su pareja (antes bajaba
@@ -145,39 +185,23 @@ export async function init(container, session) {
 async function cargarOrdenes() {
   try {
     // Mismo listener que el mapa y el inicio (js/vivo.js)
-    let todas = [];
-    if (esAdmin_) {
-      todas = await leer(`${COLECCION}|*`, () => db.collection(COLECCION));
-    } else if (pareja_) {
-      todas = await leer(`${COLECCION}|${pareja_}`, () => db.collection(COLECCION).where('pareja', '==', pareja_));
-    }
-
-    // Padrón de NC ya cambiados (para marcar/esconder). El admin lo lee
-    // completo; el técnico solo pregunta por los NC de su ruta (el id del
-    // documento es el NC), de 30 en 30.
-    let padron = new Set();
-    try { padron = await padronAmi(esAdmin_, todas.map(o => o.nc)); }
-    catch (e) { /* si no existe aún, padrón vacío */ }
-
-    todas.forEach(o => { o._yaCambiada = padron.has(String(o.nc ?? '').trim()); });
-    if (!esAdmin_) todas = todas.filter(o => !o._yaCambiada);
-    // Los condominios son una campaña de semanas con su propia vista: no se
-    // mezclan con la ruta diaria (avance del día, listas, arrastradas).
-    condominios_ = todas.filter(o => o.tipoSitio === 'condominio');
-    ordenes_ = todas.filter(o => o.tipoSitio !== 'condominio');
+    await repartirOrdenes(esAdmin_ || pareja_ ? await leer(claveVivo(), consultaVivo) : []);
 
     // Metas diarias por pareja (persistentes: se mantienen hasta cambiarlas)
     try {
-      const cfg = await db.collection('ami_config').doc('metas').get();
-      metas_ = cfg.exists ? (cfg.data().parejas || {}) : {};
+      const cfg = await conTope(db.collection('ami_config').doc('metas').get(), esAdmin_ ? 8000 : 2000);
+      if (cfg) metas_ = cfg.exists ? (cfg.data().parejas || {}) : {};
     } catch (e) { metas_ = {}; }
 
     // Parejas activas: las que tienen al menos un técnico activo en AMI
     if (esAdmin_) {
       try {
-        const set = new Set();
-        (await tecnicosActivos(db)).forEach(u => { if (u.asignacionActual?.area === AREA && u.asignacionActual?.destino) set.add(u.asignacionActual.destino); });
-        parejasActivas_ = [...set].sort((a, b) =>
+        nombresPareja_ = {};
+        (await tecnicosActivos(db)).forEach(u => {
+          const a = u.asignacionActual;
+          if (a?.area === AREA && a?.destino) (nombresPareja_[a.destino] = nombresPareja_[a.destino] || []).push(u.displayName || '');
+        });
+        parejasActivas_ = Object.keys(nombresPareja_).sort((a, b) =>
           (parseInt(String(a).replace(/\D/g,''),10)||0) - (parseInt(String(b).replace(/\D/g,''),10)||0));
       } catch (e) { parejasActivas_ = []; }
     } else {
@@ -185,29 +209,39 @@ async function cargarOrdenes() {
     }
   } catch (err) {
     console.warn('[ami] No se pudieron cargar órdenes todavía:', err.message);
-    ordenes_ = [];
+    ordenes_ = []; condominios_ = [];
+    errorCarga_ = 'No se pudieron cargar las órdenes. Revisa la señal y vuelve a entrar.';
   }
+}
+const conTope = (promesa, ms) => Promise.race([promesa, new Promise(res => setTimeout(() => res(null), ms))]);
+
+// Marca lo que ya está en el padrón de cambiados y separa los condominios.
+async function repartirOrdenes(todas) {
+  // El admin lee el padrón completo; el técnico solo pregunta por los NC de su
+  // ruta (de 30 en 30) y, con mala señal, no se queda esperándolo.
+  let padron = new Set();
+  try { padron = (await (esAdmin_ ? padronAmi(true) : conTope(padronAmi(false, todas.map(o => o.nc)), 2500))) || padron; }
+  catch (e) { /* si no existe aún, padrón vacío */ }
+  todas.forEach(o => { o._yaCambiada = padron.has(String(o.nc ?? '').trim()); });
+  const lista = esAdmin_ ? todas : todas.filter(o => !o._yaCambiada);
+  // Los condominios son una campaña de semanas con su propia vista: no se
+  // mezclan con la ruta diaria (avance del día, listas, arrastradas).
+  condominios_ = lista.filter(o => o.tipoSitio === 'condominio');
+  ordenes_ = lista.filter(o => o.tipoSitio !== 'condominio');
 }
 
 // ── Shell (pestañas, acciones y hojas) ────────────
 function renderShell() {
   const tabs = esAdmin_
     ? [{ id: 'panel', label: 'Panel' }, { id: 'ordenes', label: 'Órdenes' }, { id: 'mapa', label: 'Mapa' }]
-    : [{ id: 'resumen', label: 'Resumen' }, { id: 'ordenes', label: 'Órdenes' }];
+    : [{ id: 'ordenes', label: 'Órdenes' }, { id: 'resumen', label: 'Resumen' }];
 
   container_.innerHTML = `
     <div class="ami-scope" style="max-width:1100px;margin:0 auto">
-      <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:16px">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15">AMI</div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:4px">Cambio de medidores telegestionados${!esAdmin_ && pareja_ ? ' · ' + escA(pareja_) : ''}</div>
-        </div>
-        ${esAdmin_ ? `<button class="cm-ico-btn" id="ami-menu" title="Acciones">${svgA(ICO_A.dots, 18)}</button>` : ''}
-      </div>
       <div class="area-tabs" style="margin-bottom:14px">
         ${tabs.map(t => `<button class="area-tab ami-tab" data-tab="${t.id}">${t.label}</button>`).join('')}
       </div>
-      <div id="ami-content"></div>
+      <div id="ami-content"><div class="loading-placeholder"><div class="loading-bar"></div><div class="loading-bar short"></div><div class="loading-bar"></div></div></div>
 
       ${esAdmin_ ? `
       <input type="file" id="ami-file-importar" accept=".xlsx,.xls" style="display:none"/>
@@ -217,6 +251,9 @@ function renderShell() {
         ${accionA('ami-a-ruta', ICO_A.subir, 'Cargar ruta del día', 'Excel con NC, nombre, dirección y coordenadas')}
         ${accionA('ami-a-condo', ICO_A.edif, 'Cargar condominio', 'Excel de un edificio, aparte de la ruta')}
         ${accionA('ami-a-hist', ICO_A.reloj, 'Cargar historial', 'Trabajos anteriores y padrón de ya cambiados')}
+        <div class="cm-acc-sep">Ajustes</div>
+        ${accionA('ami-a-metas', ICO_A.check, 'Metas por pareja', 'Cuántos cambios debe hacer cada una al día')}
+        ${accionA('ami-a-motivos', ICO_A.lista, 'Motivos de visita', 'La lista que ven los técnicos')}
         <div class="cm-acc-sep">Reportes</div>
         ${accionA('ami-a-excel', ICO_A.bajar, 'Excel del día', 'Trabajo, ruta y resumen del día que elijas')}
       </div>`)}
@@ -231,17 +268,31 @@ function renderShell() {
   container_.querySelectorAll('.sheet-backdrop').forEach(sh => sh.addEventListener('click', e => { if (e.target === sh) sh.classList.remove('open'); }));
   const abrirH = id => container_.querySelector('#' + id).classList.add('open');
   const cerrarH = id => container_.querySelector('#' + id).classList.remove('open');
-  container_.querySelector('#ami-menu').onclick = () => abrirH('ami-sheet-acciones');
+  abrirAcciones_ = () => abrirH('ami-sheet-acciones');
   const fRuta = container_.querySelector('#ami-file-importar');
   const fHist = container_.querySelector('#ami-file-historial');
   const fCondo = container_.querySelector('#ami-file-condominio');
   container_.querySelector('#ami-a-ruta').onclick = () => { cerrarH('ami-sheet-acciones'); fRuta.click(); };
   container_.querySelector('#ami-a-condo').onclick = () => { cerrarH('ami-sheet-acciones'); fCondo.click(); };
   container_.querySelector('#ami-a-hist').onclick = () => { cerrarH('ami-sheet-acciones'); fHist.click(); };
+  container_.querySelector('#ami-a-metas').onclick = () => { cerrarH('ami-sheet-acciones'); abrirMetas(); };
+  container_.querySelector('#ami-a-motivos').onclick = () => { cerrarH('ami-sheet-acciones'); abrirEditorMotivos('AMI', 'Motivos de visita de AMI'); };
   container_.querySelector('#ami-a-excel').onclick = () => { cerrarH('ami-sheet-acciones'); abrirExportarDia(); };
   fRuta.onchange = (e) => importarRuta(e.target.files[0]);
   fHist.onchange = (e) => importarHistorial(e.target.files[0]);
   fCondo.onchange = (e) => { const f = e.target.files[0]; fCondo.value = ''; importarCondominio(f); };
+}
+
+let abrirAcciones_ = () => {};
+
+function cabecera(titulo, sub, botones = '') {
+  return `
+      <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:16px">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.15">${titulo}</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:4px" class="ami-sub">${sub}</div>
+        </div>${botones}
+      </div>`;
 }
 
 function hoja(id, titulo, cuerpo, alta = false) {
@@ -256,6 +307,7 @@ function hoja(id, titulo, cuerpo, alta = false) {
 }
 
 function setTab(tab) {
+  if (activeTab_ === 'mapa' && tab !== 'mapa') import('./ami_mapa.js').then(m => { if (activeTab_ !== 'mapa') m.cleanup?.(); }).catch(() => {});
   activeTab_ = tab;
   container_.querySelectorAll('.ami-tab').forEach(t => {
     const activa = t.dataset.tab === tab;
@@ -285,7 +337,57 @@ function refrescar() {
   if (container_.querySelector('#ami-sheet-rev')?.classList.contains('open')) pintarRevision();
 }
 
-function irAOrdenes(filtro) { filtroOrd_ = filtro; busq_ = ''; limite_ = 40; setTab('ordenes'); }
+function irAOrdenes(filtro) {
+  filtroOrd_ = filtro; busq_ = ''; limite_ = 40; setTab('ordenes');
+  document.getElementById('content-area')?.scrollTo?.({ top: 0 });
+}
+
+// Tocar una orden la abre en el mapa, con su ventana y sus botones (los medidores
+// de un condominio abren su edificio).
+async function abrirOrden(id) {
+  const o = [...ordenes_, ...condominios_].find(x => x.id === id);
+  if (!o) return;
+  if (o.tipoSitio === 'condominio') { abrirEdificio(claveEdificio(o), String(o.medidor || '').split('-')[0].trim()); return; }
+  const mapa = await import('./ami_mapa.js');
+  mapa.alEntrar({ orden: id });
+  if (esAdmin_) setTab('mapa'); else window.__router.navigateTo('ami_mapa');
+}
+async function abrirEdificio(key, busq = '') {
+  const mod = await import('./ami_condominio.js');
+  mod.abrirVistaCondominio({
+    key, busq, session: session_, parejas: parejasActivas_,
+    obtener: () => condominios_,
+    alCerrar: async ({ eliminado } = {}) => {
+      if (eliminado) await cargarOrdenes();
+      if (activeTab_ !== 'mapa') setTab(activeTab_);
+    },
+  });
+}
+
+// Distancia a las órdenes: una sola lectura del GPS al abrir Órdenes; sin
+// permiso, la lista queda en su orden de siempre.
+let posTec_ = null, pidiendoPos_ = false;
+function pedirPosicion() {
+  if (esAdmin_ || posTec_ || pidiendoPos_ || !navigator.geolocation) return;
+  pidiendoPos_ = true;
+  navigator.geolocation.getCurrentPosition(p => {
+    posTec_ = { lat: p.coords.latitude, lng: p.coords.longitude }; pidiendoPos_ = false;
+    const cont = container_?.querySelector('#ami-content');
+    if (activeTab_ === 'ordenes' && cont?.querySelector('#ami-ord-cuerpo')) renderOrdenes(cont);
+  }, () => { pidiendoPos_ = false; }, { maximumAge: 120000, timeout: 15000, enableHighAccuracy: false });
+}
+function coordsDe(o) {
+  const lat = parseFloat(o.latitud), lng = parseFloat(o.longitud);
+  return lat > 12 && lat < 16 && lng > -92 && lng < -87 ? { lat, lng } : null;
+}
+function metrosA(o) {
+  const c = posTec_ && coordsDe(o);
+  if (!c) return null;
+  const rad = x => x * Math.PI / 180, dLat = rad(c.lat - posTec_.lat), dLng = rad(c.lng - posTec_.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(posTec_.lat)) * Math.cos(rad(c.lat)) * Math.sin(dLng / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(a));
+}
+const txtDist = m => (m == null ? '' : m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
 // ── Revisión admin: "ya cambiadas" y "mal ubicadas" ──
 async function aprobarYaCambiadoAdmin(id) {
@@ -432,6 +534,7 @@ function abrirMetas() {
 
 // ── Panel (admin) ─────────────────────────────────
 function renderPanel(cont) {
+  if (errorCarga_) { cont.innerHTML = `<div class="dev-module"><div class="dev-title">No se pudo cargar</div><p>${escA(errorCarga_)}</p></div>`; return; }
   const total = ordenes_.length;
   const confirmadas = ordenes_.filter(o => o.estadoCampo === 'aprobada').length;
   const porConfirmar = ordenes_.filter(o => o.estadoCampo === 'hecha');
@@ -446,6 +549,8 @@ function renderPanel(cont) {
   const totalHoy = parejas.reduce((s, p) => s + hechasHoyPorPareja(p), 0);
   const totalMeta = parejas.reduce((s, p) => s + Number(metas_[p] || 0), 0);
   const seg = n => total ? (n / total * 100).toFixed(2) : 0;
+  const condoConf = condominios_.filter(o => o.estadoCampo === 'hecha').length;
+  const hora = ts => ts?.toDate ? ts.toDate().toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' }) : '';
 
   const revisar = [
     porConfirmar.length ? filaA('warn', ICO_A.check, `${porConfirmar.length} por confirmar`, 'Confirmar por día o todas', 'confirmar') : '',
@@ -456,29 +561,48 @@ function renderPanel(cont) {
   ].join('');
 
   cont.innerHTML = `
-    <div class="ds-pcard am" style="margin-bottom:22px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div class="ds-pcard-lbl">Cambios hoy</div>
-        <div class="ds-pcard-badge" id="ami-metas-btn" style="cursor:pointer">Metas</div>
-      </div>
-      <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${totalHoy}${totalMeta ? `<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${totalMeta}</span>` : ''}</div>
-      <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:8px">${parejas.length ? `${parejas.length} pareja${parejas.length > 1 ? 's' : ''} en campo${totalMeta ? '' : ' · toca "Metas" para definirlas'}` : 'No hay parejas asignadas a AMI hoy'}</div>
-      ${parejas.length ? `
-      <div style="height:1px;background:rgba(255,255,255,.2);margin:14px 0 12px"></div>
-      <div class="flex-col" style="gap:12px">
-        ${parejas.map(p => {
-          const n = hechasHoyPorPareja(p); const meta = Number(metas_[p] || 0);
-          return `
-          <div>
-            <div style="display:flex;align-items:baseline;gap:8px">
-              <span style="font-size:13px;font-weight:600;color:#fff;flex:1">${escA(p)}</span>
-              <span style="font-size:14px;font-weight:700;color:#fff">${n}<span style="font-size:11px;font-weight:500;color:rgba(255,255,255,.7)"> / ${meta || '—'}</span></span>
-            </div>
-            <div class="ds-bar on-grad" style="margin-top:6px;height:5px"><i style="width:${meta ? Math.min(100, Math.round(n / meta * 100)) : 0}%;background:#fff"></i></div>
-          </div>`;
-        }).join('')}
-      </div>` : ''}
+    ${cabecera('AMI', `Medidores telegestionados · ${total} en la ruta${condominios_.length ? ` y ${condominios_.length} de condominios` : ''}`,
+      `<button class="cm-ico-btn" id="ami-ir-buscar" title="Buscar orden" aria-label="Buscar orden">${svgA(ICO_A.buscar, 17)}</button>
+       <button class="cm-ico-btn" id="ami-menu" title="Acciones" aria-label="Acciones">${svgA(ICO_A.dots, 18)}</button>`)}
+
+    <div class="pa-kpis">
+      <div class="pa-kpi" data-accion="metas"><small>Hechas hoy</small><b>${totalHoy}${totalMeta ? `<span> / ${totalMeta}</span>` : ''}</b>${totalMeta ? `<div class="pa-kpi-bar"><i style="width:${Math.min(100, Math.round(totalHoy / totalMeta * 100))}%"></i></div>` : '<span class="pa-kpi-s">Toca para poner metas</span>'}</div>
+      <div class="pa-kpi ${porConfirmar.length ? 'warn' : ''}" data-accion="confirmar"><small>Por confirmar</small><b>${porConfirmar.length}</b><span class="pa-kpi-s">${condoConf ? `y ${condoConf} en condominios` : porConfirmar.length ? 'Toca para confirmar' : 'Al día'}</span></div>
+      <div class="pa-kpi" data-accion="pendientes"><small>Pendientes</small><b>${pendientes - bloqueadas}</b><span class="pa-kpi-s">${arrastradas ? `${arrastradas} arrastrada${arrastradas > 1 ? 's' : ''}` : 'Ninguna arrastrada'}</span></div>
+      <div class="pa-kpi" data-accion="visitas"><small>Visitas</small><b>${visitas}</b><span class="pa-kpi-s">Para volver a pasar</span></div>
     </div>
+
+    <div class="ds-sec" style="display:flex;align-items:center">Parejas en campo
+      <span data-accion="metas" style="margin-left:auto;font-size:11.5px;font-weight:600;color:var(--tema-acento);text-transform:none;letter-spacing:0;cursor:pointer;padding:4px 0 4px 12px">Cambiar metas</span>
+    </div>
+    ${parejas.length ? `<div class="pa-parejas">
+      ${parejas.map(p => {
+        const n = hechasHoyPorPareja(p), meta = Number(metas_[p] || 0);
+        const suyas = ordenes_.filter(o => o.pareja === p);
+        const porConf = suyas.filter(o => o.estadoCampo === 'hecha').length;
+        const pend = suyas.filter(o => !o.estadoCampo && !o._yaCambiada && !bloqueadaLect(o));
+        const arr = pend.filter(esResiduo).length;
+        const ult = suyas.filter(realizada).sort((a, b) => (b.fechaHecha?.seconds || 0) - (a.fechaHecha?.seconds || 0)).slice(0, 3);
+        return `
+        <div class="pa-par">
+          <div class="pa-par-cab">
+            <div class="pa-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="md-trk" cx="50" cy="50" r="42" pathLength="100"/><circle class="md-prg" cx="50" cy="50" r="42" pathLength="100" style="--p:${meta ? Math.min(100, Math.round(n / meta * 100)) : 0}"/></svg><b>${n}${meta ? `<small>/${meta}</small>` : ''}</b></div>
+            <div style="min-width:0;flex:1">
+              <div class="pa-par-t">${escA(p)}</div>
+              <div class="pa-par-s">${escA((nombresPareja_[p] || []).join(' · ') || 'Sin técnicos')}</div>
+              <div class="pa-par-pills">${porConf ? `<span class="cm-pill warn">${porConf} por confirmar</span>` : ''}<span class="cm-pill muted">${pend.length} pendiente${pend.length !== 1 ? 's' : ''}</span>${arr ? `<span class="cm-pill orange">${arr} arrastrada${arr > 1 ? 's' : ''}</span>` : ''}</div>
+            </div>
+          </div>
+          <div class="pa-ult">
+            ${ult.length ? ult.map(o => `<div data-orden="${escA(o.id)}"><span>NC ${escA(o.nc || '—')}</span><span class="pa-ult-c">${escA(o.cliente || '')}</span><span class="pa-ult-h">${claveDiaAMI(o.fechaHecha) === claveDiaAMI(new Date()) ? hora(o.fechaHecha) : fmtFA(o.fechaHecha, false)}</span></div>`).join('') : '<div class="pa-ult-vacio">Sin órdenes realizadas todavía</div>'}
+          </div>
+          <div class="pa-par-acc">
+            ${porConf ? `<button class="cm-btn marca" data-conf-pareja="${escA(p)}">Confirmar ${porConf}</button>` : ''}
+            <button class="cm-btn" data-ver-pareja="${escA(p)}">Ver órdenes</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>` : `<div class="ds-card" style="margin-bottom:22px;font-size:13px;color:var(--text-3)">No hay parejas asignadas a AMI hoy. <span style="color:var(--tema-acento);font-weight:600;cursor:pointer" data-accion="usuarios">Asignar técnicos</span></div>`}
 
     <div class="ds-sec">Para revisar</div>
     <div class="cm-lista" style="margin-bottom:22px">
@@ -506,27 +630,24 @@ function renderPanel(cont) {
         <span><b style="background:rgba(255,255,255,.15)"></b>${pendientes} pendientes</span>
         ${padron ? `<span><b style="background:#16a34a"></b>${padron} ya en el padrón</span>` : ''}
       </div>
-    </div>` : `<div class="dev-module"><div class="dev-title">Aún no hay ruta cargada</div><p>Usa los tres puntos de arriba, "Cargar ruta del día", para subir el Excel.</p></div>`}`;
+    </div>` : `<div class="dev-module"><div class="dev-title">Aún no hay ruta cargada</div><p>Sube el Excel que manda DELSUR con los puntos del día.</p><button class="btn-action marca" data-accion="cargar" style="margin-top:14px">${svgA(ICO_A.subir, 16)} Cargar ruta del día</button></div>`}`;
 
-  cont.querySelector('#ami-metas-btn').onclick = abrirMetas;
+  cont.querySelector('#ami-menu').onclick = () => abrirAcciones_();
+  cont.querySelector('#ami-ir-buscar').onclick = () => { irAOrdenes('pendientes'); container_.querySelector('#ami-buscar')?.focus(); };
+  cont.querySelectorAll('[data-orden]').forEach(f => { f.onclick = () => abrirOrden(f.dataset.orden); });
+  cont.querySelectorAll('[data-conf-pareja]').forEach(b => { b.onclick = () => abrirConfirmar(b.dataset.confPareja); });
+  cont.querySelectorAll('[data-ver-pareja]').forEach(b => { b.onclick = () => { parejaF_ = b.dataset.verPareja; irAOrdenes('pendientes'); }; });
   cont.querySelectorAll('[data-accion]').forEach(f => f.onclick = () => {
     const a = f.dataset.accion;
     if (a === 'confirmar') abrirConfirmar();
+    else if (a === 'metas') abrirMetas();
+    else if (a === 'usuarios') window.__router?.navigateTo('usuarios');
+    else if (a === 'cargar') container_.querySelector('#ami-file-importar').click();
     else if (a === 'yc' || a === 'mu') abrirRevision(a);
-    else if (a === 'arrastradas') irAOrdenes('pendientes');
-    else if (a === 'bloqueadas') irAOrdenes('bloqueadas');
+    else if (a === 'arrastradas') irAOrdenes('arrastradas');
+    else { parejaF_ = 'todas'; irAOrdenes(a); }   // pendientes, visitas, bloqueadas
   });
-  cont.querySelectorAll('.ami-condo-abrir').forEach(el => el.onclick = async () => {
-    const mod = await import('./ami_condominio.js');
-    mod.abrirVistaCondominio({
-      key: el.dataset.key, session: session_, parejas: parejasActivas_,
-      obtener: () => condominios_,
-      alCerrar: async ({ eliminado } = {}) => {
-        if (eliminado) await cargarOrdenes();
-        if (activeTab_ === 'panel') setTab('panel');
-      },
-    });
-  });
+  cont.querySelectorAll('.ami-condo-abrir').forEach(el => { el.onclick = () => abrirEdificio(el.dataset.key); });
 }
 
 // ── Resumen (técnico) ─────────────────────────────
@@ -547,31 +668,20 @@ function renderResumenTec(cont) {
     .sort((a, b) => ((b.fechaHecha || b.fechaVisita)?.seconds || 0) - ((a.fechaHecha || a.fechaVisita)?.seconds || 0));
 
   cont.innerHTML = `
-    <div class="ds-pcard am" style="margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div class="ds-pcard-lbl">Meta del día</div>
-        <div class="ds-pcard-badge">${escA(pareja_)}</div>
-      </div>
-      <div style="font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;color:#fff;margin-top:6px">${n}<span style="font-size:18px;color:rgba(255,255,255,.7)"> / ${meta || '—'}</span></div>
-      <div class="ds-bar on-grad" style="margin-top:14px"><i style="width:${meta ? Math.min(100, Math.round(n / meta * 100)) : 0}%;background:#fff"></i></div>
-      <div style="font-size:12px;color:rgba(255,255,255,.85);margin-top:9px">${meta ? (n >= meta ? 'Meta alcanzada' : `Faltan ${meta - n} para la meta`) : 'Sin meta definida · cambios de hoy'}</div>
+    <div class="pa-kpis">
+      <div class="pa-kpi"><small>Meta del día</small><b>${n}${meta ? `<span> / ${meta}</span>` : ''}</b>${meta ? `<div class="pa-kpi-bar"><i style="width:${Math.min(100, Math.round(n / meta * 100))}%"></i></div>` : '<span class="pa-kpi-s">Sin meta definida</span>'}</div>
+      <div class="pa-kpi" data-ir="visitas"><small>Visitas hoy</small><b>${visitasHoy}</b><span class="pa-kpi-s">Para volver a pasar</span></div>
+      <div class="pa-kpi" data-ir="pendientes"><small>Pendientes</small><b>${pendientes}</b><span class="pa-kpi-s">${escA(pareja_)}</span></div>
+      <div class="pa-kpi ${arrastradas ? 'warn' : ''}" data-ir="arrastradas"><small>Arrastradas</small><b>${arrastradas}</b><span class="pa-kpi-s">${arrastradas ? 'De rutas anteriores' : 'Ninguna'}</span></div>
     </div>
-
-    <button class="btn-action marca" id="ami-abrir-mapa" style="margin-bottom:14px">${svgA(ICO_A.mapa, 16)} Abrir el mapa</button>
-    ${bloqueadas ? `<div class="cm-lista" style="margin-bottom:14px">${filaA('muted', ICO_A.candado, `${bloqueadas} bloqueada${bloqueadas > 1 ? 's' : ''} por lectura`, 'No se pueden trabajar estos días', 'bloqueadas')}</div>` : ''}
-
-    <div class="ds-mini" style="margin-bottom:20px">
-      <div class="ds-m" data-ir="pendientes" style="cursor:pointer"><div class="ds-num-md">${pendientes}</div><div class="ds-lbl-sm" style="margin-top:6px">Pendientes</div></div>
-      <div class="ds-m" data-ir="pendientes" style="cursor:pointer"><div class="ds-num-md" style="color:${arrastradas ? '#f59e0b' : 'var(--text-3)'}">${arrastradas}</div><div class="ds-lbl-sm" style="margin-top:6px">Arrastradas</div></div>
-      <div class="ds-m"><div class="ds-num-md" style="color:#fbbf24">${visitasHoy}</div><div class="ds-lbl-sm" style="margin-top:6px">Visitas hoy</div></div>
-    </div>
+    ${bloqueadas ? `<div class="cm-lista" style="margin-bottom:20px">${filaA('muted', ICO_A.candado, `${bloqueadas} bloqueada${bloqueadas > 1 ? 's' : ''} por lectura`, 'No se pueden trabajar estos días', 'bloqueadas')}</div>` : ''}
 
     <div class="ds-sec">Hoy</div>
-    ${hoyLista.length ? `<div class="flex-col gap-8">${hoyLista.map(o => tarjetaAmi(o, { estado: true })).join('')}</div>`
+    ${hoyLista.length ? `<div class="flex-col gap-8">${hoyLista.map(o => tarjetaAmi(o, { estado: true, compacta: true })).join('')}</div>`
       : `<div class="ds-card" style="text-align:center;padding:22px 16px;color:var(--text-3);font-size:13px">Aún no hay cambios ni visitas hoy.</div>`}`;
-  cont.querySelector('#ami-abrir-mapa').onclick = () => window.__router.navigateTo('ami_mapa');
   cont.querySelectorAll('[data-ir]').forEach(m => m.onclick = () => irAOrdenes(m.dataset.ir));
   cont.querySelectorAll('[data-accion="bloqueadas"]').forEach(f => f.onclick = () => irAOrdenes('bloqueadas'));
+  engancharTarjetasAmi(cont, () => renderResumenTec(cont));
 }
 
 // ── Órdenes ───────────────────────────────────────
@@ -579,11 +689,13 @@ function gruposAmi(lista) {
   const reciente = arr => arr.sort((a, b) => (b.fechaHecha?.seconds || 0) - (a.fechaHecha?.seconds || 0));
   const g = [{ id: 'pendientes', t: 'Pendientes',
     arr: lista.filter(o => !o.estadoCampo && !o._yaCambiada && !bloqueadaLect(o)).sort((a, b) => diasArrastrada(b) - diasArrastrada(a)) }];
+  const arrastradas = g[0].arr.filter(esResiduo);
+  if (arrastradas.length || filtroOrd_ === 'arrastradas') g.push({ id: 'arrastradas', t: 'Arrastradas', arr: arrastradas });
   if (esAdmin_) {
     g.push({ id: 'porconfirmar', t: 'Por confirmar', arr: reciente(lista.filter(o => o.estadoCampo === 'hecha')) });
     g.push({ id: 'confirmadas',  t: 'Confirmadas',   arr: reciente(lista.filter(o => o.estadoCampo === 'aprobada')) });
   } else {
-    g.push({ id: 'hechas', t: 'Hechas', arr: reciente(lista.filter(realizada)) });
+    g.push({ id: 'hechas', t: 'Realizadas', arr: reciente(lista.filter(realizada)) });
   }
   g.push({ id: 'visitas', t: 'Visitas', arr: lista.filter(o => o.estadoCampo === 'visita') });
   g.push({ id: 'bloqueadas', t: 'Bloqueadas', arr: lista.filter(o => !o.estadoCampo && !o._yaCambiada && bloqueadaLect(o))
@@ -599,9 +711,18 @@ function renderOrdenes(cont) {
   if (!grupos.some(g => g.id === filtroOrd_)) filtroOrd_ = 'pendientes';
   const grupo = grupos.find(g => g.id === filtroOrd_);
   const q = busq_.trim().toLowerCase();
-  const mostrar = q
+  let mostrar = q
     ? [...ordenes_, ...condominios_].filter(o => [o.nc, o.cliente, o.medidor, o.direccion].some(v => v && String(v).toLowerCase().includes(q)))
     : grupo.arr;
+  // Técnico en Pendientes: la siguiente va destacada arriba (las arrastradas
+  // primero, porque ya se pasaron de su día) y el resto por cercanía.
+  let sig = null;
+  if (!esAdmin_ && !q && ['pendientes', 'arrastradas'].includes(filtroOrd_)) {
+    pedirPosicion();
+    if (posTec_) mostrar = [...mostrar].sort((a, b) => (esResiduo(b) ? 1 : 0) - (esResiduo(a) ? 1 : 0) || (metrosA(a) ?? 1e9) - (metrosA(b) ?? 1e9));
+    sig = mostrar[0] || null;
+    if (sig) mostrar = mostrar.slice(1);
+  }
   const vis = mostrar.slice(0, limite_);
   const parejasL = [...new Set(ordenes_.map(o => o.pareja).filter(Boolean))].sort((a, b) => (parseInt(String(a).replace(/\D/g,''),10)||0) - (parseInt(String(b).replace(/\D/g,''),10)||0));
 
@@ -611,16 +732,19 @@ function renderOrdenes(cont) {
   let cuerpo = cont.querySelector('#ami-ord-cuerpo');
   if (!cuerpo || !cont.querySelector('#ami-buscar')) {
     cont.innerHTML = `
+      ${cabecera(esAdmin_ ? 'Órdenes' : 'Mis órdenes', '', esAdmin_ ? '' : `<button class="cm-btn marca" id="ami-generar" style="height:38px;padding:0 14px">${svgA(ICO_A.mas, 14)} Generar orden</button>`)}
       <div class="buscar-wrap" style="margin-bottom:12px">
         ${svgA(ICO_A.buscar, 14, 'style="color:var(--text-4);flex-shrink:0"')}
         <input class="buscar-input" id="ami-buscar" enterkeyhint="search" placeholder="Buscar NC, cliente o medidor…" autocomplete="off" spellcheck="false" value="${escA(busq_)}"/>
       </div>
       <div id="ami-ord-cuerpo"></div>`;
+    cont.querySelector('#ami-generar')?.addEventListener('click', async () => { (await import('./ami_mapa.js')).alEntrar({ generar: true }); window.__router.navigateTo('ami_mapa'); });
     const inp = cont.querySelector('#ami-buscar');
     let tm = null;
     inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { busq_ = inp.value; limite_ = 40; renderOrdenes(cont); }, 200); };
     cuerpo = cont.querySelector('#ami-ord-cuerpo');
   }
+  cont.querySelector('.ami-sub').textContent = `${!esAdmin_ && pareja_ ? pareja_ + ' · ' : ''}${lista.length} ${lista.length === 1 ? 'orden' : 'órdenes'} en la ruta`;
   const inpB = cont.querySelector('#ami-buscar');
   if (inpB.value !== busq_ && document.activeElement !== inpB) inpB.value = busq_;
 
@@ -635,26 +759,38 @@ function renderOrdenes(cont) {
     </div>` : `<div style="font-size:12px;color:var(--text-3);margin:2px 2px 10px">${mostrar.length} resultado${mostrar.length !== 1 ? 's' : ''} en la ruta y condominios</div>`}
     ${!q && esAdmin_ && filtroOrd_ === 'porconfirmar' && grupo.arr.length ? `
     <button class="btn-action marca" id="ami-conf-btn" style="margin-bottom:12px">${svgA(ICO_A.check, 16)} Confirmar por día o todas</button>` : ''}
+    ${sig ? `
+    <div class="cm-sig" data-orden="${escA(sig.id)}">
+      <div class="cm-sig-lbl">${esResiduo(sig) ? `Arrastrada ${diasArrastrada(sig)} día${diasArrastrada(sig) > 1 ? 's' : ''}` : 'Siguiente'}${metrosA(sig) != null ? ` · ${txtDist(metrosA(sig))}` : ''}</div>
+      <div class="cm-sig-wo"><b>NC ${escA(sig.nc || '—')}</b>${sig.medidor ? `<span>Medidor ${escA(String(sig.medidor).split('-')[0].trim())}</span>` : ''}</div>
+      <div class="cm-sig-cli">${escA(sig.cliente || '—')}</div>
+      <div class="cm-sig-dir">${escA(sig.direccion || '')}</div>
+      <div class="cm-sig-acc">
+        <button class="cm-btn">Detalle</button>
+        ${coordsDe(sig) ? `<button class="cm-btn marca" data-navegar="${escA(sig.id)}">${svgA(ICO_A.nav, 15)} Navegar</button>` : ''}
+      </div>
+    </div>
+    ${vis.length ? `<div class="ds-sec" style="margin:18px 2px 8px">Después${posTec_ ? ' · por cercanía' : ''}</div>` : ''}` : ''}
     ${vis.length ? `<div class="crc-grid">${vis.map(o => tarjetaAmi(o, { estado: !!q || ['hechas', 'confirmadas'].includes(filtroOrd_) })).join('')}</div>
       ${mostrar.length > vis.length ? `<button class="cm-btn" id="ami-ver-mas" style="width:100%;height:44px;margin-top:10px">Ver ${Math.min(40, mostrar.length - vis.length)} más (${mostrar.length - vis.length} restantes)</button>` : ''}`
-      : `<div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">${q ? 'Nada coincide en la ruta actual.' : ordenes_.length ? `No hay órdenes en "${grupo.t}".` : 'Aún no hay ruta cargada.'}</div>`}
+      : sig ? '' : `<div class="ds-card" style="text-align:center;padding:24px 16px;color:var(--text-3);font-size:13px">${errorCarga_ ? escA(errorCarga_) : q ? 'Nada coincide en la ruta actual.' : ordenes_.length ? `No hay órdenes en "${grupo.t}".` : 'Aún no hay ruta cargada.'}</div>`}
     <div id="ami-hist-resultados"></div>`;
 
   cont.querySelectorAll('[data-pareja]').forEach(c => c.onclick = () => { parejaF_ = c.dataset.pareja; limite_ = 40; renderOrdenes(cont); });
   cont.querySelectorAll('[data-est]').forEach(c => c.onclick = () => { filtroOrd_ = c.dataset.est; limite_ = 40; renderOrdenes(cont); });
   cont.querySelector('#ami-ver-mas')?.addEventListener('click', () => { limite_ += 40; renderOrdenes(cont); });
-  cont.querySelector('#ami-conf-btn')?.addEventListener('click', abrirConfirmar);
+  cont.querySelector('#ami-conf-btn')?.addEventListener('click', () => abrirConfirmar());
   engancharTarjetasAmi(cont, () => renderOrdenes(cont));
   // Historial: solo el admin y cuando escribe un NC completo (consulta filtrada)
   if (esAdmin_ && /^\d{6,}$/.test(busq_.trim())) buscarHistorial(busq_.trim());
 }
 
-function tarjetaAmi(o, { estado = false } = {}) {
+function tarjetaAmi(o, { estado = false, compacta = false } = {}) {
   const dias = diasArrastrada(o);
   const bloq = bloqueadaLect(o);
   const arrastrada = esResiduo(o) && !o.estadoCampo && !bloq;
   const est = o.estadoCampo === 'aprobada' ? ['ok', 'Confirmada']
-    : o.estadoCampo === 'hecha' ? (esAdmin_ ? ['warn', 'Por confirmar'] : ['ok', 'Hecha'])
+    : o.estadoCampo === 'hecha' ? (esAdmin_ ? ['warn', 'Por confirmar'] : ['ok', 'Realizada'])
     : o.estadoCampo === 'visita' ? ['warn', 'Visita']
     : o.estadoCampo === 'ya_cambiado' ? ['orange', 'Ya cambiado']
     : o.estadoCampo === 'mal_ubicado' ? ['violet', 'Mal ubicado']
@@ -664,10 +800,10 @@ function tarjetaAmi(o, { estado = false } = {}) {
     realizada(o) && o.hechaPor ? escA(o.hechaPor) : '',
     o.estadoCampo === 'visita' && o.motivoVisita ? escA(o.motivoVisita) : '',
     (realizada(o) || o.estadoCampo === 'visita') && fecha ? fmtFA(fecha) : '',
-    esAdmin_ ? (o.pareja ? escA(o.pareja) : '<span style="color:#fbbf24">Sin asignar</span>') : '',
   ].filter(Boolean).join(' · ');
   return `
-    <div class="cm-ord" style="cursor:default${arrastrada ? ';box-shadow:inset 3px 0 0 #f59e0b, var(--sh-card)' : ''}">
+    <div class="cm-ord ${arrastrada ? 'arr' : ''} ${bloq ? 'bloq' : ''}" data-orden="${escA(o.id)}">
+      <div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         <span class="cm-wo">NC ${escA(o.nc || '—')}</span>
         ${arrastrada ? `<span class="cm-pill warn">Arrastrada · ${dias} día${dias > 1 ? 's' : ''}</span>` : ''}
@@ -678,8 +814,12 @@ function tarjetaAmi(o, { estado = false } = {}) {
       </div>
       ${o.cliente ? `<div class="cm-cli">${escA(o.cliente)}</div>` : ''}
       ${o.tipoSitio === 'condominio' ? `<div class="cm-cli">${escA([o.nivel, o.etiqueta, o.medidor ? 'Medidor ' + o.medidor : ''].filter(Boolean).join(' · '))}</div>` : ''}
-      ${o.direccion ? `<div class="cm-meta">${escA(o.direccion)}</div>` : ''}
+      ${o.direccion && !compacta ? `<div class="cm-meta">${escA(o.direccion)}</div>` : ''}
       ${meta ? `<div class="cm-meta">${meta}</div>` : ''}
+      </div>
+      ${!esAdmin_ && !o.estadoCampo && metrosA(o) != null ? `<span class="cm-dist">${txtDist(metrosA(o))}</span>` : ''}
+      ${esAdmin_ ? (o.pareja ? `<span class="cm-pareja" style="color:${colorPareja(o.pareja)};border-color:${colorPareja(o.pareja)}55;background:${colorPareja(o.pareja)}1a">${escA(String(o.pareja).replace('Pareja ', 'P'))}</span>` : '<span class="cm-pill warn" style="flex-shrink:0">Sin asignar</span>') : ''}
+      </div>
       ${esAdmin_ && (o.estadoCampo === 'hecha' || puedeDevolverse(o)) ? `
       <div class="cm-ord-acc">
         ${o.estadoCampo === 'hecha' ? `<button class="cm-btn ok" data-confirmar="${o.id}">${svgA(ICO_A.check, 14)} Confirmar</button>` : ''}
@@ -689,6 +829,13 @@ function tarjetaAmi(o, { estado = false } = {}) {
 }
 
 function engancharTarjetasAmi(cont, repintar) {
+  cont.querySelectorAll('[data-orden]').forEach(t => { t.onclick = e => {
+    const nav = e.target.closest('[data-navegar]');
+    if (nav) {
+      const c = coordsDe(ordenes_.find(x => x.id === nav.dataset.navegar) || {});
+      if (c) window.open(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`, '_blank');
+    } else if (!e.target.closest('[data-confirmar], [data-devolver]')) abrirOrden(t.dataset.orden);
+  }; });
   cont.querySelectorAll('[data-confirmar]').forEach(b => b.onclick = () => confirmarOrdenes([b.dataset.confirmar]));
   cont.querySelectorAll('[data-devolver]').forEach(b => b.onclick = async () => {
     const o = [...ordenes_, ...condominios_].find(x => x.id === b.dataset.devolver);
@@ -728,15 +875,16 @@ async function confirmarOrdenes(ids, etiqueta) {
 }
 
 // ── Confirmar por día o todas ──
-let confGruposAmi_ = [];
-function abrirConfirmar() {
+let confGruposAmi_ = [], confPareja_ = null;
+function abrirConfirmar(pareja = null) {
+  confPareja_ = pareja || (activeTab_ === 'ordenes' && parejaF_ !== 'todas' && parejaF_ !== 'sin' ? parejaF_ : null);
   pintarConfirmar();
   container_.querySelector('#ami-sheet-confirmar')?.classList.add('open');
 }
 function pintarConfirmar() {
   const body = container_.querySelector('#ami-sheet-confirmar-body');
   if (!body) return;
-  const pareja = parejaF_ !== 'todas' && parejaF_ !== 'sin' ? parejaF_ : null;
+  const pareja = confPareja_;
   const lista = ordenes_.filter(o => o.estadoCampo === 'hecha' && (!pareja || o.pareja === pareja))
     .sort((a, b) => (b.fechaHecha?.seconds || 0) - (a.fechaHecha?.seconds || 0));
   const porDia = {};
@@ -877,24 +1025,10 @@ async function importarRuta(file) {
     const nuevos = registros.filter(r => !existentesPorNC.has(r.nc));
     const actualizar = registros.filter(r => existentesPorNC.has(r.nc));
 
-    // Preguntar para qué fecha es la ruta (permite cargar hoy una ruta del
-    // sábado sin que se marque como arrastrada). Por defecto: mañana.
-    const manana = new Date(); manana.setDate(manana.getDate() + 1);
-    const defFecha = `${manana.getFullYear()}-${String(manana.getMonth()+1).padStart(2,'0')}-${String(manana.getDate()).padStart(2,'0')}`;
-    const entrada = prompt(
-      `¿Para qué fecha es esta ruta? (AAAA-MM-DD)\n\nDéjalo en la fecha de mañana si la cargas por adelantado, o cámbiala al día que se trabajará. Las órdenes contarán como "ruta" de ese día.`,
-      defFecha
-    );
-    if (entrada === null) return; // canceló
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(entrada.trim());
-    if (!m) { toast('Fecha inválida. Usa el formato AAAA-MM-DD', 'error'); return; }
-    const fechaRutaDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 6, 0, 0);
-    if (isNaN(fechaRutaDate)) { toast('Fecha inválida', 'error'); return; }
-
-    const etqFecha = fechaRutaDate.toLocaleDateString('es-SV', { weekday:'long', day:'numeric', month:'short' });
-    if (!confirm(`Ruta del ${etqFecha}\n\n${registros.length} órdenes:\n${nuevos.length} nuevas\n${actualizar.length} ya existían (se actualizan sus datos)`
-      + (conLectura ? `\n\nLectura: ${bloqueadasHoy} bloqueada${bloqueadasHoy !== 1 ? 's' : ''} hoy (2 días antes y después de su fecha de lectura)` + (sinFecha ? `\n${sinFecha} sin fecha de lectura válida (no se bloquean)` : '') : '')
-      + `\n\n¿Continuar?`)) return;
+    // Para qué fecha es la ruta (permite cargar hoy una ruta del sábado sin
+    // que se marque como arrastrada). Por defecto: mañana.
+    const fechaRutaDate = await pedirFechaRuta({ total: registros.length, nuevas: nuevos.length, existentes: actualizar.length, conLectura, bloqueadasHoy, sinFecha });
+    if (!fechaRutaDate) return; // canceló
 
     toast('Cargando ruta…', 'ok');
     const ahora = firebase.firestore.Timestamp.now();
@@ -945,6 +1079,48 @@ async function importarRuta(file) {
   }
 }
 
+// Hoja para revisar lo que trae el Excel y decir de qué día es la ruta.
+// Devuelve la fecha (6 a. m. de ese día) o null si se cancela.
+function pedirFechaRuta({ total, nuevas, existentes, conLectura, bloqueadasHoy, sinFecha }) {
+  return new Promise(resolver => {
+    const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return claveDiaAMI(d); };
+    const sh = document.createElement('div');
+    sh.className = 'sheet-backdrop open'; sh.id = 'ami-fecha-ruta';
+    const fila = (t, v) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:7px 0"><span style="color:var(--text-3)">${t}</span><b style="font-weight:600">${v}</b></div>`;
+    sh.innerHTML = `<div class="sheet"><div class="sheet-handle"></div>
+      <div class="sheet-title">Cargar ruta del día</div>
+      <div class="sheet-body flex-col gap-12">
+        <div class="ds-card" style="padding:8px 16px">
+          ${fila('Órdenes en el Excel', total)}${fila('Nuevas', nuevas)}${existentes ? fila('Ya existían (se actualizan sus datos)', existentes) : ''}
+          ${conLectura ? fila('Bloqueadas hoy por lectura', bloqueadasHoy) : ''}${sinFecha ? fila('Sin fecha de lectura válida', sinFecha) : ''}
+        </div>
+        <div class="form-field" style="margin:0">
+          <div class="form-label">¿De qué día es esta ruta?</div>
+          <div class="select-row" style="margin-bottom:8px"><div class="select-chip" data-dia="${dia(0)}">Hoy</div><div class="select-chip active" data-dia="${dia(1)}">Mañana</div></div>
+          <input class="form-input" type="date" value="${dia(1)}"/>
+        </div>
+        <button class="btn-primary full" data-ok></button>
+        <button class="btn-action outline" data-no style="height:44px">Cancelar</button>
+      </div></div>`;
+    document.body.appendChild(sh);
+    const inp = sh.querySelector('input'), ok = sh.querySelector('[data-ok]');
+    const valor = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value); return m ? new Date(+m[1], +m[2] - 1, +m[3], 6, 0, 0) : null; };
+    const pintar = () => {
+      const d = valor();
+      sh.querySelectorAll('[data-dia]').forEach(c => c.classList.toggle('active', c.dataset.dia === inp.value));
+      ok.disabled = !d;
+      ok.textContent = d ? `Cargar para el ${d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'short' })}` : 'Elige el día';
+    };
+    const cerrar = v => { sh.remove(); resolver(v); };
+    sh.querySelectorAll('[data-dia]').forEach(c => { c.onclick = () => { inp.value = c.dataset.dia; pintar(); }; });
+    inp.oninput = pintar;
+    ok.onclick = () => cerrar(valor());
+    sh.querySelector('[data-no]').onclick = () => cerrar(null);
+    sh.addEventListener('click', e => { if (e.target === sh) cerrar(null); });
+    pintar();
+  });
+}
+
 // ══════════════════════════════════════════════════
 // CONDOMINIOS — Fase 1: importador (ver SPEC_AMI_Condominios.md)
 // Cada medidor sigue siendo su propia orden en ami_ordenes, con los campos
@@ -987,12 +1163,14 @@ function renderResumenCondominios() {
     const pct = arr.length ? Math.round(hechas / arr.length * 100) : 0;
     const niveles = new Set(arr.map(o => o.nivel || '')).size;
     const sinAsignar = arr.filter(o => !o.pareja).length;
+    const porConf = arr.filter(o => o.estadoCampo === 'hecha').length;
     return `
       <div class="ami-condo-abrir" data-key="${escapeHtml(k)}" style="padding:12px 0;border-top:1px solid var(--border);cursor:pointer">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px">
           <div style="min-width:0">
             <div style="font-size:14px;font-weight:600">${escapeHtml(edif)}</div>
             <div style="font-size:11px;color:var(--text-4);margin-top:2px">${escapeHtml(condo)} · ${niveles} nivel${niveles !== 1 ? 'es' : ''}${sinAsignar ? ` · ${sinAsignar} sin asignar` : ''}</div>
+            ${porConf ? `<div style="margin-top:6px"><span class="cm-pill warn">${porConf} por confirmar</span></div>` : ''}
           </div>
           <div style="font-size:12px;color:var(--text-3);white-space:nowrap;display:flex;align-items:center;gap:6px">${hechas} / ${arr.length}
             <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-4)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="9 18 15 12 9 6"/></svg></div>
