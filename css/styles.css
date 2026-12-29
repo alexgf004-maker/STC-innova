@@ -5114,7 +5114,7 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .cp-det > div { max-height: 130px; overflow-y: auto; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(var(--w),.05); font-size: 12px; line-height: 1.6; color: var(--text-3); overflow-wrap: anywhere; }
 .cp-nota { margin: 4px 0 6px; }
 .cp-fallo { margin-bottom: 10px; font-size: 13px; text-align: center; color: var(--crit); }
-:is(#hoja-carga, #hoja-azul, #fbi-pie) .hj-btn.dos:not(:only-child) { flex: 0 1 38%; }
+:is(#hoja-carga, #hoja-azul, #hoja-quitar-arr, #fbi-pie) .hj-btn.dos:not(:only-child) { flex: 0 1 38%; }
 @media (min-width: 768px) { .cp-mapa { height: 260px; } }
 /* Importar en Factibilidades */
 #fbi-zona { margin: 4px 0 14px; padding: 38px 16px; border-radius: 20px; border-color: var(--border-md); color: var(--tema-acento); }
@@ -5144,3 +5144,13 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .cp-ops { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .cp-ops button { min-height: 42px; padding: 0 16px; border-radius: 13px; border: 1px solid var(--border-md); background: rgba(var(--w),.045); color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .cp-ops button.on { border-color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 16%, transparent); color: var(--text); }
+/* AMI: quitar arrastradas viejas */
+.qa-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.qa-cab button { min-height: 40px; padding: 0 4px; border: none; background: none; color: var(--tema-acento); font: inherit; font-weight: 600; cursor: pointer; }
+.qa-lista > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 0; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.qa-lista > button + button { border-top: 1px solid var(--border); }
+.qa-lista i { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 8px; border: 1.5px solid var(--border-md); color: transparent; }
+.qa-lista .on i { border-color: var(--tema-acento); background: var(--marca); color: var(--marca-tx, #fff); }
+.qa-lista div { flex: 1; min-width: 0; } .qa-lista small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-lista em { flex: none; font-style: normal; font-size: 13px; font-weight: 600; color: var(--text-3); }
+.hj-btn.qa-ok:not(:disabled) { background: #dc2626; color: #fff; }

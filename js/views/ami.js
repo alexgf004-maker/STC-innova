@@ -23,6 +23,7 @@ import { metaAmiDe, refMetasAmi } from '../metas.js';
 import { leer, suscribir, tecnicosActivos } from '../vivo.js';
 import { padronAmi } from './ami_padron.js';
 import { toast, escapeHtml } from '../ui.js';
+import { abrirHoja, cerrarHoja, CHECK_HOJA } from '../hoja.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
 import { claveEdificio } from './ami_condominio.js';
 import { abrirEditorMotivos } from '../motivos.js';
@@ -770,6 +771,7 @@ function renderOrdenes(cont) {
     <div class="cm-tabs-est">
       ${grupos.map(g => `<div class="cm-est ${g.id === filtroOrd_ ? 'active' : ''} ${g.arr.length ? '' : 'vacio'}" data-est="${g.id}">${g.t}<span>${g.arr.length}</span></div>`).join('')}
     </div>` : `<div style="font-size:12px;color:var(--text-3);margin:2px 2px 10px">${mostrar.length} resultado${mostrar.length !== 1 ? 's' : ''} en la ruta y condominios</div>`}
+    ${!q && esAdmin_ && filtroOrd_ === 'arrastradas' && grupo.arr.length ? '<button type="button" class="cm-btn" id="ami-quitar-arr" style="margin:0 0 12px">Quitar órdenes viejas</button>' : ''}
     ${!q && esAdmin_ && filtroOrd_ === 'porconfirmar' && grupo.arr.length ? `
     <button class="btn-action marca" id="ami-conf-btn" style="margin-bottom:12px">${svgA(ICO_A.check, 16)} Confirmar por día o edificio</button>` : ''}
     ${sig ? `
@@ -793,9 +795,69 @@ function renderOrdenes(cont) {
   cont.querySelectorAll('[data-est]').forEach(c => c.onclick = () => { filtroOrd_ = c.dataset.est; limite_ = 40; renderOrdenes(cont); });
   cont.querySelector('#ami-ver-mas')?.addEventListener('click', () => { limite_ += 40; renderOrdenes(cont); });
   cont.querySelector('#ami-conf-btn')?.addEventListener('click', () => abrirConfirmar());
+  cont.querySelector('#ami-quitar-arr')?.addEventListener('click', abrirQuitarArrastradas);
   engancharTarjetasAmi(cont, () => renderOrdenes(cont));
   // Historial: solo el admin y cuando escribe un NC completo (consulta filtrada)
   if (esAdmin_ && /^\d{6,}$/.test(busq_.trim())) buscarHistorial(busq_.trim());
+}
+
+// ── Quitar arrastradas (oficina) ──────────────────
+// Borra de ami_ordenes las pendientes de rutas anteriores que ya no se van a
+// trabajar. Vienen marcadas las de más de 30 días; se quitan solo las marcadas.
+function abrirQuitarArrastradas() {
+  const ID = 'hoja-quitar-arr', una = (k, a, b) => (k === 1 ? a : b);
+  const lista = ordenes_.filter(o => esResiduo(o) && !o.estadoCampo && !o._yaCambiada && !bloqueadaLect(o)
+    && (parejaF_ === 'todas' || (parejaF_ === 'sin' ? !o.pareja : o.pareja === parejaF_))).sort((a, b) => diasArrastrada(b) - diasArrastrada(a));
+  const sel = new Set(lista.filter(o => diasArrastrada(o) > 30).map(o => o.id));
+  let guardando = false;
+  const sh = abrirHoja(ID, {
+    etiqueta: 'AMI', titulo: 'Quitar órdenes viejas', sub: 'Pendientes de rutas anteriores',
+    alCerrar: () => { if (!guardando) cerrarHoja(ID); },
+    cuerpo: `<div class="qa-cab"><span></span><button type="button" data-todas></button></div>
+      <div class="cp-filas qa-lista">${lista.map(o => `<button type="button" role="checkbox" data-id="${escA(o.id)}"><i>${CHECK_HOJA}</i>
+        <div><span>NC ${escA(o.nc || '—')}</span><small>${[o.cliente, o.pareja || 'Sin asignar'].filter(Boolean).map(escA).join(' · ')}</small></div>
+        <em>${diasArrastrada(o)} ${una(diasArrastrada(o), 'día', 'días')}</em></button>`).join('')}</div>
+      <p class="hj-ayuda cp-nota">Se borran para siempre y dejan de salirles a los técnicos. Si DELSUR las vuelve a mandar en una ruta, entran como nuevas.</p>`,
+    pie: '<div class="hj-par"><button type="button" class="hj-btn dos" data-cerrar>Cancelar</button><button type="button" class="hj-btn qa-ok" data-ok></button></div>',
+  });
+  const ok = sh.querySelector('[data-ok]'), no = sh.querySelector('.hj-pie [data-cerrar]'), todas = sh.querySelector('[data-todas]');
+  const pintar = () => {
+    sh.querySelectorAll('[data-id]').forEach(b => { const on = sel.has(b.dataset.id); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    sh.querySelector('.qa-cab span').textContent = `${sel.size} de ${lista.length} ${una(lista.length, 'marcada', 'marcadas')}`;
+    todas.textContent = sel.size === lista.length ? 'Desmarcar todas' : 'Marcar todas';
+    ok.disabled = !sel.size;
+    ok.textContent = sel.size ? `Quitar ${sel.size} ${una(sel.size, 'orden', 'órdenes')}` : 'Marca las que quieras quitar';
+  };
+  sh.querySelector('.qa-lista').onclick = ev => {
+    const b = ev.target.closest('[data-id]');
+    if (!b || guardando) return;
+    if (!sel.delete(b.dataset.id)) sel.add(b.dataset.id);
+    pintar();
+  };
+  todas.onclick = () => { if (guardando) return; if (sel.size === lista.length) sel.clear(); else lista.forEach(o => sel.add(o.id)); pintar(); };
+  ok.onclick = async () => {
+    if (guardando) return;
+    sh.querySelector('.cp-fallo')?.remove();
+    guardando = true; ok.disabled = no.disabled = true; ok.textContent = 'Quitando…';
+    try {
+      if (!navigator.onLine) throw new Error('no hay internet. Inténtalo cuando vuelva la señal');
+      // Se leen otra vez: si alguien acaba de trabajar una, esa no se borra
+      const col = db.collection(COLECCION);
+      const docs = await Promise.all([...sel].map(id => col.doc(id).get()));
+      const borrar = docs.filter(d => d.exists && !d.data().estadoCampo);
+      const trabajadas = docs.filter(d => d.exists && d.data().estadoCampo).length;
+      await guardarLotes(db, borrar.map(d => b => b.delete(col.doc(d.id))));
+      guardando = false;
+      cerrarHoja(ID);
+      toast(`${borrar.length} ${una(borrar.length, 'orden quitada', 'órdenes quitadas')}${trabajadas ? ` · ${trabajadas} no, porque ya ${una(trabajadas, 'la trabajaron', 'las trabajaron')}` : ''}`, 'ok', 5000);
+      if (container_?.isConnected) { await cargarOrdenes(); setTab(activeTab_); }
+      window.dispatchEvent(new CustomEvent('ami:updated'));
+    } catch (err) {
+      guardando = false; no.disabled = false; pintar();
+      sh.querySelector('.hj-pie').insertAdjacentHTML('afterbegin', `<div class="cp-fallo">No se pudieron quitar: ${escA(err.message)}</div>`);
+    }
+  };
+  pintar();
 }
 
 function tarjetaAmi(o, { estado = false, compacta = false } = {}) {
