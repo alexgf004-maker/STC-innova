@@ -467,7 +467,7 @@ async function cargarDatosTecnico(session, area, destino, tb) {
 
     try { await cargarMetas(); } catch {}
     let metaAmi = 0;
-    if (area === 'AMI') { try { metaAmi = Number(((await db.collection('ami_config').doc('metas').get()).data()?.parejas || {})[destino] || 0); } catch {} }
+    if (area === 'AMI') { try { const m = await Promise.race([db.collection('ami_config').doc('metas').get(), new Promise(r => setTimeout(r, 2000))]); metaAmi = Number((m?.data()?.parejas || {})[destino] || 0); } catch {} }
     let calendario = [];   // las bloqueadas por lectura no cuentan como "la más cerca"
     if (area === 'CAMBIOS') { try { calendario = await leer('cambios_calendario', () => db.collection('cambios_calendario')); } catch {} }
     pintarTablero(tb, { area, ordenes, retiros, companeros, metaAmi, calendario });

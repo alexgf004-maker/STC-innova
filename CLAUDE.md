@@ -384,6 +384,14 @@ instalar, hay una campaña paralela de RETIRO de medidores viejos —
 son flujos y colecciones separadas que conviene siempre sumar juntas para
 cualquier métrica de avance de esa área.
 
+**AMI es una campaña que va y viene**: se muestra u oculta en la oficina con
+`AREAS_OCULTAS` (`js/areas_ocultas.js`); no se borra nada. Volvió el 2026-12-28.
+Sus pantallas siguen el diseño de Cambios y usan los mismos módulos del mapa
+(barra, ficha, hoja, capa, punto_hecho, pareja_dia, listo): si cambia el diseño
+de Cambios, revisar también `ami.js` y `ami_mapa.js`. `alEntrar()` de
+`ami_mapa.js` abre el mapa ya con una orden o con "Generar orden". No está en
+Productividad ni en la revisión diaria de vehículo.
+
 **AMI es distinto a Cambios en el origen del trabajo**: en Cambios, DELSUR
 da el listado completo y el equipo decide qué trabajar cuando quiere. En
 AMI, DELSUR manda una RUTA DIARIA (~30 puntos) que se espera terminar ESE
@@ -601,8 +609,8 @@ CSS `:has()` para separar un `.panel-scroll-info` (scrollea) de
 `.panel-actions-fixed` (pegado abajo). Es CSS moderno; si algún teléfono
 muy viejo no lo soporta, degrada con gracia a scroll normal (no rompe).
 
-**Barra de los mapas** (`js/barra_mapa.js`, Cambios, Caracterización y
-Factibilidades; AMI sigue con lo de antes): abajo, Buscar | Filtrar | Urgentes.
+**Barra de los mapas** (`js/barra_mapa.js`, Cambios, Caracterización,
+Factibilidades y AMI): abajo, Buscar | Filtrar | Urgentes (en AMI, Arrastradas).
 La leyenda ES el filtro (símbolo como en el mapa + cantidad; dentro de un grupo
 se suman, entre grupos se cruzan). Urgentes = tarjetas que se pasan de lado y el
 mapa va a cada una (en Factibilidades, las vencidas; en Caracterización el tercer

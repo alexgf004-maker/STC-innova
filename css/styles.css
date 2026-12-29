@@ -3822,6 +3822,7 @@ html[data-modo="claro"] .login-card { background: #fff; box-shadow: 0 20px 50px 
 .ad-area.rc .ad-av { background: var(--rc-light, var(--tema-acento)); }
 .ad-area.fb .ad-av { background: var(--fb-light, var(--tema-acento)); }
 .ad-area.mn .ad-av { background: var(--mn-light, var(--tema-acento)); }
+.ad-area.am .ad-av { background: var(--am-light, var(--tema-acento)); }
 .ad-sin .ad-av { background: rgba(var(--w),.18); color: var(--text); }
 .ad-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
 body:has(.ad-chip.sel) .ad-zona { cursor: pointer; }
@@ -5093,3 +5094,13 @@ html[data-modo="claro"] .pau-av i, html[data-modo="claro"] .pau-adm i { color: #
 .bm-sim.arrastra { border-color: #f59e0b; box-shadow: none; }
 /* AMI: arrastrada (se quedó de la ruta de un día anterior) */
 .cm-ord.arr { border-color: rgba(245,158,11,.4); box-shadow: inset 3px 0 0 #f59e0b, var(--sh-card); }
+/* AMI: edificio de condominio a pantalla completa, con el fondo de la app en claro y oscuro */
+.cd-flow { background: radial-gradient(420px 330px at 0% 0%, color-mix(in srgb, var(--tema-acento) 38%, transparent), transparent 72%), radial-gradient(300px 300px at 100% 6%, color-mix(in srgb, var(--tema-acento) 13%, transparent), transparent 72%), var(--tema-base); color: var(--text); }
+html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0% 0%, color-mix(in srgb, var(--tema-acento) 20%, transparent), transparent 72%), var(--tema-base); }
+.cd-head { background: none; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-bottom: 0; padding-top: calc(14px + env(safe-area-inset-top)); }
+.cd-sub { font-size: 12.5px; }
+.cd-med.done { opacity: 1; } .cd-med.done .cd-num { color: var(--text-3); }
+/* Opciones elegidas y cuadro de la zona: del color del área que se está viendo */
+.filter-chip.active, .select-chip.active { background: color-mix(in srgb, var(--tema-acento) 15%, transparent); border-color: color-mix(in srgb, var(--tema-acento) 40%, transparent); color: var(--tema-acento); }
+.zona-preview-box { background: color-mix(in srgb, var(--tema-acento) 9%, transparent); border-color: color-mix(in srgb, var(--tema-acento) 24%, transparent); }
+.zona-preview-num { color: var(--tema-acento); }

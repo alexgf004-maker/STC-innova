@@ -936,7 +936,7 @@ function armarBarra(zoom, capas) {
     resumen: () => {
       const act = ordenes_.filter(o => o.estadoCampo !== 'aprobada');
       const hechas = act.filter(yaHecha).length, sin = role_ === 'tecnico' ? 0 : act.filter(o => !o.pareja && !yaHecha(o)).length;
-      const pend = act.length - hechas;
+      const pend = act.filter(o => !o.estadoCampo && !yaHecha(o) && !isBlocked_(o)).length;   // lo mismo que cuenta "Mis órdenes"
       return [pend ? `${pend} pendiente${pend !== 1 ? 's' : ''}` : 'Sin pendientes',
         sin ? `${sin} sin asignar` : hechas ? `${hechas} realizada${hechas !== 1 ? 's' : ''}` : ''];
     },
@@ -1154,13 +1154,14 @@ function pantallaListo(hecha) {
   let sig = null, mejor = Infinity;
   ordenes_.forEach(x => {
     if (x.estadoCampo || x._yaCambiada || (hecha && x.id === hecha.id) || isBlocked_(x)) return;
-    const d = desde ? map_.distance(desde, puntoDe(x)) : 0;
+    // Las arrastradas primero, igual que en "Mis órdenes"
+    const d = (tipoDe(x) === 'arrastrada' ? 0 : 1e7) + (desde ? map_.distance(desde, puntoDe(x)) : 0);
     if (d < mejor) { mejor = d; sig = x; }
   });
   mostrarListo({
     sub: hecha ? `${etiquetaOrden(hecha)} quedó realizada` : 'Orden realizada',
     hechasHoy, meta: meta_,
-    siguiente: sig ? { titulo: etiquetaOrden(sig), cliente: sig.cliente || '', dist: yo ? metros(mejor).replace('a ', '') : '' } : null,
+    siguiente: sig ? { titulo: etiquetaOrden(sig), cliente: sig.cliente || '', dist: yo ? metros(map_.distance(yo, puntoDe(sig))).replace('a ', '') : '' } : null,
     onSiguiente: sig ? () => { try { map_.setView(puntoDe(sig), 17); } catch (e) {} verOrden(sig.id); } : null,
   });
 }

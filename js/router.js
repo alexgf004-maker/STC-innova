@@ -110,7 +110,12 @@ function actualizarBotonRegreso() {
 }
 
 export async function navigateTo(tabId, _esRegreso) {
-  if (currentTab === tabId && tabId !== 'otc_mapa') return;
+  if (currentTab === tabId && tabId !== 'otc_mapa') {
+    // Oficina: tocar en el menú el área donde ya está vuelve a su Panel (el
+    // mapa tapa las pestañas y en la PC no había otra forma de regresar).
+    contentArea.querySelector(':is(.cambios-tab, .area-tab)[data-tab="panel"]:not(.active)')?.click();
+    return;
+  }
 
   // Las pestañas principales del navbar reinician el historial (nuevo inicio).
   // Las sub-vistas (mapas, cambios, caracterizacion) se apilan para poder regresar.

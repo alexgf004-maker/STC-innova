@@ -32,6 +32,14 @@ const svg = (d, n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 
 const NOVEDADES = [
   {
+    id: '2026-12-28',
+    puntos: [
+      { para: 'oficina', ico: 'listo', t: 'Volvió AMI', s: 'Está en Áreas, Usuarios y Bodega. La ruta del día se carga en los tres puntos de su Panel.' },
+      { para: ['AMI'], ico: 'listo', t: 'Mis órdenes', s: 'Arriba sale la siguiente y abajo las demás por cercanía. Las arrastradas van primero.' },
+      { para: ['AMI'], ico: 'mapa', t: 'Mapa nuevo', s: 'Buscar, filtrar y arrastradas están abajo. Si hay dos órdenes juntas, tócalas y elige cuál.' },
+    ],
+  },
+  {
     id: '2026-12-27.2',
     puntos: [
       { para: 'todos', modo: true, ico: 'modo', t: 'Modo claro', s: 'Se ve mejor bajo el sol. Tú decides cuál usar: tócalo para probarlo.' },

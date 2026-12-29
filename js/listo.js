@@ -21,7 +21,7 @@ export function mostrarListo({ titulo = '¡Listo!', sub = 'Orden realizada', hec
       <div class="listo-meta">
         <div class="listo-meta-fila"><span>Meta de hoy</span><b>${hechasHoy} / ${meta}</b></div>
         <div class="listo-barra"><i style="width:0%" data-w="${pct}"></i></div>
-        <div class="listo-meta-txt">${faltan ? `Faltan ${faltan} para la meta` : 'Meta alcanzada. Buen trabajo'}</div>
+        <div class="listo-meta-txt">${faltan ? `Falta${faltan > 1 ? 'n' : ''} ${faltan} para la meta` : 'Meta alcanzada. Buen trabajo'}</div>
       </div>` : `<div class="listo-meta"><div class="listo-meta-fila"><span>Hechas hoy</span><b>${hechasHoy}</b></div></div>`}
       ${siguiente ? `
       <div class="listo-sig">

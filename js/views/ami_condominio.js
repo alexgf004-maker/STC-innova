@@ -124,7 +124,7 @@ function pintar() {
     const parejaNivel = parejas.length === 1 ? parejas[0] : null;
     const porConfirmar = arr.filter(o => o.estadoCampo === 'hecha').length;
     const etiquetaPareja = !v.esAdmin ? '' : parejaNivel === ''
-      ? '<span style="color:#fbbf24">Sin asignar</span>'
+      ? '<span class="cm-pill warn">Sin asignar</span>'
       : parejaNivel ? escapeHtml(parejaNivel) : 'Varias parejas';
     return `
       <div class="ds-card cd-nivel" style="padding:0;overflow:hidden;${h === arr.length ? 'border-color:rgba(34,197,94,.35)' : ''}">

@@ -33,7 +33,6 @@ const AREA = 'AMI';
 const COLECCION = 'ami_ordenes';        // colección propia en Firestore
 const ACCENT = '#a78bfa';               // morado/violeta (distinto de las otras áreas)
 const ACCENT_GLASS = 'rgba(139,92,246,.12)';
-const ACCENT_BORDER = 'rgba(139,92,246,.35)';
 
 // Parejas (mismas que Cambios; se ajustará si AMI usa otras cuadrillas)
 const PAREJAS = ['Pareja 1', 'Pareja 2', 'Pareja 3', 'Pareja 4', 'Pareja 5', 'Pareja 6'];
@@ -184,12 +183,14 @@ const consultaVivo = () => (esAdmin_ ? db.collection(COLECCION) : db.collection(
 // la colección completa y filtraba en el teléfono).
 async function cargarOrdenes() {
   try {
+    // Las metas se piden a la vez que las órdenes, para no esperar una detrás de otra
+    const pideMetas = db.collection('ami_config').doc('metas').get().catch(() => null);
     // Mismo listener que el mapa y el inicio (js/vivo.js)
     await repartirOrdenes(esAdmin_ || pareja_ ? await leer(claveVivo(), consultaVivo) : []);
 
     // Metas diarias por pareja (persistentes: se mantienen hasta cambiarlas)
     try {
-      const cfg = await conTope(db.collection('ami_config').doc('metas').get(), esAdmin_ ? 8000 : 2000);
+      const cfg = await conTope(pideMetas, esAdmin_ ? 8000 : 400);
       if (cfg) metas_ = cfg.exists ? (cfg.data().parejas || {}) : {};
     } catch (e) { metas_ = {}; }
 
@@ -218,10 +219,15 @@ const conTope = (promesa, ms) => Promise.race([promesa, new Promise(res => setTi
 // Marca lo que ya está en el padrón de cambiados y separa los condominios.
 async function repartirOrdenes(todas) {
   // El admin lee el padrón completo; el técnico solo pregunta por los NC de su
-  // ruta (de 30 en 30) y, con mala señal, no se queda esperándolo.
-  let padron = new Set();
-  try { padron = (await (esAdmin_ ? padronAmi(true) : conTope(padronAmi(false, todas.map(o => o.nc)), 2500))) || padron; }
-  catch (e) { /* si no existe aún, padrón vacío */ }
+  // ruta (de 30 en 30) y, con mala señal, no se queda esperándolo: la lista
+  // sale y se corrige sola cuando el padrón llega.
+  const mia = vista_;
+  const pide = padronAmi(esAdmin_, todas.map(o => o.nc)).catch(() => new Set());   // si no existe aún, padrón vacío
+  const padron = await (esAdmin_ ? pide : conTope(pide, 1500));
+  separar(todas, padron || new Set());
+  if (!padron) pide.then(p => { if (p.size && mia === vista_) { separar(todas, p); repintarEnVivo(mia); } });
+}
+function separar(todas, padron) {
   todas.forEach(o => { o._yaCambiada = padron.has(String(o.nc ?? '').trim()); });
   const lista = esAdmin_ ? todas : todas.filter(o => !o._yaCambiada);
   // Los condominios son una campaña de semanas con su propia vista: no se
@@ -810,6 +816,7 @@ function tarjetaAmi(o, { estado = false, compacta = false } = {}) {
         ${bloq ? `<span class="cm-pill muted">${svgA(ICO_A.candado, 11)} Lectura ${escA(textoFecha(o.fechaLectura))} · se libera ${escA(textoFecha(liberaEl(o.fechaLectura)))}</span>` : ''}
         ${o.tipoSitio === 'condominio' ? `<span class="cm-pill violet">${escA(o.edificio || 'Condominio')}</span>` : ''}
         ${o._yaCambiada ? '<span class="cm-pill ok">En el padrón</span>' : ''}
+        ${!o.estadoCampo && !o._yaCambiada && !coordsDe(o) ? '<span class="cm-pill orange">Sin ubicación</span>' : ''}
         ${estado ? `<span class="cm-pill ${est[0]}">${est[1]}</span>` : ''}
       </div>
       ${o.cliente ? `<div class="cm-cli">${escA(o.cliente)}</div>` : ''}
@@ -848,7 +855,7 @@ async function confirmarOrdenes(ids, etiqueta) {
   if (!ids || !ids.length) { toast('No hay órdenes por confirmar', 'warn'); return false; }
   const msg = ids.length === 1
     ? '¿Confirmar esta orden como aprobada?'
-    : `¿Confirmar ${ids.length} órdenes${etiqueta ? ' ' + etiqueta : ''}?`;
+    : `¿Confirmar ${ids.length} órdenes${etiqueta ? ' ' + etiqueta.trim() : ''}?`;
   if (!confirm(msg)) return false;
   try {
     const ahora = firebase.firestore.Timestamp.now();
@@ -1319,7 +1326,7 @@ async function importarCondominio(file) {
           <input class="form-input" id="cd-coords" value="${escapeHtml(estado.coords)}" placeholder="13.6929, -89.2182" autocomplete="off" inputmode="decimal"/>
           <div id="cd-coords-msg" style="font-size:11px;margin-top:6px;color:${estado.coords && !coords ? '#f87171' : 'var(--text-4)'}">${estado.coords && !coords ? 'No reconozco esas coordenadas. Pega latitud y longitud, por ejemplo desde Google Maps.' : coords ? `Se usará ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)} para todos los medidores.` : 'Pega latitud y longitud (en Google Maps: mantén presionado el edificio y copia los números).'}</div>
         </div>
-        <button class="btn-primary full" id="cd-guardar" style="border-color:${ACCENT_BORDER};background:${ACCENT_GLASS};color:${ACCENT};${listo ? '' : 'opacity:.45;'}" ${listo ? '' : 'disabled'}>
+        <button class="btn-primary full" id="cd-guardar" style="${listo ? '' : 'opacity:.45;'}" ${listo ? '' : 'disabled'}>
           <span id="cd-guardar-lbl">Guardar ${a.unicas.length} medidores</span>
         </button>
       </div>
@@ -1454,7 +1461,7 @@ function abrirExportarDia() {
         <input class="form-input" id="exp-dia" type="date" value="${hoy}" max="${hoy}"/>
       </div>
       <div class="ds-card" id="exp-resumen"></div>
-      <button class="btn-primary full" id="exp-descargar" style="border-color:${ACCENT_BORDER};background:${ACCENT_GLASS};color:${ACCENT}">Descargar Excel</button>
+      <button class="btn-primary full" id="exp-descargar">Descargar Excel</button>
     </div>
   </div>`;
   const inp = sh.querySelector('#exp-dia');
