@@ -24,6 +24,7 @@
 import { db } from '../firebase.js';
 import { toast, escapeHtml } from '../ui.js';
 import { claveDia, fechaLarga, horaTexto, fallasRevision, faltanFirmas, PUNTOS_VEHICULO_DEFECTO } from '../mantenimiento_comun.js';
+import { areaVisible } from '../areas_ocultas.js';
 import { REVISIONES_OFICINA, normalizarConfig, idRevisionPareja, idRevisionTecnico, resultadoMoto, PUNTOS_MOTO, EPP_MOTO } from '../revision_vehiculo.js';
 import { htmlRevision } from './mantenimiento_revision.js';
 import { htmlRevisionMoto } from './revision_moto.js';
@@ -69,7 +70,8 @@ export function init(container, session) {
     container.innerHTML = '<div class="dev-module"><div class="dev-title">Solo para la oficina</div></div>';
     return;
   }
-  a_ = REVISIONES_OFICINA.find(x => x.area === leerArea()) || a_ || REVISIONES_OFICINA[0];
+  const visibles = REVISIONES_OFICINA.filter(x => areaVisible(x.area));   // AMI va y viene (js/areas_ocultas.js)
+  a_ = visibles.find(x => x.area === leerArea()) || (visibles.includes(a_) ? a_ : visibles[0]);
   dia_ = dia_ || claveDia();
   container.innerHTML = `
     <div class="ds-view anim-up">
@@ -78,7 +80,7 @@ export function init(container, session) {
         <div style="font-size:12px;color:var(--text-3);margin-top:4px" id="rv-sub"></div>
       </div>
       <div class="rv-areas" role="tablist" aria-label="Área">
-        ${REVISIONES_OFICINA.map(x => `<button class="rv-area" data-area="${esc(x.area)}" style="--c:${x.color}"><span class="rv-area-pt"></span>${esc(x.corto || x.nombre)}</button>`).join('')}
+        ${visibles.map(x => `<button class="rv-area" data-area="${esc(x.area)}" style="--c:${x.color}"><span class="rv-area-pt"></span>${esc(x.corto || x.nombre)}</button>`).join('')}
       </div>
       <div id="rv-activa"></div>
       <div class="area-tabs" style="margin-bottom:14px">

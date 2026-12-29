@@ -8,7 +8,8 @@
  *
  * Las metas las cambia la oficina desde Productividad y se guardan en
  * metas_config/general (Cambios y Caracterización). La de Factibilidades sigue
- * en factibilidades_config/general.meta (la usa su propio módulo). Hasta que
+ * en factibilidades_config/general.meta (la usa su propio módulo) y las de AMI,
+ * pareja por pareja, en ami_config/metas (ver metaAmiDe). Hasta que
  * cargan, o si no se pueden leer, valen las de siempre (METAS_DEFECTO).
  */
 import { db } from './firebase.js';
@@ -75,5 +76,13 @@ export const instalacionLograda = o => (o.estado === 'por_confirmar' || o.estado
 /** ¿El retiro ya se trabajó? (retirado o no se pudo) */
 export const retiroHecho = r => r.estado === 'retirado' || r.estado === 'no_retirado';
 
-/** ¿La orden de Cambios cuenta como realizada? */
+// AMI: ami_config/metas = { parejas: { 'Pareja 1': 25 }, general: 15 }. Cada pareja
+// tiene su meta diaria (Panel de AMI, "Cambiar metas"); la que no tenga usa la general
+// (Productividad, Metas). Sin ninguna de las dos el técnico no ve meta (0) y
+// Productividad compara con META_AMI_DEFECTO.
+export const META_AMI_DEFECTO = 15;
+export const refMetasAmi = () => db.collection('ami_config').doc('metas');
+export const metaAmiDe = (datos, pareja) => Number(datos?.parejas?.[pareja]) || Number(datos?.general) || 0;
+
+/** ¿La orden de Cambios (o AMI) cuenta como realizada? */
 export const cambioRealizado = o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada';

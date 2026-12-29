@@ -210,12 +210,12 @@ js/
                            se carga solo aquí. Se borran solas a los 45 días (DIAS_FOTOS = regla del bucket,
                            workflow storage-mantenimiento.yml, que también pone el CORS para el ZIP)
     bodega.js, usuarios.js, areas.js
-  revision_vehiculo.js     revisión de vehículo antes de salir de las parejas (Cambios, Caracterización y Reclamos, hoja "Check list
+  revision_vehiculo.js     revisión de vehículo antes de salir de las parejas (Cambios, Caracterización, Reclamos y AMI, hoja "Check list
                            Parejas": 9 puntos + 57 herramientas, sin materiales). Una por pareja al día
                            (cambios_revisiones/{fecha}_{pareja}); config de la oficina en revision_config/{AREA}.
-                           Caracterización y Reclamos usan LA MISMA (AREAS_REVISION.Caracterizacion / .Reclamos):
+                           Caracterización, Reclamos y AMI usan LA MISMA (AREAS_REVISION.Caracterizacion / .Reclamos / .AMI):
                            caracterizacion_revisiones (bloquea caracterizacion y caracterizacion_mapa) y reclamos_revisiones
-                           (bloquea reclamos), cada una con su config/interruptor (revision_config/Caracterizacion, /Reclamos).
+                           (bloquea reclamos), ami_revisiones (bloquea ami y ami_mapa), cada una con su config/interruptor (revision_config/Caracterizacion, /Reclamos).
                            El router no deja entrar a Órdenes ni Mapa sin ella (TABS_CON_REVISION), pero si no se puede
                            comprobar (sin señal, sin permiso, >4 s) NO bloquea. Formulario: views/mantenimiento_revision.js
                            con `destino`.
@@ -249,7 +249,7 @@ js/
                            Config: revision_config/Factibilidades { motos: [{ id, placa, modelo }], puntosMoto, epp }.
                            Oficina: views/revisiones.js (Inicio de oficina, Gestión, "Revisión de vehículos") junta las
                            revisiones de TODAS las áreas con un selector de área arriba (Cambios, Caracterización,
-                           Reclamos, Factibilidades y Mantenimiento).
+                           Reclamos, AMI, Factibilidades y Mantenimiento).
                            Las áreas salen de REVISIONES_OFICINA en este archivo (colección, 'pareja', 'tecnico' o 'vehiculo',
                            documento de config, lista base de herramientas): para sumar un área a esa página, agregar
                            su entrada ahí. Mantenimiento conserva su pestaña "Vehículos" (mismos datos y misma config
@@ -389,8 +389,9 @@ cualquier métrica de avance de esa área.
 Sus pantallas siguen el diseño de Cambios y usan los mismos módulos del mapa
 (barra, ficha, hoja, capa, punto_hecho, pareja_dia, listo): si cambia el diseño
 de Cambios, revisar también `ami.js` y `ami_mapa.js`. `alEntrar()` de
-`ami_mapa.js` abre el mapa ya con una orden o con "Generar orden". No está en
-Productividad ni en la revisión diaria de vehículo.
+`ami_mapa.js` abre el mapa ya con una orden o con "Generar orden". Está en
+Productividad (`AREAS.ami` de `js/prod_datos.js`) y tiene la revisión diaria de
+vehículo de las parejas (`ami_revisiones`), las dos desde 2026-12-29.
 
 **AMI es distinto a Cambios en el origen del trabajo**: en Cambios, DELSUR
 da el listado completo y el equipo decide qué trabajar cuando quiere. En
@@ -419,7 +420,13 @@ distintos) las cambia la oficina desde **Productividad** y se guardan en
 activos, escribe la oficina, enteros de 1 a 1000). Factibilidades sigue en
 `factibilidades_config/general.meta` (13 por defecto), editable desde su
 pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
-(`ami_config`) porque el volumen de la ruta diaria varía; no está en Productividad.
+(`ami_config/metas` = {parejas: {…}, general}) porque el volumen de la ruta diaria
+varía: la propia se pone en el Panel de AMI y la general (para las que no tienen)
+en Productividad, Metas. Siempre leerla con `metaAmiDe(datos, pareja)` (js/metas.js).
+En Productividad cada registro lleva la meta de SU pareja (`metaDia` de cada fila),
+así que ahí no se usa `metaDe('ami')` sino `metaDiaDe` / `metaRef` (promedio, para
+textos y la línea de las gráficas). Sin ninguna meta puesta se compara con
+`META_AMI_DEFECTO` y el técnico no ve meta.
   - **Una sola fuente: `js/metas.js`**. `metas()` devuelve las vigentes,
     `cargarMetas()` las lee (cada 10 min; app.js la pide al entrar) y si no
     se pueden leer quedan las de siempre (`METAS_DEFECTO`). `META_CARACT`
@@ -429,7 +436,7 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     `instalacionLograda`, `retiroHecho`) para que todas las pantallas cuenten igual.
   - **Productividad** (`js/views/productividad.js`, solo admin/asistente,
     pestaña "Metas" del menú): área (Cambios, Caracterización,
-    Factibilidades) × día/semana (lun–dom)/mes con flechas. La meta de un
+    Factibilidades, AMI) × día/semana (lun–dom)/mes con flechas. La meta de un
     periodo = meta diaria × días TRABAJADOS (con al menos una realizada), así
     una pareja que no salió no baja el cumplimiento; hoy, en la vista del día,
     salen también las parejas asignadas sin nada todavía (solo si nadie de
@@ -439,8 +446,8 @@ pantalla o desde Productividad. AMI la tiene configurable pareja por pareja
     anterior; agrupar por `o.pareja` juntaba 3-5 personas y a cada una le
     contaba lo de todas). Equipo de una orden = quien la marcó (`hechaPor`) +
     con quién salió ese día según la revisión del vehículo que lo incluye
-    (`personal` de `cambios_revisiones` / `caracterizacion_revisiones`, por
-    `fecha`); sin revisión, `parejaDelDia` (Cambios: lo que guardó el
+    (`personal` de `cambios_revisiones` / `caracterizacion_revisiones` / `ami_revisiones`, por
+    `fecha`); sin revisión, `parejaDelDia` (Cambios y AMI: lo que guardó el
     teléfono, puede traer de más); si no, solo quien la marcó. A cada técnico
     se le cuenta lo de su equipo real de cada día, y el total del equipo
     cuenta cada equipo-día una vez. Consulta por rango de `fechaHecha`

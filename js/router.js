@@ -267,7 +267,7 @@ export async function navigateTo(tabId, _esRegreso) {
 // del área (ver "TEMA POR ÁREA" en styles.css). El técnico lleva siempre el de su
 // área; la oficina, el del área que está viendo y azul en lo demás.
 // Pantallas que piden la revisión de vehículo del día (según el área, ver revision_vehiculo.js)
-const TABS_CON_REVISION = ['cambios', 'mapa', 'caracterizacion', 'caracterizacion_mapa', 'reclamos', 'factibilidades', 'factibilidades_mapa'];
+const TABS_CON_REVISION = ['cambios', 'mapa', 'caracterizacion', 'caracterizacion_mapa', 'reclamos', 'ami', 'ami_mapa', 'factibilidades', 'factibilidades_mapa'];
 const AREA_TECNICO = { CAMBIOS: 'cm', Caracterizacion: 'cr', AMI: 'am', Reclamos: 'rc', Factibilidades: 'fb', Mantenimiento: 'mn' };
 
 const AREA_PANTALLA = {

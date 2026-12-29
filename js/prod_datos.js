@@ -9,13 +9,16 @@
  *   - Caracterización: instalaciones logradas (fechaHecha) y retiros
  *     trabajados (fechaHecho), por pareja; dos metas.
  *   - Factibilidades: cerradas (fechaHecha), por técnico.
+ *   - AMI: como Cambios, pero cada pareja tiene su propia meta (ami_config/metas):
+ *     cada registro lleva la de su pareja y la fila suma la de cada día (metaDia).
  * Por técnico, cada integrante suma lo de su pareja ese día. Quién iba en cada
  * pareja cada día: personal de la revisión del vehículo + parejaDelDia (Cambios)
  * + quien marcó algo de esa pareja ese día.
  */
 import { db } from './firebase.js';
 import { escapeHtml } from './ui.js';
-import { metas, instalacionLograda, retiroHecho, cambioRealizado } from './metas.js';
+import { metas, instalacionLograda, retiroHecho, cambioRealizado, metaAmiDe, META_AMI_DEFECTO } from './metas.js';
+import { areaVisible } from './areas_ocultas.js';
 import { COL_ORDENES as COL_FACT, META_DEFECTO as META_FACT_DEFECTO } from './factibilidades_comun.js';
 import { claveDia } from './dias_habiles.js';
 import { tecnicosActivos } from './vivo.js';
@@ -35,7 +38,11 @@ export const AREAS = {
     rampa: ['#713f49', '#9e4f56', '#cb6064', '#f87171'] },
   fact:    { nombre: 'Factibilidades', clase: 'fb', color: '#f472b6', area: 'Factibilidades', que: 'cerradas',
     rampa: ['#6f3f66', '#9b5081', '#c8619b', '#f472b6'] },
+  ami:     { nombre: 'AMI', clase: 'am', color: '#a78bfa', area: 'AMI', que: 'realizadas', revisiones: 'ami_revisiones',
+    rampa: ['#4d4675', '#6a5da1', '#8874ce', '#a78bfa'] },
 };
+/** Las áreas que se muestran (AMI va y viene: js/areas_ocultas.js). */
+export const areasVisibles = () => Object.keys(AREAS).filter(k => areaVisible(AREAS[k].area));
 export const PERIODOS = { dia: 'Día', semana: 'Semana', mes: 'Mes' };
 export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 export const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -46,6 +53,7 @@ export const NIVELES = { titular: 'Titular', suplente1: 'Suplente 1', suplente2:
 // Estado de la pantalla (lo comparten la vista y la ficha)
 export const E = {
   area: 'cambios', periodo: 'semana', ref: new Date(), medida: 'inst', metaFact: META_FACT_DEFECTO,
+  metasAmi: {},   // ami_config/metas
 };
 
 // ── Fechas ────────────────────────────────────────
@@ -136,11 +144,12 @@ async function traer(area, ini, fin) {
   const rango = (col, campo) => db.collection(col).where(campo, '>=', desde).where(campo, '<', hasta).get()
     .then(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
   let recs = [], extras = [];
-  if (area === 'cambios') {
-    const [hechas, visitas] = await Promise.all([rango('cambios_ordenes', 'fechaHecha'), rango('cambios_ordenes', 'fechaVisita').catch(() => [])]);
+  if (area === 'cambios' || area === 'ami') {
+    const col = area === 'ami' ? 'ami_ordenes' : 'cambios_ordenes';
+    const [hechas, visitas] = await Promise.all([rango(col, 'fechaHecha'), rango(col, 'fechaVisita').catch(() => [])]);
     recs = hechas.filter(cambioRealizado).map(o => ({ dia: claveDia(o.fechaHecha), ms: msDe(o.fechaHecha), unidad: limpio(o.pareja) || 'Sin pareja',
       marco: limpio(o.hechaPor), extraGente: Array.isArray(o.parejaDelDia) ? o.parejaDelDia.map(limpio).filter(Boolean) : [],
-      tipo: 'n', estado: o.estadoCampo }));
+      tipo: 'n', estado: o.estadoCampo, destino: limpio(o.pareja) }));
     extras = visitas.map(o => ({ dia: claveDia(o.fechaVisita), ms: msDe(o.fechaVisita), unidad: limpio(o.pareja) || 'Sin pareja', marco: limpio(o.visitadoPor), tipo: 'visita' }));
   } else if (area === 'caract') {
     const [ords, rets] = await Promise.all([rango('caracterizacion_ordenes', 'fechaHecha'), rango('caracterizacion_retiros', 'fechaHecho')]);
@@ -197,7 +206,7 @@ async function asignadosHoy(area) {
     }
   });
   return {
-    parejas: [...parejas.entries()].map(([dest, g]) => { const miembros = [...g].sort((a, b) => a.localeCompare(b, 'es')); return { nombre: miembros.join(' · ') || dest, miembros }; }),
+    parejas: [...parejas.entries()].map(([dest, g]) => { const miembros = [...g].sort((a, b) => a.localeCompare(b, 'es')); return { nombre: miembros.join(' · ') || dest, miembros, destino: dest }; }),
     personas: [...personas],
   };
 }
@@ -228,9 +237,19 @@ export function datosDe(area, periodo, ref) {
 }
 
 // ── Cálculos ──────────────────────────────────────
+const metaAmi = destino => metaAmiDe(E.metasAmi, destino) || META_AMI_DEFECTO;
 export const metaDe = (area, medida) => area === 'cambios' ? metas().cambios
+  : area === 'ami' ? metaAmi('')
   : area === 'caract' ? (medida === 'ret' ? metas().caractRet : metas().caractInst)
   : E.metaFact;
+/** Meta de una fila ese día (en AMI, la de la pareja con la que trabajó). */
+export const metaDiaDe = (f, dia, area, medida) => f?.metaDia?.get(dia) ?? metaDe(area, medida);
+/** Meta para textos y para la línea de las gráficas: en AMI, el promedio de las de esas filas. */
+export function metaRef(area, medida, filas = []) {
+  if (area !== 'ami') return metaDe(area, medida);
+  const dias = filas.reduce((s, f) => s + (f.meta ? f.diasN : 0), 0);
+  return dias ? Math.round(filas.reduce((s, f) => s + (f.meta || 0), 0) / dias) : metaDe(area, medida);
+}
 export const unidadDe = porPersona => porPersona ? 'técnico' : 'pareja';
 export const unidadesDe = porPersona => porPersona ? 'técnicos' : 'parejas';
 export const valorDia = (pd, medida, area = E.area) => !pd ? 0 : area === 'caract' ? (medida === 'ret' ? pd.ret : pd.inst) : pd.n;
@@ -239,7 +258,7 @@ export const valorDia = (pd, medida, area = E.area) => !pd ? 0 : area === 'carac
 export function agrupar(d, area, porPersona) {
   const filas = new Map();
   const fila = nombre => {
-    if (!filas.has(nombre)) filas.set(nombre, { nombre, n: 0, inst: 0, ret: 0, dias: new Set(), personas: new Set(), porDia: new Map(), recs: [], factibles: 0, noFactibles: 0, con: new Map(), conDia: new Map() });
+    if (!filas.has(nombre)) filas.set(nombre, { nombre, n: 0, inst: 0, ret: 0, dias: new Set(), personas: new Set(), porDia: new Map(), recs: [], factibles: 0, noFactibles: 0, con: new Map(), conDia: new Map(), metaDia: area === 'ami' ? new Map() : null });
     return filas.get(nombre);
   };
   d.recs.forEach(r => {
@@ -248,6 +267,7 @@ export function agrupar(d, area, porPersona) {
       const f = fila(nombre);
       f.dias.add(r.dia);
       f.recs.push(r);
+      if (f.metaDia) f.metaDia.set(r.dia, Math.max(f.metaDia.get(r.dia) || 0, metaAmi(r.destino)));
       (porPersona ? [r.unidad] : r.personas).forEach(p => f.personas.add(p));
       // Con quién trabajó (las parejas cambian casi a diario): días con cada compañero y compañeros de cada día
       if (porPersona) r.personas.forEach(p => {
@@ -270,7 +290,12 @@ export function agrupar(d, area, porPersona) {
   const conTrabajo = new Set(d.recs.flatMap(r => r.personas));
   const asignados = porPersona ? d.asignados.personas
     : d.asignados.parejas.filter(p => !p.miembros.some(m => conTrabajo.has(m))).map(p => p.nombre);
-  asignados.forEach(nombre => fila(nombre));
+  asignados.forEach(nombre => {
+    const f = fila(nombre);
+    if (!f.metaDia || f.metaDia.size) return;
+    const p = d.asignados.parejas.find(x => x.nombre === nombre || x.miembros.includes(nombre));
+    f.metaHoy = metaAmi(p?.destino);
+  });
   const lista = [...filas.values()].map(f => {
     // Día con 0 (asignado hoy sin nada aún): la meta de hoy igual cuenta
     const dias = f.dias.size || (asignados.includes(f.nombre) ? 1 : 0);
@@ -283,7 +308,7 @@ export function agrupar(d, area, porPersona) {
       r.pInst = r.metaInst ? r.inst / r.metaInst : 0; r.pRet = r.metaRet ? r.ret / r.metaRet : 0;
       r.p = (r.pInst + r.pRet) / 2;
     } else {
-      r.meta = metaDe(area) * dias;
+      r.meta = f.metaDia ? ([...f.metaDia.values()].reduce((s, n) => s + n, 0) || (dias ? f.metaHoy || metaDe(area) : 0)) : metaDe(area) * dias;
       r.p = r.meta ? r.n / r.meta : 0;
     }
     return r;
@@ -336,7 +361,7 @@ export function horarioDe(recs) {
 
 /** Indicador de calidad de cada área (para comparar técnicos). */
 export function calidadDe(f, extras, area = E.area) {
-  if (area === 'cambios') {
+  if (area === 'cambios' || area === 'ami') {
     const visitas = extras.filter(r => r.tipo === 'visita').length;
     return { nombre: 'Efectividad', ayuda: 'realizadas de todo lo que visitaron', p: f.n + visitas ? f.n / (f.n + visitas) : null, visitas };
   }
@@ -350,7 +375,7 @@ export function calidadDe(f, extras, area = E.area) {
 export const extrasDe = (d, nombre, porPersona) => (d.extras || []).filter(r => porPersona ? r.personas.includes(nombre) : r.unidad === nombre);
 
 /** Días en que cumplió la meta (con la medida dada). */
-export const diasConMeta = (f, medida) => [...f.porDia.values()].filter(pd => valorDia(pd, medida) >= metaDe(E.area, medida)).length;
+export const diasConMeta = (f, medida) => [...f.porDia.entries()].filter(([dia, pd]) => valorDia(pd, medida) >= metaDiaDe(f, dia, E.area, medida)).length;
 
 // ── Tendencia ─────────────────────────────────────
 /** Periodos de la tendencia que terminan en el periodo de `ref`. */

@@ -10,7 +10,7 @@ import { leer, actual, tecnicosActivos } from '../vivo.js';
 import { leerStats, recalcularStats } from '../stats.js';
 import { escapeHtml, guardarConEspera } from '../ui.js';
 import { lecturaQueBloquea } from '../lectura.js';
-import { META_CARACT, instalacionLograda, metas, cargarMetas } from '../metas.js';
+import { META_CARACT, instalacionLograda, metas, cargarMetas, metaAmiDe, refMetasAmi } from '../metas.js';
 import { DESTINO_CONSULTA } from '../transformadores.js';
 import { crearTablero, cerrarTablero, ponerCuadro } from '../tablero.js';
 import { areaVisible } from '../areas_ocultas.js';
@@ -467,7 +467,7 @@ async function cargarDatosTecnico(session, area, destino, tb) {
 
     try { await cargarMetas(); } catch {}
     let metaAmi = 0;
-    if (area === 'AMI') { try { const m = await Promise.race([db.collection('ami_config').doc('metas').get(), new Promise(r => setTimeout(r, 2000))]); metaAmi = Number((m?.data()?.parejas || {})[destino] || 0); } catch {} }
+    if (area === 'AMI') { try { const m = await Promise.race([refMetasAmi().get(), new Promise(r => setTimeout(r, 2000))]); metaAmi = m ? metaAmiDe(m.data(), destino) : 0; } catch {} }
     let calendario = [];   // las bloqueadas por lectura no cuentan como "la más cerca"
     if (area === 'CAMBIOS') { try { calendario = await leer('cambios_calendario', () => db.collection('cambios_calendario')); } catch {} }
     pintarTablero(tb, { area, ordenes, retiros, companeros, metaAmi, calendario });

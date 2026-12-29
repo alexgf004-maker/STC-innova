@@ -88,9 +88,10 @@ export const admiteNoAplica = nombre => /si aplica/i.test(nombre) || /^otros?$/i
 //   por 'tecnico': una por técnico al día (cada uno con su moto)
 export const AREAS_REVISION = {
   CAMBIOS: { col: 'cambios_revisiones', nombre: 'Cambio de medidores', por: 'pareja', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['cambios', 'mapa'] },
-  // Caracterización y Reclamos: la misma revisión de Cambios (hoja de parejas), cada una con su colección y sus Ajustes
+  // Caracterización, Reclamos y AMI: la misma revisión de Cambios (hoja de parejas), cada una con su colección y sus Ajustes
   Caracterizacion: { col: 'caracterizacion_revisiones', nombre: 'Caracterización', por: 'pareja', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['caracterizacion', 'caracterizacion_mapa'] },
   Reclamos: { col: 'reclamos_revisiones', nombre: 'Reclamos SIGET', por: 'pareja', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['reclamos'] },
+  AMI: { col: 'ami_revisiones', nombre: 'AMI', por: 'pareja', herramientas: HERRAMIENTAS_PAREJAS, tabs: ['ami', 'ami_mapa'] },
   Factibilidades: { col: 'factibilidades_revisiones', nombre: 'Factibilidades', por: 'tecnico', tipo: 'moto', tabs: ['factibilidades', 'factibilidades_mapa'] },
 };
 
@@ -120,6 +121,9 @@ export const REVISIONES_OFICINA = [
   { area: 'Reclamos', nombre: 'Reclamos SIGET', corto: 'Reclamos', cls: 'rc', color: '#fbbf24', col: 'reclamos_revisiones', por: 'pareja',
     config: () => refConfig('Reclamos'), herramientas: HERRAMIENTAS_PAREJAS,
     alBorrar: 'La pareja tendrá que hacerla de nuevo para ver sus reclamos.' },
+  { area: 'AMI', nombre: 'AMI', cls: 'am', color: '#a78bfa', col: 'ami_revisiones', por: 'pareja',
+    config: () => refConfig('AMI'), herramientas: HERRAMIENTAS_PAREJAS,
+    alBorrar: 'La pareja tendrá que hacerla de nuevo para ver sus órdenes y el mapa.' },
   { area: 'Factibilidades', nombre: 'Factibilidades', cls: 'fb', color: '#f472b6', col: 'factibilidades_revisiones', por: 'tecnico', tipo: 'moto',
     config: () => refConfig('Factibilidades'),
     alBorrar: 'El técnico tendrá que llenarlo de nuevo para ver sus órdenes y el mapa.' },
@@ -140,7 +144,7 @@ export const idRevisionPareja = (fecha, destino) => `${fecha}_${parejaId(destino
  *     su firma se queda en el formato).
  *   · Entra a la de su pareja nueva, si ya está hecha, y la firma desde su
  *     teléfono (soloMiFirma en las reglas lo deja: queda en personalUids).
- * Solo las áreas por pareja (Cambios, Caracterización, Reclamos). Lo escribe la
+ * Solo las áreas por pareja (Cambios, Caracterización, Reclamos, AMI). Lo escribe la
  * oficina (las reglas dejan a admin y asistente). Devuelve los avisos.
  */
 export async function moverEnRevisionesHoy(uid, nombre, antes, despues) {
@@ -167,8 +171,11 @@ export async function moverEnRevisionesHoy(uid, nombre, antes, despues) {
       if (nuevo) tx.update(ref, { personal: nuevo, personalUids: nuevo.map(p => p.uid) });
     });
   };
-  await ajustar(antes, false);
-  await ajustar(despues, true);
+  // Si a un área le falta el permiso en las reglas de Firestore, no hay revisión que
+  // mover ahí: no debe impedir pasar la de la otra
+  const sinPermiso = err => { if (err.code !== 'permission-denied') throw err; console.warn('[revisión vehículo] sin permiso para moverla:', err.message); };
+  await ajustar(antes, false).catch(sinPermiso);
+  await ajustar(despues, true).catch(sinPermiso);
   return avisos;
 }
 export const idRevisionTecnico = (fecha, uid) => `${fecha}_${uid}`;

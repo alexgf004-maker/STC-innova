@@ -19,6 +19,7 @@
  */
 
 import { db } from '../firebase.js';
+import { metaAmiDe, refMetasAmi } from '../metas.js';
 import { leer, suscribir, tecnicosActivos } from '../vivo.js';
 import { padronAmi } from './ami_padron.js';
 import { toast, escapeHtml } from '../ui.js';
@@ -84,6 +85,8 @@ let condominios_ = [];       // órdenes de condominio (tipoSitio:'condominio'),
 let activeTab_ = 'panel';   // 'panel' | 'resumen' | 'ordenes' | 'mapa'
 let esAdmin_ = false;
 let metas_ = {};            // { "Pareja 1": 25, ... } — meta diaria por pareja
+let metaGral_ = 0;          // la de las parejas sin meta propia (Productividad, Metas)
+const metaDe = p => metaAmiDe({ parejas: metas_, general: metaGral_ }, p);
 let parejasActivas_ = [];   // parejas con al menos un técnico activo en AMI
 let nombresPareja_ = {};    // { "Pareja 1": ['Nombre', ...] }
 let errorCarga_ = '';
@@ -184,14 +187,14 @@ const consultaVivo = () => (esAdmin_ ? db.collection(COLECCION) : db.collection(
 async function cargarOrdenes() {
   try {
     // Las metas se piden a la vez que las órdenes, para no esperar una detrás de otra
-    const pideMetas = db.collection('ami_config').doc('metas').get().catch(() => null);
+    const pideMetas = refMetasAmi().get().catch(() => null);
     // Mismo listener que el mapa y el inicio (js/vivo.js)
     await repartirOrdenes(esAdmin_ || pareja_ ? await leer(claveVivo(), consultaVivo) : []);
 
     // Metas diarias por pareja (persistentes: se mantienen hasta cambiarlas)
     try {
       const cfg = await conTope(pideMetas, esAdmin_ ? 8000 : 400);
-      if (cfg) metas_ = cfg.exists ? (cfg.data().parejas || {}) : {};
+      if (cfg) { metas_ = cfg.exists ? (cfg.data().parejas || {}) : {}; metaGral_ = cfg.exists ? Number(cfg.data().general) || 0 : 0; }
     } catch (e) { metas_ = {}; }
 
     // Parejas activas: las que tienen al menos un técnico activo en AMI
@@ -461,7 +464,7 @@ async function guardarMeta(pareja, valor) {
   const n = parseInt(valor, 10);
   metas_[pareja] = isNaN(n) || n < 0 ? 0 : n;
   try {
-    await db.collection('ami_config').doc('metas').set({ parejas: metas_ }, { merge: true });
+    await refMetasAmi().set({ parejas: metas_ }, { merge: true });
     if (activeTab_ !== 'ordenes' && activeTab_ !== 'mapa') setTab(activeTab_);
   } catch (err) {
     toast('No se pudo guardar la meta: ' + err.message, 'error');
@@ -525,13 +528,13 @@ function abrirMetas() {
   const parejas = [...new Set([...parejasActivas_, ...Object.keys(metas_), ...ordenes_.map(o => o.pareja)].filter(Boolean))]
     .sort((a, b) => (parseInt(String(a).replace(/\D/g, ''), 10) || 0) - (parseInt(String(b).replace(/\D/g, ''), 10) || 0));
   body.innerHTML = parejas.length ? `
-    <div style="font-size:12.5px;color:var(--text-3);margin-bottom:12px">Cuántos cambios debe hacer cada pareja al día. Se guarda solo y se mantiene hasta que lo cambies.</div>
+    <div style="font-size:12.5px;color:var(--text-3);margin-bottom:12px">Cuántos cambios debe hacer cada pareja al día. Se guarda solo y se mantiene hasta que lo cambies.${metaGral_ ? ` La que dejes vacía usa la general: ${metaGral_} (se cambia en Productividad, Metas).` : ''}</div>
     <div class="flex-col gap-8">
       ${parejas.map(p => `
         <div class="cm-verif">
           <span class="cm-par-dot" style="background:${colorPareja(p)}"></span>
           <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">${escA(p)}</div>${parejasActivas_.includes(p) ? '' : '<div style="font-size:11px;color:var(--text-4)">Sin técnicos asignados hoy</div>'}</div>
-          <input type="number" min="0" inputmode="numeric" class="form-input ami-meta-input" data-pareja="${escA(p)}" value="${Number(metas_[p] || 0) || ''}" placeholder="0" style="width:76px;text-align:center;font-size:15px;padding:9px"/>
+          <input type="number" min="0" inputmode="numeric" class="form-input ami-meta-input" data-pareja="${escA(p)}" value="${Number(metas_[p] || 0) || ''}" placeholder="${metaGral_ || 0}" style="width:76px;text-align:center;font-size:15px;padding:9px"/>
         </div>`).join('')}
     </div>` : `<div style="text-align:center;padding:24px;color:var(--text-3);font-size:13px">No hay parejas asignadas a AMI. Asígnalas en Usuarios.</div>`;
   body.querySelectorAll('.ami-meta-input').forEach(inp => { inp.onchange = () => guardarMeta(inp.dataset.pareja, inp.value); });
@@ -553,7 +556,7 @@ function renderPanel(cont) {
   const mu = ordenes_.filter(o => o.estadoCampo === 'mal_ubicado').length;
   const parejas = parejasActivas_;
   const totalHoy = parejas.reduce((s, p) => s + hechasHoyPorPareja(p), 0);
-  const totalMeta = parejas.reduce((s, p) => s + Number(metas_[p] || 0), 0);
+  const totalMeta = parejas.reduce((s, p) => s + metaDe(p), 0);
   const seg = n => total ? (n / total * 100).toFixed(2) : 0;
   const condoConf = condominios_.filter(o => o.estadoCampo === 'hecha').length;
   const hora = ts => ts?.toDate ? ts.toDate().toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' }) : '';
@@ -583,7 +586,7 @@ function renderPanel(cont) {
     </div>
     ${parejas.length ? `<div class="pa-parejas">
       ${parejas.map(p => {
-        const n = hechasHoyPorPareja(p), meta = Number(metas_[p] || 0);
+        const n = hechasHoyPorPareja(p), meta = metaDe(p);
         const suyas = ordenes_.filter(o => o.pareja === p);
         const porConf = suyas.filter(o => o.estadoCampo === 'hecha').length;
         const pend = suyas.filter(o => !o.estadoCampo && !o._yaCambiada && !bloqueadaLect(o));
@@ -663,7 +666,7 @@ function renderResumenTec(cont) {
     return;
   }
   const hoy = claveDiaAMI(firebase.firestore.Timestamp.now());
-  const meta = Number(metas_[pareja_] || 0);
+  const meta = metaDe(pareja_);
   const n = hechasHoyPorPareja(pareja_);
   const pendientes = ordenes_.filter(o => !o.estadoCampo && !bloqueadaLect(o)).length;
   const arrastradas = ordenes_.filter(o => esResiduo(o) && !o.estadoCampo && !bloqueadaLect(o)).length;

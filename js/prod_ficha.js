@@ -6,7 +6,7 @@
  * día por día y tabla por día.
  */
 import {
-  E, AREAS, esc, num, dec, pctTxt, cap, claveDia, metaDe, unidadDe, valorDia, agrupar, calidadDe,
+  E, AREAS, esc, num, dec, pctTxt, cap, claveDia, metaRef, metaDiaDe, unidadDe, valorDia, agrupar, calidadDe,
   serieEquipo, horarioDe, extrasDe, diasConMeta, diasDelPeriodo, marcaDia, fechaLarga, fechaCorta,
   esHoyClave, horaTxt, periodoAnteriorTxt, delPeriodoAnterior, conQuienTxt, diasEquipo, diasMinimos,
 } from './prod_datos.js';
@@ -77,7 +77,7 @@ export function pintarFicha(cuerpo, ctx) {
     return;
   }
   const esCr = E.area === 'caract';
-  const metaDia = metaDe(E.area, 'inst');
+  const metaDia = metaRef(E.area, 'inst', [f]);
   const diasTrab = f.dias.size;
   const jornadasEq = filas.reduce((s, x) => s + x.dias.size, 0);
   const promEq = k => jornadasEq ? filas.reduce((s, x) => s + x[k], 0) / jornadasEq : 0;
@@ -114,7 +114,7 @@ export function pintarFicha(cuerpo, ctx) {
     if (hor.inicio != null) imp.push({ tipo: 'info', html: `${multi ? 'Trabaja' : 'Trabajó'} de <b>${esc(horaTxt(hor.inicio))} a ${esc(horaTxt(hor.fin))}</b>${multi ? ' en promedio' : ''}${hor.ritmo ? `, ${dec(hor.ritmo)} por hora` : ''}.` });
     const cal = calidadDe(f, extrasDe(datos, nombre, porPersona));
     if (cal.p != null) {
-      const det = E.area === 'cambios' ? `${num(f.n)} realizadas y ${num(cal.visitas)} visitas sin poder cambiar`
+      const det = E.area === 'cambios' || E.area === 'ami' ? `${num(f.n)} realizadas y ${num(cal.visitas)} visitas sin poder cambiar`
         : E.area === 'caract' ? `${num(f.recs.filter(r => r.tipo === 'inst').length)} logradas y ${num(cal.sin)} sin lograr`
         : `${num(f.factibles)} factibles y ${num(f.noFactibles)} no factibles`;
       imp.push({ tipo: 'info', html: `${esc(cal.nombre)}: <b>${pctTxt(cal.p)}</b> (${det}).` });
@@ -183,7 +183,7 @@ export function pintarFicha(cuerpo, ctx) {
   const gd = cuerpo.querySelector('#pd-f-dias');
   if (gd) {
     const eq = serieEquipo(filas, E.medida);
-    const meta = metaDe(E.area, E.medida);
+    const meta = metaRef(E.area, E.medida, f.dias.size ? [f] : filas);
     columnas(gd, {
       color: a.color, meta,
       items: eq.map(s => {
@@ -212,7 +212,7 @@ function tablaFicha(f, hor) {
         return `<tr>
           <td>${esc(fechaCorta(k))}${esHoyClave(k) ? ' <span class="pd-hoy">hoy</span>' : ''}${f.conDia?.get(k)?.length ? `<div class="pd-tt-sub">con ${esc(f.conDia.get(k).join(', '))}</div>` : ''}</td>
           ${esCr ? `<td>${ok(pd.inst, metas().caractInst)}${num(pd.inst)}</td><td>${ok(pd.ret, metas().caractRet)}${num(pd.ret)}</td>`
-                 : `<td>${ok(pd.n, metaDe(E.area))}${num(pd.n)}</td>`}
+                 : `<td>${ok(pd.n, metaDiaDe(f, k, E.area))}${num(pd.n)}</td>`}
           <td>${h ? esc(horaTxt(h.primera)) : '—'}</td><td>${h ? esc(horaTxt(h.ultima)) : '—'}</td></tr>`;
       }).join('')}</tbody>
     </table>

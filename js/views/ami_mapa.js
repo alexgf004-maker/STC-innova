@@ -13,6 +13,7 @@ import { engancharHoja, mostrarPunto, PISTA } from '../hoja_mapa.js';
 import { crearBarra, senalar, simbolo } from '../barra_mapa.js';
 import { cabeza, placa, lugar, lista, accesos, aviso, estado, telefono, metros, icono } from '../ficha_mapa.js';
 import { db } from '../firebase.js';
+import { metaAmiDe, refMetasAmi } from '../metas.js';
 import { leerPadron } from '../padrones.js';
 import { suscribir, leer, tecnicosActivos } from '../vivo.js';
 import { padronAmi } from './ami_padron.js';
@@ -1145,7 +1146,7 @@ async function confirmarRealizada() {
 let meta_ = 0;
 async function cargarMeta() {
   meta_ = 0;
-  try { meta_ = Number(((await db.collection('ami_config').doc('metas').get()).data()?.parejas || {})[pareja_] || 0); } catch (e) { /* sin señal: solo dice cuántas lleva */ }
+  try { meta_ = metaAmiDe((await refMetasAmi().get()).data(), pareja_); } catch (e) { /* sin señal: solo dice cuántas lleva */ }
 }
 function pantallaListo(hecha) {
   const hoy = new Date().toDateString();

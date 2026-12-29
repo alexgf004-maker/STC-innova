@@ -16,17 +16,19 @@
  * que no salió no baja el cumplimiento.
  *
  * Metas: Cambios y Caracterización en metas_config/general (js/metas.js);
- * Factibilidades en factibilidades_config/general.meta (la de su módulo).
+ * Factibilidades en factibilidades_config/general.meta (la de su módulo); AMI en
+ * ami_config/metas (una por pareja y la general).
  */
 import { db } from '../firebase.js';
 import { toast } from '../ui.js';
-import { metas, cargarMetas, guardarMetas } from '../metas.js';
+import { metas, cargarMetas, guardarMetas, refMetasAmi, META_AMI_DEFECTO } from '../metas.js';
+import { areaVisible } from '../areas_ocultas.js';
 import { COL_CONFIG as COL_FACT_CFG, META_DEFECTO as META_FACT_DEFECTO, guardarConfig as guardarConfigFact } from '../factibilidades_comun.js';
 import { xlsxListo } from '../libs.js';
 import {
-  E, AREAS, PERIODOS, MESES, esc, num, dec, pctTxt, cap, claveDia, inicioDia, sumarDias, rangoDe, refMovida,
+  E, AREAS, areasVisibles, PERIODOS, MESES, esc, num, dec, pctTxt, cap, claveDia, inicioDia, sumarDias, rangoDe, refMovida,
   etiquetaPeriodo, periodoAnteriorTxt, delPeriodoAnterior, fechaLarga, esHoyClave, horaTxt, marcaDia, datosDe, datosTendencia,
-  periodosTendencia, metaDe, unidadDe, agrupar, serieEquipo, horarioDe, calidadDe,
+  periodosTendencia, metaRef, unidadDe, agrupar, serieEquipo, horarioDe, calidadDe,
   extrasDe, diasConMeta, conQuienTxt, diasEquipo, diasMinimos,
 } from '../prod_datos.js';
 import { columnas, lineas, anillo, sparkline } from '../prod_graficas.js';
@@ -72,7 +74,7 @@ export async function init(container, session) {
     E.periodo = localStorage.getItem('pd_periodo') || E.periodo;
     vista_ = localStorage.getItem('pd_vista') || vista_;
   } catch { /* sin almacenamiento */ }
-  if (!AREAS[E.area]) E.area = 'cambios';
+  if (!areasVisibles().includes(E.area)) E.area = 'cambios';
   if (!PERIODOS[E.periodo]) E.periodo = 'semana';
   if (!VISTAS[vista_]) vista_ = 'tecnicos';   // 'resumen' (por pareja) ya no existe
   E.ref = new Date(); detalle_ = null; busq_ = '';
@@ -89,7 +91,7 @@ export async function init(container, session) {
         </div>
       </div>
       <div class="area-tabs" id="pd-areas" style="margin-bottom:10px">
-        ${Object.entries(AREAS).map(([k, a]) => `<button class="area-tab" data-area="${k}">${esc(a.nombre)}</button>`).join('')}
+        ${areasVisibles().map(k => `<button class="area-tab" data-area="${k}">${esc(AREAS[k].nombre)}</button>`).join('')}
       </div>
       <div class="pd-vistas" id="pd-vistas" role="tablist">
         ${Object.entries(VISTAS).map(([k, t]) => `<button class="pd-vista" role="tab" data-vista="${k}">${t}</button>`).join('')}
@@ -134,7 +136,7 @@ export async function init(container, session) {
   window.addEventListener('resize', alCambiar);
   offResize_ = () => { clearTimeout(t); window.removeEventListener('resize', alCambiar); };
 
-  await Promise.all([cargarMetas(), leerMetaFact()]);
+  await Promise.all([cargarMetas(), leerMetaFact(), leerMetasAmi()]);
   refrescar();
 }
 
@@ -158,6 +160,11 @@ async function leerMetaFact() {
     const m = Number(d.exists ? d.data().meta : 0);
     E.metaFact = m > 0 ? m : META_FACT_DEFECTO;
   } catch { E.metaFact = META_FACT_DEFECTO; }
+}
+
+async function leerMetasAmi() {
+  if (!areaVisible('AMI')) return;
+  try { const d = await refMetasAmi().get(); E.metasAmi = d.exists ? d.data() : {}; } catch { /* quedan las que había */ }
 }
 
 const siguienteBloqueado = () => +rangoDe(E.periodo, refMovida(1)).ini > +inicioDia(new Date());
@@ -305,7 +312,7 @@ function equipoCabHtml(filas, a, unidadTxt, pAct, pPrev) {
     <div class="ds-pcard neutro" style="margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
         <div class="ds-pcard-lbl">Cómo va el equipo</div>
-        <div class="ds-pcard-badge">Meta ${metaDe(E.area)} por ${unidadTxt} al día</div>
+        <div class="ds-pcard-badge">Meta ${metaRef(E.area, 'inst', filas)} por ${unidadTxt} al día</div>
       </div>
       <div class="pd-hero">
         ${anillo(m ? n / m : 0, { texto: m ? pctTxt(n / m) : '—', sub: 'de la meta' })}
@@ -357,7 +364,7 @@ function pintarTecnicos(cuerpo) {
   const pAct = cumplimientoEquipo(filasEq);
   const pPrev = previo_ ? cumplimientoEquipo(agrupar(previo_, E.area, !porPar)) : null;
   const unidadEq = unidadDe(!porPar);
-  const meta = metaDe(E.area, E.medida);
+  const meta = metaRef(E.area, E.medida, filasEq);
   const que = queMedida();
   const serie = multi ? serieEquipo(filasEq, E.medida) : [];
   const conTrabajo = serie.filter(s => s.unidades);
@@ -695,10 +702,12 @@ async function excelTendencia(pers, equipo, tecs) {
 function abrirMetas() {
   document.getElementById('pd-hoja-metas')?.remove();
   const m = metas();
-  const campo = (id, titulo, sub, valor) => `
+  const conAmi = areaVisible('AMI'), gralAmi = Number(E.metasAmi.general) || 0;
+  const propias = Object.entries(E.metasAmi.parejas || {}).filter(([, n]) => Number(n) > 0).sort((x, y) => x[0].localeCompare(y[0], 'es', { numeric: true }));
+  const campo = (id, titulo, sub, valor, ej = '') => `
     <div class="form-field">
       <div class="form-label">${titulo}</div>
-      <input class="form-input" id="${id}" type="number" inputmode="numeric" min="1" max="1000" value="${valor}"/>
+      <input class="form-input" id="${id}" type="number" inputmode="numeric" min="1" max="1000" value="${valor}" placeholder="${ej}"/>
       <div style="font-size:11.5px;color:var(--text-4);margin-top:5px">${sub}</div>
     </div>`;
   const el = document.createElement('div');
@@ -717,6 +726,7 @@ function abrirMetas() {
         ${campo('pdm-inst', 'Caracterización: instalaciones', 'Instalaciones logradas por pareja al día', m.caractInst)}
         ${campo('pdm-ret', 'Caracterización: retiros', 'Retiros trabajados por pareja al día', m.caractRet)}
         ${campo('pdm-fact', 'Factibilidades', 'Cerradas por técnico al día (la misma de la pantalla de Factibilidades)', E.metaFact)}
+        ${conAmi ? campo('pdm-ami', 'AMI', `Realizadas por pareja al día, para las que no tienen meta propia. ${propias.length ? `Con meta propia: ${propias.map(([p, n]) => `${esc(p)} (${num(n)})`).join(', ')}; se` : 'La propia de cada pareja se'} cambia en Áreas, AMI, "Cambiar metas".${gralAmi ? '' : ` Vacía: aquí se compara con ${META_AMI_DEFECTO} y el técnico no ve meta.`}`, gralAmi || '', META_AMI_DEFECTO) : ''}
         <div class="form-error" id="pdm-error"></div>
         <button class="btn-primary full" id="pdm-guardar"><span id="pdm-lbl">Guardar metas</span></button>
       </div>
@@ -729,9 +739,10 @@ function abrirMetas() {
     const val = id => Math.round(Number(el.querySelector(id).value));
     const nuevas = { cambios: val('#pdm-cambios'), caractInst: val('#pdm-inst'), caractRet: val('#pdm-ret') };
     const fact = val('#pdm-fact');
+    const ami = conAmi ? val('#pdm-ami') : 0;   // vacía = 0: sin meta general
     const err = el.querySelector('#pdm-error');
     err.style.display = 'none';
-    if (![...Object.values(nuevas), fact].every(n => n >= 1 && n <= 1000)) {
+    if (![...Object.values(nuevas), fact, ...(ami === 0 ? [] : [ami])].every(n => n >= 1 && n <= 1000)) {
       err.textContent = 'Cada meta debe ser un número de 1 a 1000.'; err.style.display = 'block'; return;
     }
     const btn = el.querySelector('#pdm-guardar'), lbl = el.querySelector('#pdm-lbl');
@@ -740,6 +751,7 @@ function abrirMetas() {
       const cambio = Object.keys(nuevas).some(k => nuevas[k] !== metas()[k]);
       if (cambio) await guardarMetas(nuevas, session_?.displayName);
       if (fact !== E.metaFact) { await guardarConfigFact({ meta: fact }); E.metaFact = fact; }
+      if (conAmi && ami !== gralAmi) { await refMetasAmi().set({ general: ami }, { merge: true }); E.metasAmi = { ...E.metasAmi, general: ami }; }
       cerrar();
       toast('Metas guardadas', 'ok');
       pintar();

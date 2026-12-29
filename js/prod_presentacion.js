@@ -13,8 +13,8 @@
  * Se navega con flechas, teclado (← → Esc) o deslizando el dedo.
  */
 import {
-  E, AREAS, esc, num, dec, pctTxt, cap, refMovida, etiquetaPeriodo, fechaLarga, horaTxt, marcaDia,
-  datosDe, datosTendencia, metaDe, agrupar, serieEquipo, horarioDe, calidadDe, extrasDe, diasConMeta, conQuienTxt,
+  E, AREAS, areasVisibles, esc, num, dec, pctTxt, cap, refMovida, etiquetaPeriodo, fechaLarga, horaTxt, marcaDia,
+  datosDe, datosTendencia, metaRef, agrupar, serieEquipo, horarioDe, calidadDe, extrasDe, diasConMeta, conQuienTxt,
   diasEquipo, diasMinimos, esHoyClave, unidadDe,
 } from './prod_datos.js';
 import { metas } from './metas.js';
@@ -144,15 +144,15 @@ function conectarTeclas() {
 async function cargarPeriodo() {
   const multi = E.periodo !== 'dia';
   const res = {};
-  await Promise.all(Object.keys(AREAS).map(async area => {
+  await Promise.all(areasVisibles().map(async area => {
     const [d, prev] = await Promise.all([
       datosDe(area, E.periodo, E.ref),
       multi ? datosDe(area, E.periodo, refMovida(-1)).catch(() => null) : null,
     ]);
     res[area] = conArea(area, () => resumenArea(area, d, prev));
   }));
-  // En el orden de siempre (Cambios, Caracterización, Factibilidades), no en el que llegaron
-  return Object.fromEntries(Object.keys(AREAS).map(a => [a, res[a]]));
+  // En el orden de siempre (Cambios, Caracterización, Factibilidades, AMI), no en el que llegaron
+  return Object.fromEntries(areasVisibles().map(a => [a, res[a]]));
 }
 
 async function cargarTendencias(areas) {
@@ -328,7 +328,7 @@ function diaPorDia(lienzo, r, sujeto) {
   const a = AREAS[r.area];
   const H = window.innerWidth >= 900 ? 300 : 220;
   const una = (el, serie, medida) => {
-    const meta = metaDe(r.area, medida);
+    const meta = metaRef(r.area, medida, sujeto ? [sujeto] : r.eqFilas);
     columnas(el, {
       color: a.color, meta, H,
       items: serie.map(s => {
@@ -399,7 +399,7 @@ function paginasEquipo(areas) {
           <div class="pp-big">${esc(totalTxt(r))}</div>
           ${r.area !== 'caract' && r.tot.m ? `<div>${r.tot.n >= r.tot.m ? `${num(r.tot.n - r.tot.m)} arriba de la meta` : `${r.serie.some(x => esHoyClave(x.clave)) ? 'Faltan' : 'Faltaron'} ${num(r.tot.m - r.tot.n)} para la meta`}</div>` : ''}
           ${dP != null ? `<div>${flecha(dP)} contra ${periodoAnterior()} (${pctTxt(r.pPrev)})</div>` : ''}
-          <div class="pp-tenue">Meta: ${r.area === 'caract' ? `${metas().caractInst} instalaciones y ${metas().caractRet} retiros` : `${metaDe(r.area)} ${esc(a.que)}`} por ${unidadDe(!r.porPar)} al día</div>
+          <div class="pp-tenue">Meta: ${r.area === 'caract' ? `${metas().caractInst} instalaciones y ${metas().caractRet} retiros` : `${metaRef(r.area, 'inst', r.eqFilas)} ${esc(a.que)}`} por ${unidadDe(!r.porPar)} al día</div>
         </div>
       </div>
       ${frases(imp)}` });
@@ -426,7 +426,7 @@ function paginasEquipo(areas) {
     if (E.periodo !== 'dia') {
       // Hoy (en curso) no cuenta para "llegó a la meta"
       const con = r.serie.filter(s => s.unidades && !esHoyClave(s.clave));
-      const meta = metaDe(r.area, 'inst');
+      const meta = metaRef(r.area, 'inst', r.eqFilas);
       const llego = con.filter(s => s.prom >= meta).length;
       const mejor = con.slice().sort((x, y) => y.prom - x.prom)[0];
       pags.push({ ...base, titulo: 'Día por día', html: `
@@ -513,7 +513,7 @@ function paginasTecnico(nombre, areas) {
     if (!x.regular) imp.push({ tipo: 'mal', html: `Fue <b>${f.dias.size} de los ${r.diasEq} días</b> que se trabajó, así que su % no se compara con el resto.` });
     imp.push(esCr
       ? { tipo: (x.conMeta + x.conMetaRet) >= f.dias.size ? 'ok' : 'mal', html: `Cumplió la meta de instalaciones <b>${x.conMeta} de ${f.dias.size}</b> días y la de retiros <b>${x.conMetaRet} de ${f.dias.size}</b>.` }
-      : { tipo: x.conMeta * 2 >= f.dias.size ? 'ok' : 'mal', html: `Cumplió la meta (${metaDe(r.area)} al día) <b>${x.conMeta} de ${f.dias.size}</b> día${f.dias.size === 1 ? '' : 's'}.` });
+      : { tipo: x.conMeta * 2 >= f.dias.size ? 'ok' : 'mal', html: `Cumplió la meta (${metaRef(r.area, 'inst', [f])} al día) <b>${x.conMeta} de ${f.dias.size}</b> día${f.dias.size === 1 ? '' : 's'}.` });
     imp.push(esCr
       ? { tipo: 'info', html: `Al día: <b>${dec(prom('inst'))} instalaciones y ${dec(prom('ret'))} retiros</b>; el equipo, ${dec(promEq('inst'))} y ${dec(promEq('ret'))}.` }
       : { tipo: 'info', html: `Hizo <b>${dec(prom('n'))} al día</b>; el promedio del equipo es ${dec(promEq('n'))}.` });
@@ -535,7 +535,7 @@ function paginasTecnico(nombre, areas) {
       pintar: l => diaPorDia(l, r, f) });
     // 3. Calidad y horario
     const cal = x.cal;
-    const det = r.area === 'cambios' ? `${num(f.n)} realizadas y ${num(cal.visitas)} visitas sin poder cambiar`
+    const det = r.area === 'cambios' || r.area === 'ami' ? `${num(f.n)} realizadas y ${num(cal.visitas)} visitas sin poder cambiar`
       : esCr ? `${num(f.recs.filter(q => q.tipo === 'inst').length)} logradas y ${num(cal.sin)} sin lograr`
       : `${num(f.factibles)} factibles y ${num(f.noFactibles)} no factibles`;
     const calEq = r.comparables.filter(y => y.cal.p != null);

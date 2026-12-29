@@ -32,6 +32,13 @@ const svg = (d, n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 
 const NOVEDADES = [
   {
+    id: '2026-12-29',
+    puntos: [
+      { para: ['AMI'], ico: 'listo', t: 'Revisión del vehículo', s: 'Se llena antes de salir, una por pareja, y firman los dos desde su teléfono. Órdenes y Mapa se abren al terminarla.' },
+      { para: 'oficina', ico: 'listo', t: 'AMI en Productividad y Revisiones', s: 'Ves su avance contra la meta de cada pareja y la revisión diaria de sus vehículos.' },
+    ],
+  },
+  {
     id: '2026-12-28',
     puntos: [
       { para: 'oficina', ico: 'listo', t: 'Volvió AMI', s: 'Está en Áreas, Usuarios y Bodega. La ruta del día se carga en los tres puntos de su Panel.' },
