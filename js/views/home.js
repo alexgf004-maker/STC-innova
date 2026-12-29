@@ -454,7 +454,7 @@ async function cargarDatosTecnico(session, area, destino, tb) {
     // Mismo listener que los paneles y mapas (js/vivo.js): abrir el inicio
     // varias veces al día ya no vuelve a leer todas las órdenes de la pareja.
     const ordenes = campo === 'pareja'
-      ? await leer(`${col}|${destino}`, () => db.collection(col).where('pareja', '==', destino))
+      ? (await leer(`${col}|${destino}`, () => db.collection(col).where('pareja', '==', destino))).filter(o => !o.archivada)
       : (await db.collection(col).where(campo, '==', destino).get()).docs.map(d => ({ id: d.id, ...d.data() }));
 
     // Caracterización lleva instalaciones Y retiros: cargar también los retiros
@@ -802,9 +802,9 @@ async function cargarRevisiones() {
   // de ahí (sin lecturas); si no, una consulta filtrada con tope.
   const res = await Promise.all(REVISION.map(r => {
     const enVivo = actual(`${r.col}|*`);
-    if (enVivo) return Promise.resolve({ ...r, n: enVivo.filter(o => o[r.campo] === r.valor).length });
-    return db.collection(r.col).where(r.campo, '==', r.valor).limit(TOPE_REVISION).get()
-      .then(snap => ({ ...r, n: snap.size }))
+    if (enVivo) return Promise.resolve({ ...r, n: enVivo.filter(o => o[r.campo] === r.valor && !o.archivada).length });
+    return db.collection(r.col).where(r.campo, '==', r.valor).limit(r.area === 'AMI' ? 1000 : TOPE_REVISION).get()
+      .then(snap => ({ ...r, n: snap.docs.filter(d => !d.data().archivada).length }))
       .catch(err => { console.warn('[home] revisión', r.col, err.message); return { ...r, n: null }; });
   }));
   // Devoluciones de material esperando aprobación en bodega

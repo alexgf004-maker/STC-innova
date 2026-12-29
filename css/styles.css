@@ -5144,6 +5144,7 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .cp-ops { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .cp-ops button { min-height: 42px; padding: 0 16px; border-radius: 13px; border: 1px solid var(--border-md); background: rgba(var(--w),.045); color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .cp-ops button.on { border-color: var(--tema-acento); background: color-mix(in srgb, var(--tema-acento) 16%, transparent); color: var(--text); }
+.cp-filas .cm-btn { flex: none; }
 /* AMI: quitar arrastradas viejas */
 .qa-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
 .qa-cab button { min-height: 40px; padding: 0 4px; border: none; background: none; color: var(--tema-acento); font: inherit; font-weight: 600; cursor: pointer; }

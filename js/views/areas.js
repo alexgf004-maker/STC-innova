@@ -148,8 +148,8 @@ async function cargarDatos(disponibles) {
       const r = POR_REVISAR[a.id];
       if (!r) return Promise.resolve(null);
       const enVivo = actual(`${r.col}|*`);
-      if (enVivo) return Promise.resolve(enVivo.filter(o => o[r.campo] === r.valor).length);
-      return db.collection(r.col).where(r.campo, '==', r.valor).limit(300).get().then(s => s.size).catch(() => null);
+      if (enVivo) return Promise.resolve(enVivo.filter(o => o[r.campo] === r.valor && !o.archivada).length);
+      return db.collection(r.col).where(r.campo, '==', r.valor).limit(a.id === 'ami' ? 1000 : 300).get().then(s => s.docs.filter(d => !d.data().archivada).length).catch(() => null);
     })),
   ]);
   if (!document.querySelector('.ar-grid')) return;   // ya salió de Áreas

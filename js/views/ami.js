@@ -21,7 +21,7 @@
 import { db } from '../firebase.js';
 import { metaAmiDe, refMetasAmi } from '../metas.js';
 import { leer, suscribir, tecnicosActivos } from '../vivo.js';
-import { padronAmi } from './ami_padron.js';
+import { padronAmi, visibleAmi, enPadronAmi } from './ami_padron.js';
 import { toast, escapeHtml } from '../ui.js';
 import { abrirHoja, cerrarHoja, CHECK_HOJA } from '../hoja.js';
 import { devolverAPendiente, puedeDevolverse } from './ami_devolver.js';
@@ -243,8 +243,11 @@ async function repartirOrdenes(todas) {
   separar(todas, padron || new Set());
   if (!padron) pide.then(p => { if (p.size && mia === vista_) { separar(todas, p); repintarEnVivo(mia); } });
 }
-function separar(todas, padron) {
-  todas.forEach(o => { o._yaCambiada = padron.has(String(o.nc ?? '').trim()); });
+let ocultas_ = [];   // archivadas (solo oficina): Excel del día y "Órdenes ocultas"
+function separar(traidas, padron) {
+  const todas = traidas.filter(visibleAmi);
+  ocultas_ = esAdmin_ ? traidas.filter(o => !visibleAmi(o)) : [];
+  todas.forEach(o => { o._yaCambiada = enPadronAmi(o, padron); });
   const lista = esAdmin_ ? todas : todas.filter(o => !o._yaCambiada);
   // Los condominios son una campaña de semanas con su propia vista: no se
   // mezclan con la ruta diaria (avance del día, listas, arrastradas).
@@ -270,6 +273,7 @@ function renderShell() {
         ${accionA('ami-a-ruta', ICO_A.subir, 'Cargar ruta del día', 'Excel con NC, nombre, dirección y coordenadas')}
         ${accionA('ami-a-condo', ICO_A.edif, 'Cargar condominio', 'Excel de un edificio, aparte de la ruta')}
         ${accionA('ami-a-hist', ICO_A.reloj, 'Cargar historial', 'Trabajos anteriores y padrón de ya cambiados')}
+        ${accionA('ami-a-ocultas', ICO_A.reloj, 'Órdenes ocultas', 'Ver las que ocultaste y volver a mostrarlas')}
         <div class="cm-acc-sep">Ajustes</div>
         ${accionA('ami-a-metas', ICO_A.check, 'Metas por pareja', 'Cuántos cambios debe hacer cada una al día')}
         ${accionA('ami-a-motivos', ICO_A.lista, 'Motivos de visita', 'La lista que ven los técnicos')}
@@ -291,6 +295,7 @@ function renderShell() {
   container_.querySelector('#ami-a-ruta').onclick = () => { cerrarH('ami-sheet-acciones'); elegirExcel(importarRuta); };
   container_.querySelector('#ami-a-condo').onclick = () => { cerrarH('ami-sheet-acciones'); elegirExcel(importarCondominio); };
   container_.querySelector('#ami-a-hist').onclick = () => { cerrarH('ami-sheet-acciones'); elegirExcel(importarHistorial); };
+  container_.querySelector('#ami-a-ocultas').onclick = () => { cerrarH('ami-sheet-acciones'); abrirOcultas(); };
   container_.querySelector('#ami-a-metas').onclick = () => { cerrarH('ami-sheet-acciones'); abrirMetas(); };
   container_.querySelector('#ami-a-motivos').onclick = () => { cerrarH('ami-sheet-acciones'); abrirEditorMotivos('AMI', 'Motivos de visita de AMI'); };
   container_.querySelector('#ami-a-excel').onclick = () => { cerrarH('ami-sheet-acciones'); abrirExportarDia(); };
@@ -1114,86 +1119,166 @@ async function importarRuta(file, otro) {
     }
     if (!porHoja.length) throw new Error(vistos.size ? 'No encontré órdenes con NC.' : 'No encontré la columna NC o Contrato, o no trae órdenes.');
 
-    // Traer las órdenes existentes para saber cuáles ya están (por NC)
+    // Lo que ya hay en AMI (sin las ocultas)
     const snap = await db.collection(COLECCION).get();
+    const activas = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(visibleAmi);
     const existentesPorNC = new Map();
-    snap.docs.forEach(d => { const nc = String(d.data().nc ?? '').trim(); if (nc) existentesPorNC.set(nc, { id: d.id, ...d.data() }); });
-    if (!v.abierta) return;
-
-    const nuevos = registros.filter(r => !existentesPorNC.has(r.nc));
-    const actualizar = registros.filter(r => existentesPorNC.has(r.nc));
-    const una = (k, a, b) => (k === 1 ? a : b);
-    const trabajadas = actualizar.filter(r => ['hecha', 'aprobada', 'ya_cambiado'].includes(existentesPorNC.get(r.nc).estadoCampo)).map(r => r.nc);
-    const bloqueadas = registros.filter(r => enLectura(r.fechaLectura)).map(r => r.nc);
-    const sinMedidor = registros.filter(r => !r.datos.medidor && !existentesPorNC.get(r.nc)?.medidor).map(r => r.nc);
+    activas.forEach(o => { const nc = String(o.nc ?? '').trim(); if (nc) existentesPorNC.set(nc, o); });
     let padron = new Set();
     try { padron = await padronAmi(true); } catch {}
-    const enPadron = nuevos.filter(r => padron.has(r.nc)).map(r => r.nc);
     if (!v.abierta) return;
-    const sinPunto = nuevos.filter(r => !puntoDe(r.latitud, r.longitud)).map(r => r.nc);
-    const refs = nuevos.map(() => db.collection(COLECCION).doc());   // fijas: si hay que reintentar no se duplican
+    const col = db.collection(COLECCION);
+    const refs = new Map(registros.map(r => [r.nc, col.doc()]));   // fijas: si hay que reintentar no se duplican
+    const lote = col.doc().id;                                       // para volver a mostrar juntas las que se ocultan
+    const una = (k, a, b) => (k === 1 ? a : b);
+    const TERMINADAS = ['hecha', 'aprobada', 'ya_cambiado', 'mal_ubicado', 'visita'];
+    const ultima = o => Math.max(0, ...[o.fechaHecha, o.fechaVisita, o.yaCambiadoEn, o.malUbicadoEn].map(x => aFecha(x)?.getTime() || 0));
 
     // Para qué fecha es la ruta (permite cargar hoy una ruta del sábado sin
     // que se marque como arrastrada). Por defecto: mañana. 'sin' = listado de
     // pendientes que no es de un solo día: sin fechaRuta, nunca sale arrastrada.
     const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return claveDiaAMI(d); };
-    let clave = dia(1);
+    let clave = dia(1), modo = 'agregar', condos = 'dejar';
     const fecha = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clave); return m ? new Date(+m[1], +m[2] - 1, +m[3], 6, 0, 0) : null; };
-    const textoBoton = () => { const d = fecha(); return !nuevos.length ? `Actualizar ${actualizar.length}` : clave === 'sin' ? `Cargar ${nuevos.length} sin día fijo` : !d ? 'Elige el día' : `Cargar para el ${d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'short' })}`; };
-    v.mostrar({
-      arriba: !nuevos.length ? '' : `<div class="cp-campo"><b>¿De qué día es esta ruta?</b>
-        <div class="cp-ops"><button type="button" data-dia="${dia(0)}">Hoy</button><button type="button" data-dia="${dia(1)}">Mañana</button><button type="button" data-dia="sin">Sin día fijo</button></div>
-        <input class="form-input" type="date" aria-label="Día de la ruta" value="${clave}"/><small></small></div>`,
-      total: nuevos.length,
-      unidad: una(nuevos.length, 'orden nueva', 'órdenes nuevas'),
-      sub: nuevos.length ? 'Entran sin pareja: se asignan en el mapa' : 'Todas las del archivo ya estaban en AMI',
-      puntos: nuevos.map(r => puntoDe(r.latitud, r.longitud, enLectura(r.fechaLectura) ? '#94a3b8' : '#22c55e')).filter(Boolean),
-      leyenda: [['#22c55e', 'Nuevas'], ...(nuevos.some(r => enLectura(r.fechaLectura)) ? [['#94a3b8', 'En lectura hoy']] : [])],
-      filas: [
-        ...(porHoja.length > 1 ? porHoja.map(([h, n]) => ({ n, txt: `De la hoja "${h}"` })) : []),
-        actualizar.length && { n: actualizar.length, txt: 'Ya estaban: se actualizan sus datos', sub: 'Conservan su día de ruta, estado y pareja', color: '#60a5fa' },
-        bloqueadas.length && { n: bloqueadas.length, txt: 'Bloqueadas hoy por lectura' },
-      ].filter(Boolean),
-      revisar: [
-        { n: trabajadas.length, txt: una(trabajadas.length, 'ya está trabajada: no vuelve a salir pendiente', 'ya están trabajadas: no vuelven a salir pendientes'), lista: trabajadas },
-        { n: sinPunto.length, txt: una(sinPunto.length, 'nueva sin coordenadas: no sale en el mapa', 'nuevas sin coordenadas: no salen en el mapa'), lista: sinPunto },
-        { n: enPadron.length, txt: una(enPadron.length, 'nueva está en "ya cambiados": no le sale al técnico', 'nuevas están en "ya cambiados": no les salen a los técnicos'), lista: enPadron },
-        { n: sinMedidor.length, txt: 'sin número de medidor', lista: sinMedidor },
-        { n: sinFecha.length, txt: 'sin fecha de lectura válida: no se bloquean', lista: sinFecha },
-        { n: conLectura ? 0 : 1, sinNumero: true, txt: 'El archivo no trae fecha de lectura: ninguna se bloquea por lectura' },
-        { n: repetidos.length, txt: una(repetidos.length, 'NC repetido en el archivo: se carga una vez', 'NC repetidos en el archivo: se cargan una vez'), lista: repetidos },
-      ],
-      alPintar: ({ cuerpo, boton }) => {
-        const inp = cuerpo.querySelector('input[type="date"]'), ops = cuerpo.querySelectorAll('[data-dia]');
-        const pintar = () => {
-          ops.forEach(b => { b.classList.toggle('on', b.dataset.dia === clave); b.setAttribute('aria-pressed', b.dataset.dia === clave); });
-          if (inp) { inp.hidden = clave === 'sin'; cuerpo.querySelector('.cp-campo small').textContent = clave === 'sin' ? 'Para un listado de pendientes que se trabaja en varios días: no salen como arrastradas.' : 'Lo que no se haga ese día sale después como arrastrado.'; }
-          boton(textoBoton(), !nuevos.length || clave === 'sin' || !!fecha());
-        };
-        ops.forEach(b => { b.onclick = () => { clave = b.dataset.dia; if (clave !== 'sin') inp.value = clave; pintar(); }; });
-        if (inp) inp.oninput = () => { clave = inp.value; pintar(); };
-        pintar();
-      },
-      boton: textoBoton(),
-      alCargar: async avance => {
-        const ahora = firebase.firestore.Timestamp.now();
-        const f = fecha();
-        const deDia = clave === 'sin' || !f ? { fechaRuta: null, sinDia: true } : { fechaRuta: firebase.firestore.Timestamp.fromDate(f) };
-        await guardarLotes(db, [
-          ...nuevos.map((r, k) => b => b.set(refs[k], {
-            nombre: '', cliente: '', direccion: '', ds: '', medidor: '', latitud: '', longitud: '',
-            ...r.datos, nc: r.nc, pareja: null, estadoCampo: null, ...deDia, importadaEn: ahora,
-          })),
-          // Existentes (conservando fechaRuta y estado). Solo lo que trae el
-          // archivo: una columna que no viene (por ejemplo DS en el Excel de
-          // clientes con fecha de lectura) no borra el dato.
-          ...actualizar.filter(r => Object.keys(r.datos).length).map(r => b => b.update(db.collection(COLECCION).doc(existentesPorNC.get(r.nc).id), r.datos)),
-        ], avance);
-        toast(`Ruta cargada: ${nuevos.length} nuevas, ${actualizar.length} actualizadas`, 'ok');
-        await despuesDeCargar();
-      },
-    });
+
+    // Qué pasa con cada orden. 'solo': queda únicamente este listado. Lo que
+    // estaba trabajado hace más de 15 días se oculta y entra otra vez como
+    // pendiente; lo trabajado hace poco es de ahora y no se deshace.
+    const planear = () => {
+      const solo = modo === 'solo', p = { crear: [], otraVez: [], siguen: [], recientes: [], ocultar: [] };
+      registros.forEach(r => {
+        const o = existentesPorNC.get(r.nc), condo = o?.tipoSitio === 'condominio';
+        if (!o) p.crear.push(r);
+        else if (!solo) p.siguen.push(r);
+        else if (condo && condos === 'ocultar') p.otraVez.push(r);
+        else if (!TERMINADAS.includes(o.estadoCampo)) p.siguen.push(r);
+        else if (Date.now() - ultima(o) < 15 * 86400000) p.recientes.push(r);
+        else p.otraVez.push(r);
+      });
+      if (solo) {
+        const quedan = new Set([...p.siguen, ...p.recientes].map(r => existentesPorNC.get(r.nc).id));
+        p.ocultar = activas.filter(o => !quedan.has(o.id) && (o.tipoSitio !== 'condominio' || condos === 'ocultar' || p.otraVez.some(r => existentesPorNC.get(r.nc).id === o.id)));
+      }
+      return p;
+    };
+
+    const pintar = () => {
+      const p = planear(), solo = modo === 'solo', entran = [...p.crear, ...p.otraVez];
+      const nc = l => l.map(r => r.nc);
+      const total = solo ? entran.length + p.siguen.length : p.crear.length;
+      const conDia = entran.length > 0;
+      const trabajadas = solo ? [] : p.siguen.filter(r => ['hecha', 'aprobada', 'ya_cambiado'].includes(existentesPorNC.get(r.nc).estadoCampo));
+      const enPadron = solo ? [] : p.crear.filter(r => padron.has(r.nc));
+      const sinPunto = entran.filter(r => !puntoDe(r.latitud, r.longitud)), sinMedidor = registros.filter(r => !r.datos.medidor && !existentesPorNC.get(r.nc)?.medidor);
+      const bloqueadas = registros.filter(r => enLectura(r.fechaLectura));
+      const ids = new Set(p.otraVez.map(r => existentesPorNC.get(r.nc).id)), otras = p.ocultar.filter(o => !ids.has(o.id));
+      const porConf = otras.filter(o => o.estadoCampo === 'hecha').length, hayCondos = activas.some(o => o.tipoSitio === 'condominio');
+      const textoBoton = () => { const d = fecha(); return conDia && clave !== 'sin' && !d ? 'Elige el día' : solo ? `Dejar solo ${una(total, 'esta orden', `estas ${total}`)}` : !conDia ? `Actualizar ${p.siguen.length}` : clave === 'sin' ? `Cargar ${total} sin día fijo` : `Cargar para el ${d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'short' })}`; };
+      v.mostrar({
+        arriba: `${activas.length ? `<div class="cp-modo" role="group" aria-label="Qué hacer con las que ya están">
+            <button type="button" class="${solo ? '' : 'on'}" aria-pressed="${!solo}" data-modo="agregar">Agregar</button>
+            <button type="button" class="${solo ? 'on' : ''}" aria-pressed="${solo}" data-modo="solo">Dejar solo este listado</button></div>` : ''}
+          ${conDia ? `<div class="cp-campo"><b>¿De qué día es esta ruta?</b>
+          <div class="cp-ops"><button type="button" data-dia="${dia(0)}">Hoy</button><button type="button" data-dia="${dia(1)}">Mañana</button><button type="button" data-dia="sin">Sin día fijo</button></div>
+          <input class="form-input" type="date" aria-label="Día de la ruta" value="${clave === 'sin' ? dia(1) : escA(clave)}"/><small></small></div>` : ''}
+          ${solo && hayCondos ? `<div class="cp-campo"><b>¿Y los condominios?</b><div class="cp-ops" style="margin:0">
+            <button type="button" class="${condos === 'dejar' ? 'on' : ''}" aria-pressed="${condos === 'dejar'}" data-condos="dejar">Dejarlos</button>
+            <button type="button" class="${condos === 'ocultar' ? 'on' : ''}" aria-pressed="${condos === 'ocultar'}" data-condos="ocultar">Ocultarlos también</button></div></div>` : ''}`,
+        total,
+        unidad: solo ? una(total, 'orden pendiente', 'órdenes pendientes') : una(total, 'orden nueva', 'órdenes nuevas'),
+        sub: solo ? 'Es lo único que queda en la ruta de AMI' : total ? 'Entran sin pareja: se asignan en el mapa' : 'Todas las del archivo ya estaban en AMI',
+        puntos: (solo ? [...entran, ...p.siguen] : entran).map(r => puntoDe(r.latitud, r.longitud, enLectura(r.fechaLectura) ? '#94a3b8' : '#22c55e')).filter(Boolean),
+        leyenda: [['#22c55e', solo ? 'Pendientes' : 'Nuevas'], ...(bloqueadas.length ? [['#94a3b8', 'En lectura hoy']] : [])],
+        filas: [
+          ...(porHoja.length > 1 && !solo ? porHoja.map(([h, n]) => ({ n, txt: `De la hoja "${h}"` })) : []),
+          solo && p.crear.length && { n: p.crear.length, txt: 'Nuevas', sub: 'No estaban en AMI. Entran sin pareja', color: '#22c55e' },
+          p.otraVez.length && { n: p.otraVez.length, txt: 'Ya se habían trabajado: vuelven a pendientes', sub: 'Entran sin pareja. Lo que se hizo antes queda guardado', color: '#f59e0b' },
+          p.siguen.length && { n: p.siguen.length, txt: solo ? 'Ya estaban pendientes: se quedan' : 'Ya estaban: se actualizan sus datos', sub: solo ? 'Conservan su pareja' : 'Conservan su día de ruta, estado y pareja', color: '#60a5fa' },
+          p.recientes.length && { n: p.recientes.length, txt: 'Trabajadas hace poco: no se tocan', sub: 'Se marcaron en los últimos 15 días' },
+          otras.length && { n: otras.length, txt: 'Se ocultan', sub: 'No se borran: puedes volver a mostrarlas en Acciones', color: '#f87171' },
+          bloqueadas.length && { n: bloqueadas.length, txt: 'Bloqueadas hoy por lectura' },
+        ].filter(Boolean),
+        revisar: [
+          { n: porConf, txt: `de las que se ocultan ${una(porConf, 'está hecha y sin confirmar', 'están hechas y sin confirmar')}` },
+          { n: trabajadas.length, txt: una(trabajadas.length, 'ya está trabajada: no vuelve a salir pendiente. Para que salga, usa "Dejar solo este listado"', 'ya están trabajadas: no vuelven a salir pendientes. Para que salgan, usa "Dejar solo este listado"'), lista: nc(trabajadas) },
+          { n: sinPunto.length, txt: una(sinPunto.length, 'sin coordenadas: no sale en el mapa', 'sin coordenadas: no salen en el mapa'), lista: nc(sinPunto) },
+          { n: enPadron.length, txt: una(enPadron.length, 'nueva está en "ya cambiados": no le sale al técnico', 'nuevas están en "ya cambiados": no les salen a los técnicos'), lista: nc(enPadron) },
+          { n: sinMedidor.length, txt: 'sin número de medidor', lista: nc(sinMedidor) },
+          { n: sinFecha.length, txt: 'sin fecha de lectura válida: no se bloquean', lista: sinFecha },
+          { n: conLectura ? 0 : 1, sinNumero: true, txt: 'El archivo no trae fecha de lectura: ninguna se bloquea por lectura' },
+          { n: repetidos.length, txt: una(repetidos.length, 'NC repetido en el archivo: se carga una vez', 'NC repetidos en el archivo: se cargan una vez'), lista: repetidos },
+        ],
+        alPintar: ({ cuerpo, boton }) => {
+          const inp = cuerpo.querySelector('input[type="date"]'), ops = cuerpo.querySelectorAll('[data-dia]');
+          const marcar = () => {
+            ops.forEach(b => { b.classList.toggle('on', b.dataset.dia === clave); b.setAttribute('aria-pressed', b.dataset.dia === clave); });
+            if (inp) { inp.hidden = clave === 'sin'; cuerpo.querySelector('.cp-campo small').textContent = clave === 'sin' ? 'Para un listado de pendientes que se trabaja en varios días: no salen como arrastradas.' : 'Lo que no se haga ese día sale después como arrastrado.'; }
+            boton(textoBoton(), !conDia || clave === 'sin' || !!fecha());
+          };
+          ops.forEach(b => { b.onclick = () => { clave = b.dataset.dia; if (clave !== 'sin') inp.value = clave; marcar(); }; });
+          if (inp) inp.oninput = () => { clave = inp.value; marcar(); };
+          cuerpo.querySelectorAll('[data-modo]').forEach(b => { b.onclick = () => { if (modo === b.dataset.modo) return; modo = b.dataset.modo; if (modo === 'solo') clave = 'sin'; pintar(); }; });
+          cuerpo.querySelectorAll('[data-condos]').forEach(b => { b.onclick = () => { condos = b.dataset.condos; pintar(); }; });
+          marcar();
+        },
+        boton: textoBoton(),
+        alCargar: async avance => {
+          const ahora = firebase.firestore.Timestamp.now(), f = fecha();
+          const deDia = clave === 'sin' || !f ? { fechaRuta: null, sinDia: true } : { fechaRuta: firebase.firestore.Timestamp.fromDate(f) };
+          await guardarLotes(db, [
+            ...entran.map(r => b => b.set(refs.get(r.nc), {
+              nombre: '', cliente: '', direccion: '', ds: '', medidor: '', latitud: '', longitud: '',
+              ...r.datos, nc: r.nc, pareja: null, estadoCampo: null, ...deDia, importadaEn: ahora, ...(solo ? { sinPadron: true } : {}),
+            })),
+            // Las que ya estaban conservan estado y pareja. Solo se escribe lo que
+            // trae el archivo: una columna que no viene no borra el dato. Con "solo
+            // este listado" las pendientes viejas dejan de ser arrastradas.
+            ...p.siguen.map(r => {
+              const o = existentesPorNC.get(r.nc), upd = { ...r.datos };
+              if (solo) { upd.sinPadron = true; if (o.tipoSitio !== 'condominio' && clave === 'sin') Object.assign(upd, deDia); }
+              return Object.keys(upd).length ? b => b.update(col.doc(o.id), upd) : null;
+            }).filter(Boolean),
+            ...p.ocultar.map(o => b => b.update(col.doc(o.id), { archivada: true, archivadaEn: ahora, archivadaPor: session_.displayName, archivadaLote: lote })),
+          ], avance);
+          toast(solo ? `AMI quedó con ${total} pendientes · ${p.ocultar.length} ocultas` : `Ruta cargada: ${p.crear.length} nuevas, ${p.siguen.length} actualizadas`, 'ok', 5000);
+          await despuesDeCargar();
+        },
+      });
+    };
+    pintar();
   } catch (err) { v.error(err.message); }
+}
+
+// ── Órdenes ocultas: volver a mostrarlas, por tandas ──
+function abrirOcultas() {
+  const ID = 'hoja-ocultas', una = (k, a, b) => (k === 1 ? a : b);
+  const tandas = new Map();
+  ocultas_.forEach(o => { const k = o.archivadaLote || 'x'; (tandas.get(k) || tandas.set(k, []).get(k)).push(o); });
+  const lista = [...tandas.values()].sort((a, b) => (aFecha(b[0].archivadaEn) || 0) - (aFecha(a[0].archivadaEn) || 0));
+  const sh = abrirHoja(ID, {
+    etiqueta: 'AMI', titulo: 'Órdenes ocultas', sub: 'No salen en listas ni en el mapa. Lo hecho sigue en los reportes',
+    cuerpo: lista.length ? `<div class="cp-filas">${lista.map((t, i) => {
+      const hechas = t.filter(o => o.estadoCampo === 'hecha' || o.estadoCampo === 'aprobada').length;
+      return `<div><b>${t.length}</b><div style="flex:1;min-width:0"><span>Ocultas el ${escA(txtFechaHora(t[0].archivadaEn) || '—')}</span><small>${escA([t[0].archivadaPor, `${hechas} ${una(hechas, 'realizada', 'realizadas')}`].filter(Boolean).join(' · '))}</small></div>
+        <button type="button" class="cm-btn" data-tanda="${i}">Mostrar</button></div>`; }).join('')}</div>`
+      : '<p class="hj-ayuda" style="padding:18px 0">No hay órdenes ocultas.</p>',
+    pie: '<button type="button" class="hj-btn dos" data-cerrar>Cerrar</button>',
+  });
+  sh.querySelectorAll('[data-tanda]').forEach(b => { b.onclick = async () => {
+    // Si el NC ya está otra vez en la ruta, la vieja sigue oculta: saldría doble
+    const hay = new Set([...ordenes_, ...condominios_].map(o => String(o.nc ?? '').trim()));
+    const t = lista[+b.dataset.tanda], van = t.filter(o => !hay.has(String(o.nc ?? '').trim())), no = t.length - van.length;
+    if (!van.length) { toast('Todas esas ya están otra vez en la ruta', 'warn'); return; }
+    if (!confirm(`¿Volver a mostrar ${van.length} ${una(van.length, 'orden', 'órdenes')}?${no ? `\n\n${no} ${una(no, 'sigue oculta', 'siguen ocultas')} porque su NC ya está otra vez en la ruta.` : ''}`)) return;
+    b.disabled = true; b.textContent = 'Un momento…';
+    try {
+      if (!navigator.onLine) throw new Error('no hay internet');
+      await guardarLotes(db, van.map(o => x => x.update(db.collection(COLECCION).doc(o.id), { archivada: false })));
+      cerrarHoja(ID);
+      toast(`${van.length} ${una(van.length, 'orden visible', 'órdenes visibles')} otra vez`, 'ok');
+      await despuesDeCargar();
+    } catch (err) { b.disabled = false; b.textContent = 'Mostrar'; toast('No se pudo: ' + err.message, 'error'); }
+  }; });
 }
 
 // Con lo recién cargado: Panel al día y aviso al mapa
@@ -1313,7 +1398,7 @@ async function importarCondominio(file, otro) {
     // Lo que ya existe en AMI (por NC) para no duplicar
     const snap = await db.collection(COLECCION).get();
     const existentesPorNC = new Map();
-    snap.docs.forEach(d => { const nc = String(d.data().nc ?? '').trim(); if (nc) existentesPorNC.set(nc, { id: d.id, ...d.data() }); });
+    snap.docs.forEach(d => { const nc = String(d.data().nc ?? '').trim(); if (nc && visibleAmi(d.data())) existentesPorNC.set(nc, { id: d.id, ...d.data() }); });
     if (!v.abierta) return;
 
     // Edificio sugerido a partir del nombre del archivo: "Torre_A_clientes.xlsx" -> "Torre A"
@@ -1432,7 +1517,7 @@ function eventosDelDia(o, dia) {
 }
 
 function datosDelDia(dia) {
-  const todas = [...ordenes_, ...condominios_];
+  const todas = [...ordenes_, ...condominios_, ...ocultas_];
   const trabajo = [];
   todas.forEach(o => { const ev = eventosDelDia(o, dia); if (ev.length) trabajo.push({ o, ev }); });
   trabajo.sort((a, b) => (aFecha(a.ev[0].ts) || 0) - (aFecha(b.ev[0].ts) || 0));
@@ -1639,6 +1724,7 @@ async function importarHistorial(file, otro) {
         await guardarLotes(db, [
           ...registros.map((r, k) => b => b.set(refs[k], { ...r, cargadoEn: ahora })),
           ...listaNC.map(nc => b => b.set(db.collection('ami_cambiados').doc(nc), { nc, cargadoEn: ahora, cargadoPor: session_.displayName, origen: 'historial' }, { merge: true })),
+          ...ordenes_.filter(o => o.sinPadron && !o.estadoCampo && listaNC.includes(String(o.nc ?? '').trim())).map(o => b => b.update(db.collection(COLECCION).doc(o.id), { sinPadron: false })),
         ], avance);
         toast(`Historial: ${registros.length} registros, ${listaNC.length} NC al padrón`, 'ok');
         await despuesDeCargar();

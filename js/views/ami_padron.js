@@ -29,6 +29,12 @@ export async function padronAmi(esAdmin, ncs = []) {
   return new Set([...revisados].filter(([, v]) => v).map(([k]) => k));
 }
 
+// Oculta (archivada: true): no sale en listas, mapa ni pendientes, pero el
+// trabajo hecho sigue contando en Productividad y en el Excel del día.
+export const visibleAmi = o => !o.archivada;
+// sinPadron: DELSUR la volvió a mandar como pendiente, aunque el NC esté en el padrón
+export const enPadronAmi = (o, padron) => !o.sinPadron && padron.has(String(o.nc ?? '').trim());
+
 // Al marcar NC como cambiados desde la app, recordarlo sin volver a leer.
 export function marcarEnPadron(ncs) {
   ncs.forEach(n => revisados.set(String(n ?? '').trim(), true));

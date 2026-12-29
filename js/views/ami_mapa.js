@@ -16,7 +16,7 @@ import { db } from '../firebase.js';
 import { metaAmiDe, refMetasAmi } from '../metas.js';
 import { leerPadron } from '../padrones.js';
 import { suscribir, leer, tecnicosActivos } from '../vivo.js';
-import { padronAmi } from './ami_padron.js';
+import { padronAmi, visibleAmi, enPadronAmi } from './ami_padron.js';
 import { toast, escapeHtml, guardarConEspera } from '../ui.js';
 import { ponerEtiquetas } from './etiquetas_mapa.js';
 import { enLectura, liberaEl, textoFecha } from '../lectura.js';
@@ -313,7 +313,8 @@ function suscribirOrdenes() {
 }
 
 // Separa condominios, órdenes con punto y órdenes sin coordenadas, y redibuja.
-function repartir(todos) {
+function repartir(traidas) {
+    const todos = traidas.filter(visibleAmi);
     const conPunto = o => {
       const lat = parseFloat(o.latitud), lng = parseFloat(o.longitud);
       // Coordenadas dentro del rango de El Salvador/Centroamérica
@@ -321,7 +322,7 @@ function repartir(todos) {
     };
     // Condominios: se agrupan por edificio (gota propia + Vista Condominio).
     condoOrdenes_ = todos.filter(o => o.tipoSitio === 'condominio');
-    condoOrdenes_.forEach(o => { o._yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim()); });
+    condoOrdenes_.forEach(o => { o._yaCambiada = enPadronAmi(o, padronCambiados_); });
     if (role_ === 'tecnico') condoOrdenes_ = condoOrdenes_.filter(o => !o._yaCambiada);
     // Condominios: cientos de medidores en el mismo punto. No se pintan como
     // pines sueltos; tienen su propia gota y vista.
@@ -329,7 +330,7 @@ function repartir(todos) {
     sinPunto_ = todos.filter(o => o.tipoSitio !== 'condominio' && !conPunto(o));
 
     // Cruce con el padrón de NC ya cambiados: marcar y (para el técnico) esconder.
-    ordenes_.forEach(o => { o._yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim()); });
+    ordenes_.forEach(o => { o._yaCambiada = enPadronAmi(o, padronCambiados_); });
     if (role_ === 'tecnico') {
       ordenes_ = ordenes_.filter(o => !o._yaCambiada);
     }
@@ -393,7 +394,9 @@ async function procesarCambiadosExcel(file, otro) {
     if (!ncs.size) throw new Error('No encontré NC en el archivo.');
     if (!v.abierta) return;
     // Cuántos son nuevos respecto al padrón actual
-    const lista = [...ncs], nuevos = lista.filter(nc => !padronCambiados_.has(nc)), una = (k, a, b) => (k === 1 ? a : b);
+    // Las que volvieron en un listado ignoran el padrón (sinPadron): cuentan como nuevas
+    const vueltas = ordenes_.filter(o => o.sinPadron && !o.estadoCampo && ncs.has(String(o.nc ?? '').trim())), nv = new Set(vueltas.map(o => String(o.nc).trim()));
+    const lista = [...ncs], nuevos = lista.filter(nc => !padronCambiados_.has(nc) || nv.has(nc)), una = (k, a, b) => (k === 1 ? a : b);
     const enMapa = ordenes_.filter(o => ncs.has(String(o.nc ?? '').trim()) && !o._yaCambiada).map(o => 'NC ' + o.nc);
     v.mostrar({
       total: nuevos.length,
@@ -405,10 +408,12 @@ async function procesarCambiadosExcel(file, otro) {
       alCargar: async avance => {
         const ahora = firebase.firestore.Timestamp.now();
         // El id del doc es el NC: evita duplicados
-        await guardarLotes(db, lista.map(nc => b => b.set(db.collection('ami_cambiados').doc(nc), { nc, cargadoEn: ahora, cargadoPor: session_.displayName }, { merge: true })), avance);
+        await guardarLotes(db, [...lista.map(nc => b => b.set(db.collection('ami_cambiados').doc(nc), { nc, cargadoEn: ahora, cargadoPor: session_.displayName }, { merge: true })),
+          ...vueltas.map(o => b => b.update(db.collection('ami_ordenes').doc(o.id), { sinPadron: false }))], avance);
+        vueltas.forEach(o => { o.sinPadron = false; });
         // Actualizar el padrón en memoria y re-cruzar
         lista.forEach(nc => padronCambiados_.add(nc));
-        ordenes_.forEach(o => { o._yaCambiada = padronCambiados_.has(String(o.nc ?? '').trim()); });
+        ordenes_.forEach(o => { o._yaCambiada = enPadronAmi(o, padronCambiados_); });
         if (document.getElementById('btn-subir-cambiados')) { plotMarkers(); updateStatChip(); }
         toast(`Padrón actualizado: ${nuevos.length} NC nuevos`, 'ok');
       },
@@ -867,7 +872,7 @@ let todasAmi_ = null, pidiendoTodas_ = null;
 function pedirTodas() {
   if (role_ !== 'tecnico' || todasAmi_ || pidiendoTodas_) return;
   pidiendoTodas_ = leer('ami_ordenes|*', () => db.collection('ami_ordenes')).then(l => {
-    todasAmi_ = l;
+    todasAmi_ = l.filter(visibleAmi);
     const c = document.querySelector('.bm-hoja[data-h="buscar"] input');
     if (c?.value.trim()) c.dispatchEvent(new Event('input'));   // completar lo que ya está buscando
   }).catch(e => console.warn('[ami] búsqueda en toda la campaña:', e.message)).finally(() => { pidiendoTodas_ = null; });

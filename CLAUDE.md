@@ -423,6 +423,13 @@ salen dos necesidades reales del negocio:
     listado de pendientes que se trabaja en varios días: nunca sale arrastrada.
     El importador lee todas las hojas con NC/Contrato (listado DELSUR:
     "Residencial" y "Forma S", con Serial, Transformador, Medidor a Instalar…).
+  - **"Dejar solo este listado"** (al cargar la ruta): lo demás se OCULTA, no se
+    borra (`archivada: true`, `archivadaLote`); se vuelve a mostrar en Acciones,
+    Órdenes ocultas. Todo lo que lea `ami_ordenes` para listas, mapa o pendientes
+    filtra con `visibleAmi` (ami_padron.js); Productividad y el Excel del día SÍ
+    las cuentan. Lo trabajado hace más de 15 días vuelve como orden NUEVA y la
+    vieja queda oculta con su historia. `sinPadron: true` = sale aunque el NC
+    esté en "ya cambiados" (usar `enPadronAmi`, no `padron.has`).
   - **Puntos ya cambiados por error**: como varias parejas trabajan zonas
     contiguas, a veces mandan a un técnico a un punto que otra pareja (o
     una campaña anterior) ya resolvió. El asistente lleva un registro
