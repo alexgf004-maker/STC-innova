@@ -19,6 +19,7 @@ import { leerPadron } from '../padrones.js';
 import { leer } from '../vivo.js';
 import { toast, escapeHtml, hoyLocal, guardarConEspera } from '../ui.js';
 import { abrirCarga } from '../carga_previa.js';
+import { placa, lugar } from '../ficha_mapa.js';
 import { META_CARACT, cargarMetas, metasListas } from '../metas.js';
 import { esConsultaTransformadores } from '../transformadores.js';
 import { xlsxListo } from '../libs.js';
@@ -386,6 +387,7 @@ export async function init(container, session) {
 
 // ── Íconos y piezas de la vista ──
 const ICO_C = {
+  alerta: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
   mapa:   '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>',
   dots:   '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
   buscar: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
@@ -459,67 +461,47 @@ async function buscarOrdenes(texto) {
   // Retiros que coinciden
   const rets = retiros_.filter(r => coincide(r.nc, r.nombre, r.medidor));
 
-  const estadoInst = (o) => o.estado === 'confirmada' ? 'Realizada'
-    : o.estado === 'por_confirmar' ? 'Falta revisar' : 'Pendiente';
-  const estadoRet = (r) => r.estado === 'retirado' ? 'Retirado'
-    : r.estado === 'no_retirado' ? 'No se pudo' : 'Pendiente';
-  const badgeClase = (txt) => txt === 'Realizada' || txt === 'Retirado' ? 'ok'
-    : txt === 'Falta revisar' ? 'warn' : txt === 'No se pudo' ? 'crit' : 'muted';
-
-  const fila = (etq, val) => val ? `<div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;margin-bottom:3px"><span style="color:var(--text-4)">${etq}</span><span style="color:var(--text-2);text-align:right">${escapeHtml(val)}</span></div>` : '';
-
-  const tarjetaInst = (o) => {
-    const t = o.titular || {};
-    const est = estadoInst(o);
-    const yaHecha = o.estado === 'por_confirmar' || o.estado === 'confirmada';
-    const faltaRevisar = o.estado === 'por_confirmar';
-    return `
-      <div class="orden-card stacked" style="border-left:3px solid #ef4444">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-          <div class="orden-wo" style="color:#ef4444">NC ${escapeHtml(o.ncTitular || '—')}</div>
-          <div style="flex:1"></div>
-          ${o.esUPR ? '<span class="pareja-chip" style="color:#38bdf8;border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.14)">UPR</span>' : ''}
-          <span class="estado-badge ${badgeClase(est)}">${est}</span>
-        </div>
-        <div style="background:var(--glass);border-radius:8px;padding:8px 10px">
-          ${fila('Tipo', 'Instalación')}
-          ${fila('Nombre', t.nombre)}
-          ${fila('Medidor', t.medidor)}
-          ${fila('Dirección', t.direccion)}
-          ${fila('Pareja', o.pareja)}
-          ${o.suplente1?.nc ? fila('Suplente 1', `NC ${o.suplente1.nc}${o.suplente1.nombre ? ' · ' + o.suplente1.nombre : ''}`) : ''}
-          ${o.suplente2?.nc ? fila('Suplente 2', `NC ${o.suplente2.nc}${o.suplente2.nombre ? ' · ' + o.suplente2.nombre : ''}`) : ''}
-          ${yaHecha && o.logranoEn ? fila('Se hizo con', `${LOGRO_LABEL[o.logranoEn] || o.logranoEn}${o[o.logranoEn]?.nc ? ' · NC ' + o[o.logranoEn].nc : ''}`) : ''}
-          ${yaHecha && !o.logranoEn ? fila('Resultado', 'Sin lograr') : ''}
-          ${yaHecha && o.hechaPor ? fila('Marcó', o.hechaPor) : ''}
-        </div>
-        <button class="crc-ver-mapa crc-acc" data-tipo="o" data-id="${o.id}" style="margin-top:8px;width:100%;justify-content:center">Ver en el mapa</button>
-        ${faltaRevisar && esAdmin_ ? `
-        <div style="margin-top:8px">
-          <button class="crc-buscar-lista" data-orden="${o.id}"
-            style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(34,197,94,.4);background:rgba(34,197,94,.12);color:#22c55e;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Marcar como lista</button>
-        </div>` : ''}
-      </div>`;
+  // Tarjeta del resultado: mismas piezas que la ventana del mapa ("Placa del medidor")
+  const cuando = ts => {
+    if (!ts) return 'Sin fecha registrada';
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    const p = o => d.toLocaleDateString('es-SV', o).replace('.', ''), dia = `${p({ weekday: 'long' })} ${d.getDate()} ${p({ month: 'short' })} ${d.getFullYear()}`;
+    return `${dia.charAt(0).toUpperCase() + dia.slice(1)} · ${d.toLocaleTimeString('es-SV', { hour: 'numeric', minute: '2-digit' })}`;
   };
-  const tarjetaRet = (r) => {
-    const est = estadoRet(r);
-    return `
-      <div class="orden-card stacked" style="border-left:3px solid #f59e0b">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-          <div class="orden-wo" style="color:#f59e0b">NC ${escapeHtml(r.nc || '—')}</div>
-          <div style="flex:1"></div>
-          <span class="estado-badge ${badgeClase(est)}">${est}</span>
-        </div>
-        <div style="background:var(--glass);border-radius:8px;padding:8px 10px">
-          ${fila('Tipo', 'Retiro')}
-          ${fila('Nombre', r.nombre)}
-          ${fila('Medidor', r.medidor)}
-          ${fila('Dirección', r.direccion)}
-          ${fila('Pareja', r.pareja)}
-        </div>
-        <button class="crc-ver-mapa crc-acc" data-tipo="r" data-id="${r.id}" style="margin-top:8px;width:100%;justify-content:center">Ver en el mapa</button>
-      </div>`;
+  const hecho = (titulo, ts, quien, tono) => `
+    <div class="bq-hecho ${tono}">${svgC(tono === 'ok' ? ICO_C.check : ICO_C.alerta, 20)}
+      <div><small>${escapeHtml(titulo)}</small><b>${escapeHtml(cuando(ts))}</b>${quien ? `<span>Por ${escapeHtml(quien)}</span>` : ''}</div></div>`;
+  const tarjeta = ({ tipo, id, nombre, nc, sub, pill, tono, medidor, detalle, direccion, medio = '', extra = '' }) => `
+    <div class="bq-card ds-card">
+      <div class="bq-cab"><div><b>${escapeHtml(nombre || 'NC ' + (nc || '—'))}</b><small>${escapeHtml(['NC ' + (nc || '—'), ...sub].filter(Boolean).join(' · '))}</small></div><span class="cm-pill ${tono}">${pill}</span></div>
+      ${medio}
+      ${placa({ numero: medidor, detalle })}
+      ${lugar({ direccion })}
+      ${extra}
+      <div class="bq-acc"><button type="button" class="cm-btn crc-ver-mapa" data-tipo="${tipo}" data-id="${escapeHtml(id)}">${svgC(ICO_C.mapa, 16)} Ver en el mapa</button>
+        ${tipo === 'o' && pill === 'Falta revisar' && esAdmin_ ? `<button type="button" class="cm-btn marca crc-buscar-lista" data-orden="${escapeHtml(id)}">${svgC(ICO_C.check, 16)} Marcar lista</button>` : ''}</div>
+    </div>`;
+
+  const tarjetaInst = o => {
+    const t = o.titular || {}, ya = esLograda(o);
+    const sups = ['suplente1', 'suplente2'].filter(k => o[k]?.nc);
+    const nc = o[o.logranoEn]?.nc;
+    return tarjeta({
+      tipo: 'o', id: o.id, nombre: t.nombre, nc: o.ncTitular, sub: [o.pareja || 'Sin asignar', o.esUPR ? 'UPR' : ''],
+      pill: o.estado === 'confirmada' ? 'Lista' : ya ? 'Falta revisar' : 'Por hacer', tono: o.estado === 'confirmada' ? 'ok' : ya ? 'warn' : 'muted',
+      medidor: t.medidor, detalle: [t.ds, o.tarifa ? 'Tarifa ' + o.tarifa : ''], direccion: t.direccion,
+      medio: ya ? hecho(o.logranoEn ? `Hecha en ${LOGRO_LABEL[o.logranoEn] || o.logranoEn}${o.logranoEn !== 'titular' && nc ? ' · NC ' + nc : ''}` : 'Sin lograr, solo visitas', o.fechaHecha, o.hechaPor, o.logranoEn ? 'ok' : 'warn') : '',
+      extra: sups.length ? `<div class="bq-sup"><small>Suplentes</small>${sups.map(k => `
+        <div class="${o.logranoEn === k ? 'on' : ''}"><em>${k.slice(-1)}</em><span><b>${escapeHtml(o[k].nombre || 'Sin nombre')}</b><small>${escapeHtml(['NC ' + o[k].nc, o[k].medidor].filter(Boolean).join(' · '))}</small></span>${o.logranoEn === k ? svgC(ICO_C.check, 16) : ''}</div>`).join('')}</div>` : '',
+    });
   };
+  const tarjetaRet = r => tarjeta({
+    tipo: 'r', id: r.id, nombre: r.nombre, nc: r.nc, sub: [r.pareja || 'Sin asignar'],
+    pill: r.estado === 'retirado' ? 'Retirado' : r.estado === 'no_retirado' ? 'No se pudo' : 'Por retirar',
+    tono: r.estado === 'retirado' ? 'ok' : r.estado === 'no_retirado' ? 'crit' : 'muted',
+    medidor: r.medidor, detalle: [r.ds], direccion: r.direccion,
+    medio: retHecho(r) ? hecho(r.estado === 'retirado' ? 'Retirado' : `No se pudo retirar${r.motivo ? ': ' + r.motivo : ''}`, r.fechaHecho, r.hechoPor, r.estado === 'retirado' ? 'ok' : 'warn') : '',
+  });
 
   const total = inst.length + rets.length;
   if (!total) {
@@ -528,7 +510,7 @@ async function buscarOrdenes(texto) {
   }
   const seccion = (titulo, arr, html) => arr.length ? `
     ${secTitulo(titulo, arr.length)}
-    <div style="display:flex;flex-direction:column;gap:8px">${arr.map(html).join('')}</div>` : '';
+    <div class="bq-lista">${arr.map(html).join('')}</div>` : '';
 
   cont.innerHTML = `
     ${seccion('Instalaciones', inst, tarjetaInst)}
@@ -980,6 +962,7 @@ function tarjetaInst(o) {
     visitas.length ? `<span style="color:#fb923c">${visitas.length} visita${visitas.length > 1 ? 's' : ''}</span>` : '',
     esAdmin_ ? (o.pareja ? escapeHtml(o.pareja) : '<span style="color:#fbbf24">Sin asignar</span>') : '',
     (falta || lista) && o.hechaPor ? escapeHtml(o.hechaPor) : '',
+    (falta || lista) && o.fechaHecha ? fmtFechaHora(o.fechaHecha) : '',
   ].filter(Boolean).join(' · ');
   return `
     <div class="cm-ord" data-orden="${o.id}">
@@ -1080,7 +1063,7 @@ function renderConfirmarCrc() {
       <div style="flex:1;min-width:0">
         <div class="cm-wo" style="font-size:13.5px">${escapeHtml(x.nombre || 'NC ' + x.nc)}</div>
         <div class="cm-cli">NC ${escapeHtml(x.nc || '—')}${!pareja && x.pareja ? ' · ' + escapeHtml(x.pareja) : ''}</div>
-        <div class="cm-meta">${x.estado === 'retirado' ? '<span style="color:#22c55e">Retirado</span>' : `<span style="color:#f87171">No se pudo${x.motivo ? ': ' + escapeHtml(x.motivo) : ''}</span>`}${x.hechoPor ? ' · ' + escapeHtml(x.hechoPor) : ''}</div>
+        <div class="cm-meta">${x.estado === 'retirado' ? '<span style="color:#22c55e">Retirado</span>' : `<span style="color:#f87171">No se pudo${x.motivo ? ': ' + escapeHtml(x.motivo) : ''}</span>`}${x.hechoPor ? ' · ' + escapeHtml(x.hechoPor) : ''}${x.fechaHecho ? ' · ' + fmtFechaHora(x.fechaHecho) : ''}</div>
       </div>
       <button class="cm-btn ok" data-uno="${x.id}">${svgC(ICO_C.check, 14)}</button>
     </div>` : `
@@ -1088,7 +1071,7 @@ function renderConfirmarCrc() {
       <div style="flex:1;min-width:0">
         <div class="cm-wo" style="font-size:13.5px">${escapeHtml(x.titular?.nombre || 'NC ' + x.ncTitular)}</div>
         <div class="cm-cli">NC ${escapeHtml(x.ncTitular || '—')}${!pareja && x.pareja ? ' · ' + escapeHtml(x.pareja) : ''}</div>
-        <div class="cm-meta">${x.logranoEn ? `Hecha en ${LOGRO_LABEL[x.logranoEn]}` : '<span style="color:#f87171">Sin lograr</span>'}${x.hechaPor ? ' · ' + escapeHtml(x.hechaPor) : ''}</div>
+        <div class="cm-meta">${x.logranoEn ? `Hecha en ${LOGRO_LABEL[x.logranoEn]}` : '<span style="color:#f87171">Sin lograr</span>'}${x.hechaPor ? ' · ' + escapeHtml(x.hechaPor) : ''}${x.fechaHecha ? ' · ' + fmtFechaHora(x.fechaHecha) : ''}</div>
       </div>
       <button class="cm-btn ok" data-uno="${x.id}">${svgC(ICO_C.check, 14)}</button>
     </div>`;

@@ -1167,7 +1167,7 @@ function abrirConfirmar(ordenId) {
     <div class="panel-scroll-info">
       ${placa({ numero: q.medidor, detalle: [q.ds, o.tarifa ? `Tarifa ${o.tarifa}` : ''] })}
       ${lugar({ direccion: q.direccion, lat: q.lat, lng: q.lng })}
-      ${aviso(`<b>${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr (solo visitas)'}</b>${o.hechaPor ? `<br>Marcada por ${escapeHtml(o.hechaPor)}` : ''}`, o.logranoEn ? 'ok' : 'warn')}
+      ${aviso(`<b>${o.logranoEn ? `Hecha en ${NIVEL_LABEL[o.logranoEn]}` : 'Sin lograr (solo visitas)'}</b>${o.hechaPor ? `<br>Marcada por ${escapeHtml(o.hechaPor)}${o.fechaHecha ? ' · ' + fmtFechaCorta(o.fechaHecha) : ''}` : ''}`, o.logranoEn ? 'ok' : 'warn')}
       ${lista([['Visitas cobrables', visitas.length ? `${visitas.map(v => NIVEL_LABEL[v]).join(', ')} (${visitas.length})` : 'Ninguna']])}
     </div>
     <div class="hoja-pie"><div class="fm-fila">

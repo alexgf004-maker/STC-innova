@@ -5155,3 +5155,31 @@ html[data-modo="claro"] .cd-flow { background: radial-gradient(420px 330px at 0%
 .qa-lista div { flex: 1; min-width: 0; } .qa-lista small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qa-lista em { flex: none; font-style: normal; font-size: 13px; font-weight: 600; color: var(--text-3); }
 .hj-btn.qa-ok:not(:disabled) { background: #dc2626; color: #fff; }
+
+/* Caracterización: resultados del buscador */
+.bq-lista { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; margin-bottom: 18px; }
+.bq-card { padding: 16px; min-width: 0; }
+.bq-cab { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.bq-cab > div { flex: 1; min-width: 0; }
+.bq-cab b { display: block; font-size: 16.5px; font-weight: 700; line-height: 1.25; color: var(--text); overflow-wrap: anywhere; }
+.bq-cab small { display: block; margin-top: 3px; font-size: 13px; color: var(--text-3); }
+.bq-cab .cm-pill { flex-shrink: 0; }
+.bq-hecho { display: flex; align-items: center; gap: 11px; margin-bottom: 12px; color: var(--ok); }
+.bq-hecho.warn { color: var(--warn-light); }
+.bq-hecho > svg { flex-shrink: 0; }
+.bq-hecho > div { min-width: 0; display: grid; gap: 1px; }
+.bq-hecho small { font-size: 12.5px; font-weight: 600; }
+.bq-hecho b { font-size: 15px; font-weight: 700; color: var(--text); }
+.bq-hecho span { font-size: 13px; color: var(--text-3); }
+.bq-card .fm-placa-n { font-size: 26px; } .bq-card .fm-placa-n.largo { font-size: 19px; letter-spacing: .01em; } .bq-card .fm-placa-n.vacio { font-size: 18px; }
+.bq-card .fm-lugar > div { font-size: 14px; font-weight: 500; }
+.bq-sup { border-top: 1px solid var(--border); padding-top: 11px; display: grid; gap: 10px; }
+.bq-sup > small { font-size: 12.5px; color: var(--text-3); }
+.bq-sup > div { display: flex; align-items: center; gap: 11px; }
+.bq-sup em { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-md); display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; color: var(--text-3); }
+.bq-sup span { flex: 1; min-width: 0; }
+.bq-sup b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+.bq-sup span small { font-size: 12.5px; color: var(--text-3); overflow-wrap: anywhere; }
+.bq-sup .on em { border-color: var(--ok); color: var(--ok); } .bq-sup .on svg { flex-shrink: 0; color: var(--ok); }
+.bq-acc { display: flex; gap: 8px; margin-top: 14px; }
+.bq-acc .cm-btn { flex: 1; height: 46px; font-size: 14px; border-radius: 14px; }
